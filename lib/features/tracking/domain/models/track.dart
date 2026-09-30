@@ -1,0 +1,145 @@
+enum TrackingStatus {
+  idle,
+  recording,
+  paused,
+}
+
+class Track {
+  final int? id;
+  final String projectId;
+  final String name;
+  final DateTime startTime;
+  final DateTime? endTime;
+  final double distance; // in meters
+  final Duration duration;
+  final List<TrackPoint> points;
+
+  Track({
+    this.id,
+    this.projectId = '00000000-0000-0000-0000-000000000001',
+    required this.name,
+    required this.startTime,
+    this.endTime,
+    this.distance = 0,
+    this.duration = Duration.zero,
+    this.points = const [],
+  });
+
+  Track copyWith({
+    int? id,
+    String? projectId,
+    String? name,
+    DateTime? startTime,
+    DateTime? endTime,
+    double? distance,
+    Duration? duration,
+    List<TrackPoint>? points,
+  }) {
+    return Track(
+      id: id ?? this.id,
+      projectId: projectId ?? this.projectId,
+      name: name ?? this.name,
+      startTime: startTime ?? this.startTime,
+      endTime: endTime ?? this.endTime,
+      distance: distance ?? this.distance,
+      duration: duration ?? this.duration,
+      points: points ?? this.points,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'project_id': projectId,
+      'name': name,
+      'start_time': startTime.toIso8601String(),
+      'end_time': endTime?.toIso8601String(),
+      'distance': distance,
+      'duration_seconds': duration.inSeconds,
+    };
+  }
+
+  factory Track.fromMap(Map<String, dynamic> map) {
+    return Track(
+      id: map['id'],
+      projectId: map['project_id'] as String? ?? '00000000-0000-0000-0000-000000000001',
+      name: map['name'],
+      startTime: DateTime.parse(map['start_time']),
+      endTime: map['end_time'] != null ? DateTime.parse(map['end_time']) : null,
+      distance: (map['distance'] as num?)?.toDouble() ?? 0.0,
+      duration: Duration(seconds: map['duration_seconds'] ?? 0),
+    );
+  }
+}
+
+class TrackPoint {
+  final int? id;
+  final int? trackId;
+  final double latitude;
+  final double longitude;
+  final double? rawLatitude;
+  final double? rawLongitude;
+  final double? altitude;
+  final double? accuracy;
+  final double? speed;
+  final double? heading;
+  final bool isFiltered;
+  final bool isOutlier;
+  final DateTime timestamp;
+
+  TrackPoint({
+    this.id,
+    this.trackId,
+    required this.latitude,
+    required this.longitude,
+    this.rawLatitude,
+    this.rawLongitude,
+    this.altitude,
+    this.accuracy,
+    this.speed,
+    this.heading,
+    this.isFiltered = true,
+    this.isOutlier = false,
+    required this.timestamp,
+  });
+
+  bool get isValidCoordinate {
+    return !latitude.isNaN &&
+        !longitude.isNaN &&
+        latitude >= -90.0 &&
+        latitude <= 90.0 &&
+        longitude >= -180.0 &&
+        longitude <= 180.0;
+  }
+
+  Map<String, dynamic> toMap(int trackId) {
+    return {
+      'id': id,
+      'track_id': trackId,
+      'latitude': latitude,
+      'longitude': longitude,
+      'altitude': altitude,
+      'accuracy': accuracy,
+      'speed': speed,
+      'timestamp': timestamp.toIso8601String(),
+    };
+  }
+
+  factory TrackPoint.fromMap(Map<String, dynamic> map) {
+    return TrackPoint(
+      id: map['id'],
+      trackId: map['track_id'],
+      latitude: (map['latitude'] as num).toDouble(),
+      longitude: (map['longitude'] as num).toDouble(),
+      rawLatitude: (map['raw_latitude'] as num?)?.toDouble(),
+      rawLongitude: (map['raw_longitude'] as num?)?.toDouble(),
+      altitude: (map['altitude'] as num?)?.toDouble(),
+      accuracy: (map['accuracy'] as num?)?.toDouble(),
+      speed: (map['speed'] as num?)?.toDouble(),
+      heading: (map['heading'] as num?)?.toDouble(),
+      isFiltered: map['is_filtered'] == null || map['is_filtered'] == 1,
+      isOutlier: (map['is_outlier'] ?? 0) == 1,
+      timestamp: DateTime.parse(map['timestamp']),
+    );
+  }
+}

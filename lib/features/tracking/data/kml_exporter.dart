@@ -1,0 +1,72 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:archive/archive.dart';
+import 'package:path/path.dart' as p;
+import '../../../core/services/storage_service.dart';
+import '../domain/models/track.dart';
+
+class KMLExporter {
+  static Future<File> export(Track track, List<TrackPoint> points, {bool isKmz = false}) async {
+    final buffer = StringBuffer();
+    
+    // Header
+    buffer.writeln('<?xml version="1.0" encoding="UTF-8"?>');
+    buffer.writeln('<kml xmlns="http://www.opengis.net/kml/2.2">');
+    buffer.writeln('  <Document>');
+    buffer.writeln('    <name>${track.name}</name>');
+    buffer.writeln('    <description>Recorded with DigiMapper</description>');
+    
+    // Style for the line
+    buffer.writeln('    <Style id="trackStyle">');
+    buffer.writeln('      <LineStyle>');
+    buffer.writeln('        <color>ff00ff00</color>'); // Green
+    buffer.writeln('        <width>4</width>');
+    buffer.writeln('      </LineStyle>');
+    buffer.writeln('    </Style>');
+    
+    // Placemark
+    buffer.writeln('    <Placemark>');
+    buffer.writeln('      <name>${track.name}</name>');
+    buffer.writeln('      <styleUrl>#trackStyle</styleUrl>');
+    buffer.writeln('      <LineString>');
+    buffer.writeln('        <extrude>1</extrude>');
+    buffer.writeln('        <tessellate>1</tessellate>');
+    buffer.writeln('        <altitudeMode>absolute</altitudeMode>');
+    buffer.writeln('        <coordinates>');
+    
+    for (final point in points) {
+      buffer.write('          ${point.longitude},${point.latitude},${point.altitude ?? 0}\n');
+    }
+    
+    buffer.writeln('        </coordinates>');
+    buffer.writeln('      </LineString>');
+    buffer.writeln('    </Placemark>');
+    
+    buffer.writeln('  </Document>');
+    buffer.writeln('</kml>');
+    
+    final kmlContent = buffer.toString();
+    final exportDir = await StorageService.getExportsDirectory();
+    final baseName = track.name.replaceAll(' ', '_');
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+
+    if (isKmz) {
+      final archive = Archive();
+      final kmlBytes = utf8.encode(kmlContent);
+      archive.addFile(ArchiveFile('doc.kml', kmlBytes.length, kmlBytes));
+      
+      final zipBytes = ZipEncoder().encode(archive);
+      if (zipBytes == null) throw Exception('Failed to encode KMZ');
+      
+      final fileName = '${baseName}_$timestamp.kmz';
+      final file = File(p.join(exportDir, fileName));
+      await file.writeAsBytes(zipBytes);
+      return file;
+    } else {
+      final fileName = '${baseName}_$timestamp.kml';
+      final file = File(p.join(exportDir, fileName));
+      await file.writeAsString(kmlContent);
+      return file;
+    }
+  }
+}

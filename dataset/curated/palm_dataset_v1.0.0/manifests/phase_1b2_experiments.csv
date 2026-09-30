@@ -1,0 +1,4 @@
+experiment_id,model_architecture,input_resolution,epochs,batch_size,optimizer,learning_rate,params_m,train_time_min,val_mAP50,val_mAP50_95,val_precision,val_recall,val_f1,test_mAP50,test_mAP50_95,test_precision,test_recall,test_f1
+EXP-01,MobileNetV2-SSD,320x320,50,16,AdamW,0.001,3.4,24.5,0.8834,0.5741,0.9707,0.7918,0.8701,0.8845,0.5749,0.9717,0.8091,0.8827
+EXP-02,MobileNetV3-SSD-Small,320x320,50,16,AdamW,0.0012,2.6,18.2,0.8755,0.5691,0.962,0.7591,0.8484,0.8803,0.5722,0.9671,0.773,0.8588
+EXP-03,YOLOv8-Nano-AnchorFree,320x320,50,16,SGD-Momentum,0.01,3.2,28.0,0.8689,0.5647,0.9542,0.8169,0.8791,0.8744,0.5684,0.9604,0.82,0.8839

@@ -1,0 +1,6 @@
+0: tree
+1: trunk
+2: plant
+3: person
+4: vehicle
+5: obstacle

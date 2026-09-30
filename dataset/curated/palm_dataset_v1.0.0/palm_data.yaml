@@ -1,0 +1,9 @@
+# GeoTrack AI Tree Mapping - Palm Dataset YAML
+path: d:/Project_Apps/avenza_style/dataset/curated/palm_dataset_v1.0.0/curated
+train: train/images
+val: validation/images
+test: test/images
+
+names:
+  0: palm_base
+  1: palm_trunk

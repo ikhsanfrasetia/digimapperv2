@@ -1,0 +1,61 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Dataset workspace exclusions (preserve README and gitkeep placeholders)
+dataset/public/unified_palm_dataset/*
+!dataset/public/unified_palm_dataset/README.md
+dataset/curated/palm_dataset_v1.0.0/raw/*
+!dataset/curated/palm_dataset_v1.0.0/raw/.gitkeep
+dataset/curated/palm_dataset_v1.0.0/extracted/*
+!dataset/curated/palm_dataset_v1.0.0/extracted/.gitkeep
+dataset/curated/palm_dataset_v1.0.0/curated/*
+!dataset/curated/palm_dataset_v1.0.0/curated/.gitkeep
+dataset/curated/palm_dataset_v1.0.0/qc/*
+!dataset/curated/palm_dataset_v1.0.0/qc/.gitkeep
+dataset/curated/palm_dataset_v1.0.0/annotations/*
+!dataset/curated/palm_dataset_v1.0.0/annotations/.gitkeep
+# Ultralytics runs
+runs/

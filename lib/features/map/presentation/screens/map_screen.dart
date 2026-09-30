@@ -1,0 +1,1608 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:geotrack/features/map/data/mbtiles_reader.dart';
+import 'package:geotrack/features/map/presentation/widgets/mbtiles_tile_provider.dart';
+import 'package:geotrack/features/map/presentation/widgets/map_top_bar.dart';
+import 'package:geotrack/features/map/presentation/widgets/map_compass_button.dart';
+import 'package:geotrack/features/map/presentation/widgets/map_bottom_action_bar.dart';
+import 'package:geotrack/features/map/presentation/widgets/current_location_marker.dart';
+import 'package:geotrack/features/map/domain/models/map_vector_features.dart';
+import 'package:geotrack/features/map/domain/models/map_orientation_mode.dart';
+import 'package:geotrack/features/map/domain/providers/map_orientation_provider.dart';
+import 'package:geotrack/features/map/domain/providers/layer_manager_provider.dart';
+import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
+import 'package:geotrack/features/tracking/domain/models/track.dart';
+import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
+import 'package:geotrack/features/markers/presentation/widgets/quick_mark_dialog.dart';
+import 'package:geotrack/features/markers/presentation/widgets/waypoint_dialog.dart';
+import 'package:geotrack/features/gis/domain/providers/gis_providers.dart';
+import 'package:geotrack/features/gis/domain/models/measurement_state.dart';
+import 'package:geotrack/features/gis/presentation/widgets/measurement_hud.dart';
+import 'package:geotrack/features/navigation/domain/models/navigation_target.dart';
+import 'package:geotrack/features/navigation/domain/providers/navigation_providers.dart';
+import 'package:geotrack/features/navigation/presentation/widgets/navigation_hud.dart';
+import 'package:geotrack/features/navigation/presentation/widgets/coordinate_navigation_dialog.dart';
+import 'package:geotrack/features/tree_mapping/presentation/screens/tree_mapping_session_screen.dart';
+import 'package:geotrack/features/tree_mapping/presentation/screens/tree_mapping_simulator_screen.dart';
+import 'package:geotrack/features/tree_mapping/presentation/providers/tree_mapping_providers.dart';
+import 'package:geotrack/features/gis/domain/models/polygon_marking_state.dart';
+import 'package:geotrack/features/gis/domain/providers/polygon_marking_provider.dart';
+import 'package:geotrack/features/gis/domain/providers/geometry_editor_provider.dart';
+import 'package:geotrack/features/gis/domain/services/geometry_hit_tester.dart';
+import 'package:geotrack/features/gis/presentation/widgets/feature_inspector_sheet.dart';
+import 'package:geotrack/features/gis/presentation/widgets/unified_feature_inspector_sheet.dart';
+import 'package:geotrack/features/gis/presentation/widgets/geometry_editor_toolbar.dart';
+import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
+import 'package:geotrack/features/map/domain/providers/imported_layers_provider.dart';
+import 'package:geotrack/features/map/domain/providers/basemap_provider.dart';
+import 'package:geotrack/features/map/presentation/widgets/polygon_marking_hud.dart';
+import 'package:geotrack/features/map/presentation/widgets/layer_manager_sheet.dart';
+import 'package:geotrack/features/map/presentation/widgets/offline_map_download_dialog.dart';
+
+final mapReaderProvider = Provider<MBTilesReader?>((ref) {
+  final basemap = ref.watch(basemapProvider);
+  return basemap.isOffline ? basemap.reader : null;
+});
+final vectorFeaturesProvider = StateProvider<MapVectorFeatures>(
+  (ref) => MapVectorFeatures.empty(),
+);
+
+final currentLocationProvider = StreamProvider<Position>((ref) async* {
+  final lastPosition = await Geolocator.getLastKnownPosition();
+  if (lastPosition != null) {
+    yield lastPosition;
+  }
+
+  yield* Geolocator.getPositionStream(
+    locationSettings: const LocationSettings(
+      accuracy: LocationAccuracy.high,
+      distanceFilter: 0,
+    ),
+  );
+});
+
+class MapScreen extends ConsumerStatefulWidget {
+  const MapScreen({super.key});
+
+  @override
+  ConsumerState<MapScreen> createState() => _MapScreenState();
+}
+
+class _MapScreenState extends ConsumerState<MapScreen> with TickerProviderStateMixin {
+  final GlobalKey _mapKey = GlobalKey();
+  final MapController _mapController = MapController();
+  bool _firstFocusDone = false;
+  AnimationController? _cameraAnimController;
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  @override
+  void dispose() {
+    _cameraAnimController?.dispose();
+    super.dispose();
+  }
+
+  void _animatedMapMove(LatLng destLocation, double destZoom, {double? destRotation}) {
+    _cameraAnimController?.dispose();
+    final camera = _mapController.camera;
+    final latTween = Tween<double>(begin: camera.center.latitude, end: destLocation.latitude);
+    final lngTween = Tween<double>(begin: camera.center.longitude, end: destLocation.longitude);
+    final zoomTween = Tween<double>(begin: camera.zoom, end: destZoom);
+    final rotTween = destRotation != null ? Tween<double>(begin: camera.rotation, end: destRotation) : null;
+
+    final controller = AnimationController(
+      duration: const Duration(milliseconds: 800),
+      vsync: this,
+    );
+    _cameraAnimController = controller;
+
+    final animation = CurvedAnimation(parent: controller, curve: Curves.easeOutQuad);
+    controller.addListener(() {
+      final currentCenter = LatLng(latTween.evaluate(animation), lngTween.evaluate(animation));
+      final currentZoom = zoomTween.evaluate(animation);
+      if (rotTween != null) {
+        _mapController.moveAndRotate(currentCenter, currentZoom, rotTween.evaluate(animation));
+      } else {
+        _mapController.move(currentCenter, currentZoom);
+      }
+    });
+
+    controller.forward();
+  }
+
+  void _showMapContextMenu(LatLng point) {
+    final measurement = ref.read(measurementProvider);
+    if (measurement.isActive) return;
+
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.add_location, color: Colors.amberAccent),
+              title: const Text('Create Field Mark here'),
+              subtitle: Text('${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}'),
+              onTap: () {
+                Navigator.pop(ctx);
+                final activeTrack = ref.read(trackingStatsProvider);
+                QuickMarkDialog.show(
+                  context,
+                  latitude: point.latitude,
+                  longitude: point.longitude,
+                  trackId: activeTrack.isRecording ? activeTrack.trackId : null,
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.flag, color: Colors.greenAccent),
+              title: const Text('Create Waypoint here'),
+              subtitle: Text('${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}'),
+              onTap: () {
+                Navigator.pop(ctx);
+                WaypointDialog.show(
+                  context,
+                  latitude: point.latitude,
+                  longitude: point.longitude,
+                );
+              },
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.navigation, color: Colors.tealAccent),
+              title: const Text('Navigate to Here'),
+              subtitle: Text('${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}'),
+              onTap: () {
+                Navigator.pop(ctx);
+                final target = NavigationTarget.fromCoordinate(point);
+                ref.read(navigationSessionProvider.notifier).startNavigation(target);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Starting navigation to selected coordinate'), backgroundColor: Colors.teal),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.straighten, color: Colors.tealAccent),
+              title: const Text('Measure Distance from here'),
+              onTap: () {
+                Navigator.pop(ctx);
+                ref.read(measurementProvider.notifier).startMode(MeasurementMode.distance);
+                ref.read(measurementProvider.notifier).addPoint(point);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.square_foot, color: Colors.tealAccent),
+              title: const Text('Measure Area from here'),
+              onTap: () {
+                Navigator.pop(ctx);
+                ref.read(measurementProvider.notifier).startMode(MeasurementMode.area);
+                ref.read(measurementProvider.notifier).addPoint(point);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _locateUser() {
+    final pos = ref.read(currentLocationProvider).valueOrNull;
+    if (pos != null) {
+      _animatedMapMove(LatLng(pos.latitude, pos.longitude), 16.0);
+      ref.read(isFollowingUserProvider.notifier).state = true;
+    }
+  }
+
+  void _resetToNorthUp() {
+    ref.read(mapOrientationModeProvider.notifier).state = MapOrientationMode.northUp;
+    ref.read(mapRotationDegreesProvider.notifier).state = 0.0;
+    _mapController.rotate(0.0);
+  }
+
+  void _setOrientationMode(MapOrientationMode mode) {
+    ref.read(mapOrientationModeProvider.notifier).state = mode;
+    if (mode == MapOrientationMode.northUp) {
+      _resetToNorthUp();
+    }
+  }
+
+  void _fitTrackBounds(List<TrackPoint> points) {
+    if (points.isEmpty) return;
+
+    final latitudes = points.map((p) => p.latitude).toList();
+    final longitudes = points.map((p) => p.longitude).toList();
+
+    final minLat = latitudes.reduce((a, b) => a < b ? a : b);
+    final maxLat = latitudes.reduce((a, b) => a > b ? a : b);
+    final minLng = longitudes.reduce((a, b) => a < b ? a : b);
+    final maxLng = longitudes.reduce((a, b) => a > b ? a : b);
+
+    final bounds = LatLngBounds(
+      LatLng(minLat, minLng),
+      LatLng(maxLat, maxLng),
+    );
+
+    _mapController.fitCamera(
+      CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(50)),
+    );
+  }
+
+  Future<void> _pickMap() async {
+    final result = await FilePicker.pickFiles(type: FileType.any);
+
+    if (result != null) {
+      final file = result.files.single;
+      final path = file.path;
+      if (path == null) return;
+
+      if (path.endsWith('.mbtiles')) {
+        final success = await ref.read(basemapProvider.notifier).loadMbtiles(path);
+        if (success) {
+          final basemap = ref.read(basemapProvider);
+          final bounds = basemap.bounds;
+          if (bounds != null) {
+            _mapController.fitCamera(
+              CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(50)),
+            );
+          }
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Berhasil memuat Offline Basemap: ${basemap.activeMbtilesName}'),
+                backgroundColor: Colors.teal,
+              ),
+            );
+          }
+        } else {
+          if (mounted) {
+            final err = ref.read(basemapProvider).errorMessage ?? 'Gagal memuat MBTiles';
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(err),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+          }
+        }
+      } else if (path.endsWith('.kml') ||
+          path.endsWith('.kmz') ||
+          path.endsWith('.geojson') ||
+          path.endsWith('.json') ||
+          path.endsWith('.pdf') ||
+          path.endsWith('.zip')) {
+        try {
+          final imported = await ref.read(importedLayersProvider.notifier).importFile(path);
+          final bounds = imported.bounds;
+          if (bounds != null) {
+            _mapController.fitCamera(
+              CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(50)),
+            );
+          }
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Berhasil memuat layer: ${imported.name}'),
+                backgroundColor: Colors.teal,
+              ),
+            );
+          }
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Gagal memuat layer: $e'),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+          }
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Unsupported file format. Use .mbtiles, .kml, .kmz, .geojson, .pdf, or .zip'),
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final basemap = ref.watch(basemapProvider);
+    final importedLayersRaw = ref.watch(importedLayersProvider).valueOrNull ?? const <ImportedMapLayer>[];
+    final importedLayers = (List<ImportedMapLayer>.from(importedLayersRaw))..sort((a, b) => a.zIndex.compareTo(b.zIndex));
+    final viewedTrack = ref.watch(selectedTrackProvider);
+    final activeTrack = ref.watch(trackingStatsProvider);
+    final layerState = ref.watch(layerManagerProvider);
+    final orientationMode = ref.watch(mapOrientationModeProvider);
+    final isFollowing = ref.watch(isFollowingUserProvider);
+    final currentLocationAsync = ref.watch(currentLocationProvider);
+    final compassHeading = ref.watch(deviceCompassHeadingProvider).valueOrNull ?? 0.0;
+    final measurementState = ref.watch(measurementProvider);
+    final polygonMarking = ref.watch(polygonMarkingProvider);
+    final geometryEditor = ref.watch(geometryEditorProvider);
+    final linesAsync = ref.watch(linesProvider);
+    final areasAsync = ref.watch(areasProvider);
+    final navSession = ref.watch(navigationSessionProvider);
+
+    // Reactively update map camera rotation & position and feed navigation engine
+    ref.listen(currentLocationProvider, (previous, next) {
+      final pos = next.valueOrNull;
+      if (pos == null) return;
+
+      final currentLatLng = LatLng(pos.latitude, pos.longitude);
+
+      // Feed offline navigation engine seamlessly without second GPS stream
+      final effectiveHeading = pos.speed >= 0.8 && pos.heading >= 0 ? pos.heading : compassHeading;
+      ref.read(navigationSessionProvider.notifier).updateLocation(
+        newPosition: currentLatLng,
+        speedMps: pos.speed,
+        headingOrCourse: effectiveHeading,
+      );
+
+      if (!_firstFocusDone) {
+        _mapController.move(currentLatLng, 16.0);
+        _firstFocusDone = true;
+      } else if (isFollowing) {
+        _animatedMapMove(currentLatLng, _mapController.camera.zoom);
+      }
+
+      if (orientationMode == MapOrientationMode.courseUp && pos.speed > 0.6 && pos.heading >= 0) {
+        final targetRotation = pos.heading;
+        ref.read(mapRotationDegreesProvider.notifier).state = targetRotation;
+        _mapController.rotate(targetRotation);
+      }
+    });
+
+    ref.listen(deviceCompassHeadingProvider, (previous, next) {
+      final heading = next.value;
+      if (heading != null) {
+        ref.read(navigationSessionProvider.notifier).updateHeading(heading);
+
+        if (orientationMode == MapOrientationMode.compass) {
+          ref.read(mapRotationDegreesProvider.notifier).state = heading;
+          _mapController.rotate(heading);
+        }
+      }
+    });
+
+    ref.listen(selectedTrackProvider, (previous, next) {
+      if (next != null && next.points.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _fitTrackBounds(next.points);
+        });
+      }
+    });
+
+    return Scaffold(
+      body: Stack(
+        children: [
+          // 1. FLUTTER MAP CANVAS
+          FlutterMap(
+            key: _mapKey,
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: const LatLng(3.5951, 98.6722),
+              initialZoom: 15,
+              maxZoom: 22,
+              minZoom: 2,
+              interactionOptions: InteractionOptions(
+                flags: (polygonMarking.isDragging || geometryEditor.isDragging)
+                    ? InteractiveFlag.none
+                    : InteractiveFlag.all,
+              ),
+              onTap: (tapPosition, point) {
+                if (polygonMarking.isDragging || geometryEditor.isDragging) return;
+                if (geometryEditor.isActive) {
+                  ref.read(geometryEditorProvider.notifier).selectVertex(null);
+                  return;
+                }
+                if (polygonMarking.isActive) {
+                  ref.read(polygonMarkingProvider.notifier).addPoint(point);
+                } else if (measurementState.isActive) {
+                  ref.read(measurementProvider.notifier).addPoint(point);
+                } else {
+                  // 1. Check if user tapped a native LineFeature
+                  if (layerState.showLines && linesAsync.hasValue) {
+                    final tappedLine = GeometryHitTester.findTappedLine(
+                      point,
+                      linesAsync.value ?? [],
+                      _mapController.camera,
+                    );
+                    if (tappedLine != null) {
+                      FeatureInspectorSheet.showLine(context, ref, tappedLine);
+                      return;
+                    }
+                  }
+
+                  // 2. Check if user tapped a native PolygonFeature
+                  if (layerState.showAreas && areasAsync.hasValue) {
+                    final tappedPoly = GeometryHitTester.findTappedPolygon(
+                      point,
+                      areasAsync.value ?? [],
+                    );
+                    if (tappedPoly != null) {
+                      FeatureInspectorSheet.showPolygon(context, ref, tappedPoly);
+                      return;
+                    }
+                  }
+
+                  // 3. Check if user tapped inside any polygon from visible imported vector layers
+                  for (final impLayer in importedLayers.where((l) => l.isVisible && !l.hasMissingFile && l.isVector)) {
+                    for (final pItem in impLayer.features.polygonItems) {
+                      if (_isPointInPolygon(point, pItem.polygon.points)) {
+                        _showFeatureDetailSheet(context, impLayer, pItem);
+                        return;
+                      }
+                    }
+                  }
+                  // 4. Check if user tapped inside any visible GeoPDF layer bounds
+                  for (final impLayer in importedLayers.where((l) => l.isVisible && !l.hasMissingFile && l.isGeoPdf && l.bounds != null)) {
+                    if (impLayer.bounds!.contains(point)) {
+                      _showGeoPdfDetailSheet(context, impLayer);
+                      return;
+                    }
+                  }
+                }
+              },
+              onLongPress: (tapPos, point) {
+                if (polygonMarking.isDragging || geometryEditor.isDragging) return;
+                if (geometryEditor.isActive) return;
+                if (polygonMarking.isActive) {
+                  ref.read(polygonMarkingProvider.notifier).addPoint(point);
+                  return;
+                }
+                _showMapContextMenu(point);
+              },
+              onPositionChanged: (camera, hasGesture) {
+                if (hasGesture) {
+                  _cameraAnimController?.stop();
+                  if (isFollowing) {
+                    ref.read(isFollowingUserProvider.notifier).state = false;
+                  }
+                  if (camera.rotation != 0.0 && orientationMode != MapOrientationMode.freeRotate) {
+                    ref.read(mapOrientationModeProvider.notifier).state = MapOrientationMode.freeRotate;
+                  }
+                  ref.read(mapRotationDegreesProvider.notifier).state = camera.rotation;
+                }
+              },
+            ),
+            children: [
+              // Base Map Layer (Offline MBTiles vs Online OSM)
+              if (layerState.showBaseMap)
+                Opacity(
+                  opacity: layerState.baseMapOpacity,
+                  child: basemap.isOffline
+                      ? (basemap.reader != null
+                          ? TileLayer(
+                              tileProvider: MBTilesTileProvider(basemap.reader!),
+                              maxZoom: (basemap.maxZoom ?? 22).toDouble(),
+                              minZoom: (basemap.minZoom ?? 0).toDouble(),
+                            )
+                          : const SizedBox.shrink())
+                      : TileLayer(
+                          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.example.geotrack',
+                        ),
+                ),
+
+              // Terrain: Hillshade Shaded Relief Layer
+              if (layerState.showHillshade)
+                Opacity(
+                  opacity: layerState.hillshadeOpacity,
+                  child: TileLayer(
+                    urlTemplate: 'https://tiles.wmflabs.org/hillshading/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.example.geotrack',
+                    tileBuilder: (context, tileWidget, tile) {
+                      return ColorFiltered(
+                        colorFilter: const ColorFilter.mode(Colors.black38, BlendMode.dstOut),
+                        child: tileWidget,
+                      );
+                    },
+                  ),
+                ),
+
+              // Terrain: Elevation Contours (5m / 10m)
+              if (layerState.showContour5m || layerState.showContour10m)
+                Opacity(
+                  opacity: layerState.contourOpacity,
+                  child: TileLayer(
+                    urlTemplate: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.example.geotrack',
+                  ),
+                ),
+
+              // LAYER GEOPDF: Georeferenced Raster Overlays
+              for (final impLayer in importedLayers.where((l) => l.isVisible && !l.hasMissingFile && l.isGeoPdf && l.bounds != null)) ...[
+                if (impLayer.renderedImagePath != null && File(impLayer.renderedImagePath!).existsSync())
+                  OverlayImageLayer(
+                    overlayImages: [
+                      OverlayImage(
+                        bounds: impLayer.bounds!,
+                        imageProvider: FileImage(File(impLayer.renderedImagePath!)),
+                        opacity: impLayer.opacity,
+                      ),
+                    ],
+                  ),
+              ],
+
+              // LAYER 2: Vector Layers from Imports (KML / KMZ / GeoJSON / Shapefile)
+              if (layerState.showImportedVectors || layerState.showGeoJson) ...[
+                // Multiple Persistent Imported Layers
+                for (final impLayer in importedLayers.where((l) => l.isVisible && !l.hasMissingFile && l.isVector)) ...[
+                  if (impLayer.features.polylines.isNotEmpty)
+                    PolylineLayer(
+                      polylines: impLayer.features.polylines.map((p) {
+                        final color = impLayer.color ?? p.color;
+                        final alpha = (impLayer.color != null ? 1.0 : p.color.a) * impLayer.opacity;
+                        return Polyline(
+                          points: p.points,
+                          color: color.withValues(alpha: alpha),
+                          strokeWidth: p.strokeWidth,
+                        );
+                      }).toList(),
+                    ),
+                  if (impLayer.features.polygonItems.isNotEmpty)
+                    PolygonLayer(
+                      polygons: impLayer.features.polygonItems.map((pItem) {
+                        final fillBase = impLayer.color ?? pItem.sourceFillColor ?? Colors.green;
+                        final fillAlpha = (impLayer.color != null ? 0.35 : (pItem.sourceFillColor?.a ?? 0.25)) * impLayer.opacity;
+                        final strokeBase = impLayer.color ?? pItem.sourceBorderColor ?? Colors.greenAccent;
+                        final strokeAlpha = (impLayer.color != null ? 0.95 : (pItem.sourceBorderColor?.a ?? 0.90)) * impLayer.opacity;
+                        return Polygon(
+                          points: pItem.polygon.points,
+                          holePointsList: pItem.polygon.holePointsList,
+                          color: fillBase.withValues(alpha: fillAlpha),
+                          borderColor: strokeBase.withValues(alpha: strokeAlpha),
+                          borderStrokeWidth: pItem.sourceBorderWidth ?? pItem.polygon.borderStrokeWidth,
+                        );
+                      }).toList(),
+                    )
+                  else if (impLayer.features.polygons.isNotEmpty)
+                    PolygonLayer(
+                      polygons: impLayer.features.polygons.map((poly) {
+                        final fillBase = impLayer.color ?? poly.color ?? Colors.green;
+                        final fillAlpha = (impLayer.color != null ? 0.35 : (poly.color?.a ?? 0.25)) * impLayer.opacity;
+                        final strokeBase = impLayer.color ?? poly.borderColor;
+                        final strokeAlpha = (impLayer.color != null ? 0.95 : poly.borderColor.a) * impLayer.opacity;
+                        return Polygon(
+                          points: poly.points,
+                          holePointsList: poly.holePointsList,
+                          color: fillBase.withValues(alpha: fillAlpha),
+                          borderColor: strokeBase.withValues(alpha: strokeAlpha),
+                          borderStrokeWidth: poly.borderStrokeWidth,
+                        );
+                      }).toList(),
+                    ),
+                  if (impLayer.showAttributes && impLayer.features.polygonItems.isNotEmpty)
+                    MarkerLayer(
+                      markers: [
+                        for (final pItem in impLayer.features.polygonItems)
+                          if (pItem.label != null && pItem.label!.isNotEmpty && pItem.label != '-')
+                            Marker(
+                              point: pItem.centroid,
+                              width: 80,
+                              height: 30,
+                              child: GestureDetector(
+                                onTap: () => _showFeatureDetailSheet(context, impLayer, pItem),
+                                child: Center(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xEE101820),
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(
+                                        color: (impLayer.color ?? Colors.tealAccent).withValues(alpha: 0.9),
+                                        width: 1.2,
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(color: Colors.black87, blurRadius: 4, offset: Offset(0, 1)),
+                                      ],
+                                    ),
+                                    child: Text(
+                                      pItem.label!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 10,
+                                        letterSpacing: 0.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                      ],
+                    )
+                  else if (impLayer.showAttributes && impLayer.features.labels.isNotEmpty)
+                    MarkerLayer(markers: impLayer.features.labels),
+                  if (impLayer.features.markers.isNotEmpty)
+                    MarkerLayer(
+                      markers: impLayer.color != null
+                          ? impLayer.features.markers.map((m) {
+                              return Marker(
+                                point: m.point,
+                                width: m.width,
+                                height: m.height,
+                                child: IconTheme(
+                                  data: IconThemeData(color: impLayer.color!),
+                                  child: m.child,
+                                ),
+                              );
+                            }).toList()
+                          : impLayer.features.markers,
+                    ),
+                ],
+              ],
+
+              // GIS Lines Features (Phase 7)
+              if (layerState.showLines)
+                linesAsync.when(
+                  data: (lines) => PolylineLayer(
+                    polylines: lines.map((l) {
+                      return Polyline(
+                        points: l.points,
+                        color: l.color,
+                        strokeWidth: l.strokeWidth,
+                      );
+                    }).toList(),
+                  ),
+                  loading: () => const SizedBox.shrink(),
+                  error: (err, stack) => const SizedBox.shrink(),
+                ),
+
+              // GIS Area / Polygon Features (Phase 7)
+              if (layerState.showAreas)
+                areasAsync.when(
+                  data: (areas) => PolygonLayer(
+                    polygons: areas.map((a) {
+                      return Polygon(
+                        points: a.points,
+                        color: a.fillColor,
+                        borderColor: a.strokeColor,
+                        borderStrokeWidth: a.strokeWidth,
+                      );
+                    }).toList(),
+                  ),
+                  loading: () => const SizedBox.shrink(),
+                  error: (err, stack) => const SizedBox.shrink(),
+                ),
+
+              // Waypoints Layer
+              if (layerState.showWaypoints)
+                ref.watch(waypointsProvider).when(
+                      data: (waypoints) => MarkerLayer(
+                        markers: waypoints.map((w) {
+                          final cat = w.markerCategory;
+                          return Marker(
+                            point: LatLng(w.latitude, w.longitude),
+                            width: 36,
+                            height: 36,
+                            child: GestureDetector(
+                              onTap: () => UnifiedFeatureInspectorSheet.showWaypoint(context, ref, w),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: cat.color,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white, width: 2),
+                                  boxShadow: const [
+                                    BoxShadow(color: Colors.black45, blurRadius: 4, offset: Offset(0, 2)),
+                                  ],
+                                ),
+                                child: const Icon(Icons.flag, color: Colors.white, size: 18),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      loading: () => const SizedBox.shrink(),
+                      error: (e, s) => const SizedBox.shrink(),
+                    ),
+
+              // Field Markings Layer
+              if (layerState.showFieldMarkings)
+                ref.watch(fieldMarkingsProvider).when(
+                      data: (markings) => MarkerLayer(
+                        markers: markings.map((m) {
+                          final cat = m.markerCategory;
+                          return Marker(
+                            point: LatLng(m.latitude, m.longitude),
+                            width: 36,
+                            height: 36,
+                            child: GestureDetector(
+                              onTap: () => UnifiedFeatureInspectorSheet.showFieldMarking(context, ref, m),
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Container(
+                                    width: 32,
+                                    height: 32,
+                                    decoration: BoxDecoration(
+                                      color: cat.color,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: Colors.white, width: 2),
+                                      boxShadow: const [
+                                        BoxShadow(color: Colors.black45, blurRadius: 4, offset: Offset(0, 2)),
+                                      ],
+                                    ),
+                                    child: Icon(cat.icon, color: Colors.black87, size: 16),
+                                  ),
+                                  if (layerState.showGeoPhotosBadge)
+                                    Positioned(
+                                      top: 0,
+                                      right: 0,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(2),
+                                        decoration: const BoxDecoration(
+                                          color: Colors.black,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(Icons.camera_alt, size: 9, color: Colors.tealAccent),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      loading: () => const SizedBox.shrink(),
+                      error: (e, s) => const SizedBox.shrink(),
+                    ),
+
+              // Active Tracking Path (Smooth live polyline)
+              if (layerState.showActiveTrack && (activeTrack.points.isNotEmpty || activeTrack.isRecording))
+                PolylineLayer(
+                  polylines: [
+                    if (activeTrack.points.length >= 2 || (activeTrack.points.isNotEmpty && currentLocationAsync.valueOrNull != null))
+                      Polyline(
+                        points: [
+                          ...activeTrack.points.map((p) => LatLng(p.latitude, p.longitude)),
+                          if (currentLocationAsync.valueOrNull != null &&
+                              (activeTrack.points.isEmpty ||
+                               activeTrack.points.last.latitude != currentLocationAsync.valueOrNull!.latitude ||
+                               activeTrack.points.last.longitude != currentLocationAsync.valueOrNull!.longitude))
+                            LatLng(currentLocationAsync.valueOrNull!.latitude, currentLocationAsync.valueOrNull!.longitude),
+                        ],
+                        color: const Color(0xFF1E88E5),
+                        strokeWidth: 4.5,
+                      ),
+                  ],
+                ),
+
+              // Viewed Track Path
+              if (layerState.showViewedTrack && viewedTrack != null && viewedTrack.points.length >= 2)
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: viewedTrack.points
+                          .map((p) => LatLng(p.latitude, p.longitude))
+                          .toList(),
+                      color: Colors.orangeAccent,
+                      strokeWidth: 5,
+                    ),
+                  ],
+                ),
+
+              // Temporary Navigation Guide Line & Destination Marker (Phase 8)
+              if (navSession.isActive && navSession.target != null && currentLocationAsync.value != null) ...[
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: [
+                        LatLng(currentLocationAsync.value!.latitude, currentLocationAsync.value!.longitude),
+                        navSession.target!.latLng,
+                      ],
+                      color: navSession.isArrived ? Colors.greenAccent : Colors.tealAccent,
+                      strokeWidth: 3.0,
+                    ),
+                  ],
+                ),
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: navSession.target!.latLng,
+                      width: 50,
+                      height: 50,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: Colors.black87,
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: navSession.isArrived ? Colors.greenAccent : Colors.tealAccent,
+                              ),
+                            ),
+                            child: Text(
+                              navSession.target!.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.bold,
+                                color: navSession.isArrived ? Colors.greenAccent : Colors.tealAccent,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.location_on,
+                            size: 28,
+                            color: navSession.isArrived ? Colors.greenAccent : Colors.tealAccent,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+
+              // Temporary Interactive Measurement Layers (Phase 7)
+              if (measurementState.isActive && measurementState.points.isNotEmpty) ...[
+                if (measurementState.mode == MeasurementMode.area && measurementState.points.length >= 3)
+                  PolygonLayer(
+                    polygons: [
+                      Polygon(
+                        points: measurementState.points,
+                        color: Colors.tealAccent.withValues(alpha: 0.25),
+                        borderColor: Colors.tealAccent,
+                        borderStrokeWidth: 2.5,
+                      ),
+                    ],
+                  ),
+                if (measurementState.points.length >= 2)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: measurementState.points,
+                        color: Colors.tealAccent,
+                        strokeWidth: 3.5,
+                      ),
+                    ],
+                  ),
+                MarkerLayer(
+                  markers: List.generate(measurementState.points.length, (index) {
+                    final p = measurementState.points[index];
+                    return Marker(
+                      point: p,
+                      width: 22,
+                      height: 22,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.tealAccent,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.black87, width: 2),
+                        ),
+                        child: Center(
+                          child: Text(
+                            '${index + 1}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ],
+
+              // Current Position, Accuracy Circle, and Heading Cone
+              CurrentLocationLayer(
+                position: currentLocationAsync.valueOrNull,
+                heading: orientationMode == MapOrientationMode.compass
+                    ? compassHeading
+                    : currentLocationAsync.valueOrNull?.heading,
+                layerState: layerState,
+              ),
+
+              // LAYER 8: Temporary Polygon Checkpoint & Editing Overlay (Phase 11)
+              if (polygonMarking.isActive && polygonMarking.points.isNotEmpty) ...[
+                // Filled polygon preview
+                if (polygonMarking.points.length >= 3)
+                  PolygonLayer(
+                    polygons: [
+                      Polygon(
+                        points: polygonMarking.points,
+                        color: Colors.amber.withValues(alpha: 0.25),
+                        borderColor: Colors.amberAccent,
+                        borderStrokeWidth: 2.5,
+                      ),
+                    ],
+                  ),
+                // Boundary lines
+                if (polygonMarking.points.length >= 2)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: [
+                          ...polygonMarking.points,
+                          if (polygonMarking.isClosed) polygonMarking.points.first,
+                        ],
+                        color: Colors.amberAccent,
+                        strokeWidth: 3.5,
+                      ),
+                    ],
+                  ),
+                // Vertex markers (START, CP-xx, END)
+                MarkerLayer(
+                  markers: [
+                    for (int i = 0; i < polygonMarking.checkpoints.length; i++)
+                      () {
+                        final cp = polygonMarking.checkpoints[i];
+                        final isStart = cp.type == CheckpointType.start;
+                        final isEnd = cp.type == CheckpointType.end;
+                        final isDraggable = cp.type == CheckpointType.checkpoint;
+                        final isDragging = polygonMarking.draggingIndex == i;
+                        final color = isStart
+                            ? const Color(0xFF2E7D32) // Emerald Green
+                            : (isEnd
+                                ? const Color(0xFFC62828) // Crimson Red
+                                : (isDragging ? const Color(0xFFFF9800) : const Color(0xFFF57C00))); // Deep Amber
+
+                        final markerWidget = AnimatedContainer(
+                          duration: const Duration(milliseconds: 100),
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isDragging ? Colors.cyanAccent : Colors.white,
+                              width: isDragging ? 2.5 : 2,
+                            ),
+                            boxShadow: isDragging
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.cyanAccent.withValues(alpha: 0.85),
+                                      blurRadius: 10,
+                                      spreadRadius: 2,
+                                    ),
+                                    const BoxShadow(
+                                      color: Colors.black87,
+                                      blurRadius: 6,
+                                      offset: Offset(0, 3),
+                                    ),
+                                  ]
+                                : const [
+                                    BoxShadow(
+                                      color: Colors.black54,
+                                      blurRadius: 4,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                          ),
+                          child: Center(
+                            child: Text(
+                              isDragging ? '${cp.label} ✛' : cp.label,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: isDragging ? 10.5 : 9.5,
+                              ),
+                            ),
+                          ),
+                        );
+
+                        return Marker(
+                          point: cp.latLng,
+                          width: isDragging ? 64 : (isStart || isEnd ? 56 : 46),
+                          height: isDragging ? 32 : (isStart || isEnd ? 28 : 24),
+                          child: isDraggable
+                              ? GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onLongPressStart: (details) {
+                                    HapticFeedback.mediumImpact();
+                                    ref.read(polygonMarkingProvider.notifier).startDraggingCheckpoint(i);
+                                  },
+                                  onLongPressMoveUpdate: (details) {
+                                    final renderBox = _mapKey.currentContext?.findRenderObject() as RenderBox?;
+                                    if (renderBox != null) {
+                                      final local = renderBox.globalToLocal(details.globalPosition);
+                                      final latLng = _mapController.camera.screenOffsetToLatLng(local);
+                                      ref.read(polygonMarkingProvider.notifier).updateDraggingCheckpoint(latLng);
+                                    }
+                                  },
+                                  onLongPressEnd: (details) {
+                                    ref.read(polygonMarkingProvider.notifier).finishDraggingCheckpoint();
+                                  },
+                                  onLongPressCancel: () {
+                                    ref.read(polygonMarkingProvider.notifier).finishDraggingCheckpoint();
+                                  },
+                                  child: markerWidget,
+                                )
+                              : markerWidget,
+                        );
+                      }(),
+                  ],
+                ),
+              ],
+
+              // LAYER 9: Active Post-Save Geometry Editor Overlay (Phase 3B)
+              if (geometryEditor.isActive && geometryEditor.workingPoints.isNotEmpty) ...[
+                // 1. Polygon Fill preview
+                if (geometryEditor.isPolygon && geometryEditor.workingPoints.length >= 3)
+                  PolygonLayer(
+                    polygons: [
+                      Polygon(
+                        points: geometryEditor.workingPoints,
+                        color: (geometryEditor.validationError != null)
+                            ? Colors.redAccent.withValues(alpha: 0.25)
+                            : (geometryEditor.fillColorValue != null
+                                ? Color(geometryEditor.fillColorValue!)
+                                : Colors.tealAccent.withValues(alpha: 0.25)),
+                        borderColor: (geometryEditor.validationError != null)
+                            ? Colors.redAccent
+                            : Color(geometryEditor.colorValue),
+                        borderStrokeWidth: geometryEditor.strokeWidth + 1,
+                      ),
+                    ],
+                  ),
+
+                // 2. Polyline / Boundary preview
+                if (geometryEditor.workingPoints.length >= 2)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: [
+                          ...geometryEditor.workingPoints,
+                          if (geometryEditor.isPolygon) geometryEditor.workingPoints.first,
+                        ],
+                        color: (geometryEditor.validationError != null)
+                            ? Colors.redAccent
+                            : Color(geometryEditor.colorValue),
+                        strokeWidth: geometryEditor.strokeWidth + 1.5,
+                      ),
+                    ],
+                  ),
+
+                // 3. Midpoint insertion markers (+)
+                MarkerLayer(
+                  markers: [
+                    for (final mid in geometryEditor.midpoints)
+                      Marker(
+                        point: mid.latLng,
+                        width: 32,
+                        height: 32,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            ref.read(geometryEditorProvider.notifier).insertVertexAt(mid.insertIndex, mid.latLng);
+                          },
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: Colors.black87,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.amberAccent, width: 2),
+                              boxShadow: const [
+                                BoxShadow(color: Colors.black54, blurRadius: 4, offset: Offset(0, 2)),
+                              ],
+                            ),
+                            child: const Center(
+                              child: Icon(Icons.add, color: Colors.amberAccent, size: 16),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+
+                // 4. Vertex interactive drag handles
+                MarkerLayer(
+                  markers: [
+                    for (int i = 0; i < geometryEditor.workingPoints.length; i++)
+                      () {
+                        final pt = geometryEditor.workingPoints[i];
+                        final isSelected = geometryEditor.selectedVertexIndex == i;
+                        final isDragging = geometryEditor.draggingVertexIndex == i;
+
+                        final handleColor = isDragging
+                            ? Colors.amberAccent
+                            : (isSelected ? Colors.cyanAccent : Colors.tealAccent);
+
+                        final handleWidget = AnimatedContainer(
+                          duration: const Duration(milliseconds: 100),
+                          width: isDragging ? 56 : (isSelected ? 44 : 36),
+                          height: isDragging ? 56 : (isSelected ? 44 : 36),
+                          decoration: BoxDecoration(
+                            color: isDragging ? Colors.amberAccent : Colors.black87,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: isDragging ? Colors.white : handleColor,
+                              width: isDragging ? 3 : 2.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: (isDragging ? Colors.amberAccent : handleColor).withValues(alpha: isDragging ? 0.8 : 0.4),
+                                blurRadius: isDragging ? 12 : 6,
+                                spreadRadius: isDragging ? 3 : 1,
+                              ),
+                            ],
+                          ),
+                          child: Center(
+                            child: Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                color: isDragging ? Colors.black : Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: isDragging ? 13 : 11,
+                              ),
+                            ),
+                          ),
+                        );
+
+                        return Marker(
+                          point: pt,
+                          width: 60,
+                          height: 60,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              ref.read(geometryEditorProvider.notifier).selectVertex(i);
+                            },
+                            onLongPressStart: (details) {
+                              HapticFeedback.mediumImpact();
+                              ref.read(geometryEditorProvider.notifier).startDraggingVertex(i);
+                            },
+                            onLongPressMoveUpdate: (details) {
+                              final renderBox = _mapKey.currentContext?.findRenderObject() as RenderBox?;
+                              if (renderBox != null) {
+                                final local = renderBox.globalToLocal(details.globalPosition);
+                                final latLng = _mapController.camera.screenOffsetToLatLng(local);
+                                ref.read(geometryEditorProvider.notifier).updateDraggingVertex(latLng);
+                              }
+                            },
+                            onLongPressEnd: (details) {
+                              HapticFeedback.lightImpact();
+                              ref.read(geometryEditorProvider.notifier).finishDraggingVertex();
+                            },
+                            onLongPressCancel: () {
+                              ref.read(geometryEditorProvider.notifier).finishDraggingVertex();
+                            },
+                            child: Center(child: handleWidget),
+                          ),
+                        );
+                      }(),
+                  ],
+                ),
+              ],
+            ],
+          ),
+
+          // 2. TOP BAR OVERLAY
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: MapTopBar(
+                  onPickMap: _pickMap,
+                  onOpenMenu: () {
+                    showModalBottomSheet(
+                      context: context,
+                      backgroundColor: const Color(0xFF101820),
+                      builder: (ctx) => SafeArea(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 4,
+                              margin: const EdgeInsets.only(top: 8, bottom: 12),
+                              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                            ),
+                            const Text(
+                              'MENU PETA & ALAT',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.8),
+                            ),
+                            const SizedBox(height: 8),
+                            ListTile(
+                              leading: const Icon(Icons.layers_outlined, color: Colors.lightBlueAccent),
+                              title: const Text('Kelola Layer & Basemap', style: TextStyle(color: Colors.white)),
+                              subtitle: const Text('Katalog layer, basemap online/offline, dan kontur', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                final bounds = _mapController.camera.visibleBounds;
+                                LayerManagerSheet.show(context, currentBounds: bounds);
+                              },
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.download_for_offline, color: Colors.tealAccent),
+                              title: const Text('Unduh Peta Offline (MBTiles)', style: TextStyle(color: Colors.white)),
+                              subtitle: const Text('Pilih area viewport & tingkat zoom untuk disimpan lokal', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                final bounds = _mapController.camera.visibleBounds;
+                                OfflineMapDownloadDialog.show(context, bounds: bounds);
+                              },
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.near_me, color: Colors.cyanAccent),
+                              title: const Text('Navigasi ke Koordinat', style: TextStyle(color: Colors.white)),
+                              subtitle: const Text('Tentukan bearing kompas & jarak ke target koordinat', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                CoordinateNavigationDialog.show(context);
+                              },
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.folder_open, color: Colors.amberAccent),
+                              title: const Text('Muat File Peta / Layer', style: TextStyle(color: Colors.white)),
+                              subtitle: const Text('Impor MBTiles, GeoJSON, KML, KMZ, GeoPDF, Shapefile', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                _pickMap();
+                              },
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.bug_report, color: Colors.orangeAccent),
+                              title: const Text('AI Tree Simulator (Uji Mode)', style: TextStyle(color: Colors.white)),
+                              subtitle: const Text('Simulasi alur sensus pohon tanpa kamera fisik', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) {
+                                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                                        ref.read(treeMappingModeProvider.notifier).state = TreeMappingMode.fullSimulation;
+                                      });
+                                      return const TreeMappingSimulatorScreen();
+                                    },
+                                  ),
+                                );
+                              },
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.psychology, color: Colors.purpleAccent),
+                              title: const Text('Real AI + Simulated GPS (Uji Mode)', style: TextStyle(color: Colors.white)),
+                              subtitle: const Text('Uji deteksi kamera nyata dengan simulasi pergerakan GPS', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) {
+                                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                                        ref.read(treeMappingModeProvider.notifier).state = TreeMappingMode.realAiSimulation;
+                                      });
+                                      return const TreeMappingSessionScreen();
+                                    },
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+
+          // 3. NAVIGATION HUD (PHASE 8)
+          const NavigationHud(),
+
+          // 4. MEASUREMENT HUD (PHASE 7)
+          const MeasurementHud(),
+
+          // 4b. POLYGON MARKING HUD (PHASE 11)
+          const PolygonMarkingHud(),
+
+          // 5. FLOATING SIDE CONTROLS (Compass, AI Cam, Zoom, Track View Clear)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: polygonMarking.isActive ? 290 : (measurementState.isActive ? 220 : 70),
+                  right: 12,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Compass / North-Up Reset Button
+                    MapCompassButton(
+                      onResetNorth: _resetToNorthUp,
+                      onSelectMode: _setOrientationMode,
+                    ),
+                    const SizedBox(height: 12),
+
+                    // AI Tree Camera Quick Access Button
+                    FloatingActionButton.small(
+                      heroTag: 'ai_cam_btn',
+                      backgroundColor: Colors.teal.shade800.withValues(alpha: 0.9),
+                      foregroundColor: Colors.tealAccent,
+                      tooltip: 'Open AI Tree Mapping',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const TreeMappingSessionScreen(),
+                          ),
+                        );
+                      },
+                      child: const Icon(Icons.nature_people, size: 18),
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Quick Measure Button
+                    FloatingActionButton.small(
+                      heroTag: 'measure_btn',
+                      backgroundColor: measurementState.isActive ? Colors.tealAccent : Colors.black.withValues(alpha: 0.8),
+                      foregroundColor: measurementState.isActive ? Colors.black : Colors.white,
+                      tooltip: 'Toggle Measurement Mode',
+                      onPressed: () {
+                        if (measurementState.isActive) {
+                          ref.read(measurementProvider.notifier).stop();
+                        } else {
+                          ref.read(measurementProvider.notifier).startMode(MeasurementMode.distance);
+                        }
+                      },
+                      child: const Icon(Icons.straighten, size: 18),
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Zoom In
+                    FloatingActionButton.small(
+                      heroTag: 'zoom_in',
+                      backgroundColor: Colors.black.withValues(alpha: 0.8),
+                      foregroundColor: Colors.white,
+                      onPressed: () => _mapController.move(
+                        _mapController.camera.center,
+                        _mapController.camera.zoom + 1,
+                      ),
+                      child: const Icon(Icons.add),
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Zoom Out
+                    FloatingActionButton.small(
+                      heroTag: 'zoom_out',
+                      backgroundColor: Colors.black.withValues(alpha: 0.8),
+                      foregroundColor: Colors.white,
+                      onPressed: () => _mapController.move(
+                        _mapController.camera.center,
+                        _mapController.camera.zoom - 1,
+                      ),
+                      child: const Icon(Icons.remove),
+                    ),
+
+                    if (viewedTrack != null) ...[
+                      const SizedBox(height: 12),
+                      FloatingActionButton.small(
+                        heroTag: 'clear_view',
+                        backgroundColor: Colors.orange[800],
+                        foregroundColor: Colors.white,
+                        onPressed: () => ref.read(selectedTrackProvider.notifier).state = null,
+                        child: const Icon(Icons.close),
+                      ),
+                      const SizedBox(height: 8),
+                      FloatingActionButton.small(
+                        heroTag: 'fit_bounds',
+                        backgroundColor: Colors.orange[800],
+                        foregroundColor: Colors.white,
+                        onPressed: () => _fitTrackBounds(viewedTrack.points),
+                        child: const Icon(Icons.zoom_out_map),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // 6. GEOMETRY EDITOR CONTROLS (Phase 3B)
+          if (geometryEditor.isActive)
+            const GeometryEditorToolbar(),
+
+          // 7. BOTTOM ACTION BAR (One-Hand Field GIS Controls)
+          if (!geometryEditor.isActive)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: MapBottomActionBar(
+                onLocate: _locateUser,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  bool _isPointInPolygon(LatLng point, List<LatLng> polygon) {
+    if (polygon.length < 3) return false;
+    bool inside = false;
+    final x = point.longitude;
+    final y = point.latitude;
+    int j = polygon.length - 1;
+    for (int i = 0; i < polygon.length; i++) {
+      final xi = polygon[i].longitude;
+      final yi = polygon[i].latitude;
+      final xj = polygon[j].longitude;
+      final yj = polygon[j].latitude;
+      final intersect = ((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+      if (intersect) inside = !inside;
+      j = i;
+    }
+    return inside;
+  }
+
+  void _showFeatureDetailSheet(BuildContext context, ImportedMapLayer layer, MapVectorPolygon item) {
+    UnifiedFeatureInspectorSheet.showImportedVector(
+      context: context,
+      ref: ref,
+      layer: layer,
+      item: item,
+    );
+  }
+
+  /// Displays metadata bottom sheet for a GeoPDF layer.
+  void _showGeoPdfDetailSheet(BuildContext context, ImportedMapLayer layer) {
+    final metaEntries = <String, String>{
+      'Format Dokumen': 'GeoPDF (Raster Georeferensi)',
+      'Halaman': '${(layer.pageIndex ?? 0) + 1}',
+      'Sistem Koordinat (CRS)': layer.crs ?? 'WGS84 / Georeferenced',
+      'Encoding': layer.geoPdfGeoref?.sourceEncoding.name.toUpperCase() ?? 'ISO 32000 / OGC',
+      'Min Lat / Min Lon':
+          '${layer.bounds?.southWest.latitude.toStringAsFixed(6)}°, ${layer.bounds?.southWest.longitude.toStringAsFixed(6)}°',
+      'Max Lat / Max Lon':
+          '${layer.bounds?.northEast.latitude.toStringAsFixed(6)}°, ${layer.bounds?.northEast.longitude.toStringAsFixed(6)}°',
+      'Ukuran File': layer.fileSize != null ? '${(layer.fileSize! / 1024).toStringAsFixed(1)} KB' : '-',
+      'Status': 'Georeferensi Valid (Offline)',
+    };
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.70,
+          ),
+          margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          decoration: BoxDecoration(
+            color: const Color(0xFF101820),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.amberAccent.withValues(alpha: 0.6), width: 1.2),
+            boxShadow: const [
+              BoxShadow(color: Colors.black87, blurRadius: 16, offset: Offset(0, 4)),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.2),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.amberAccent, width: 1),
+                    ),
+                    child: const Icon(Icons.picture_as_pdf, color: Colors.amberAccent, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          layer.name,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'GEOPDF • Hal. ${(layer.pageIndex ?? 0) + 1}',
+                          style: const TextStyle(color: Colors.amberAccent, fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white70, size: 20),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const Divider(color: Colors.white24, height: 18),
+              const Text(
+                'METADATA GEOREFERENSI',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                  letterSpacing: 1.0,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ListView(
+                  children: metaEntries.entries.map((e) {
+                    return Container(
+                      margin: const EdgeInsets.symmetric(vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141F2C),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 130,
+                            child: Text(
+                              e.key,
+                              style: const TextStyle(
+                                color: Colors.amberAccent,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SelectableText(
+                              e.value,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

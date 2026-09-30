@@ -1,0 +1,11 @@
+{
+  "model_name": "generic_ssd_mobilenet_v2_placeholder",
+  "version": "1.0.0-phase1a",
+  "task": "object_detection",
+  "input_shape": [1, 300, 300, 3],
+  "input_type": "uint8",
+  "quantization": "uint8",
+  "num_classes": 6,
+  "labels_file": "generic_labels.txt",
+  "description": "Phase 1A pipeline validation generic object detector"
+}

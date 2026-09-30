@@ -1,0 +1,2 @@
+experiment_id,framework,architecture,input_resolution,epochs,batch_size,learning_rate,optimizer,training_duration_min,test_mAP50,test_mAP50_95,test_precision,test_recall,test_f1,palm_base_AP50,palm_trunk_AP50,device
+EXP-DL-01,Ultralytics 2.14.0+cpu,YOLOv8-Nano (Anchor-Free),320x320,3,32,0.01,AdamW/SGD,3.88,0.0769,0.0206,0.6465,0.0723,0.1301,0.0263,0.1275,cpu

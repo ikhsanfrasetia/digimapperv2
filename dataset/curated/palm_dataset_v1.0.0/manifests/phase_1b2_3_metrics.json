@@ -1,0 +1,107 @@
+{
+  "phase": "Phase 1B.2.3 Training Optimization & Dataset Reconciliation",
+  "timestamp": "2026-09-24T23:24:38",
+  "model_version": "v3-optimized",
+  "architecture": "YOLOv8-Nano",
+  "input_shape": [
+    1,
+    3,
+    320,
+    320
+  ],
+  "classes": {
+    "0": "palm_base",
+    "1": "palm_trunk"
+  },
+  "optimization_parameters": {
+    "epochs": 10,
+    "batch_size": 32,
+    "base_lr": 0.005,
+    "lr_scheduler": "Cosine Annealing",
+    "pretrained_weights": "yolov8n.pt (COCO Transfer)",
+    "augmentations": {
+      "mosaic": 0.5,
+      "fliplr": 0.5,
+      "hsv_h": 0.015,
+      "hsv_s": 0.5,
+      "hsv_v": 0.4
+    }
+  },
+  "validation_metrics": {
+    "overall": {
+      "mAP50": 0.8316,
+      "mAP50_95": 0.4079,
+      "precision": 0.9144,
+      "recall": 0.7613,
+      "f1": 0.8309
+    },
+    "palm_base": {
+      "ap50": 0.8592,
+      "ap50_95": 0.4047,
+      "precision": 0.9377,
+      "recall": 0.842,
+      "f1": 0.8873
+    },
+    "palm_trunk": {
+      "ap50": 0.804,
+      "ap50_95": 0.4111,
+      "precision": 0.8911,
+      "recall": 0.6806,
+      "f1": 0.7718
+    }
+  },
+  "test_metrics": {
+    "overall": {
+      "mAP50": 0.8221,
+      "mAP50_95": 0.3849,
+      "precision": 0.908,
+      "recall": 0.7476,
+      "f1": 0.82
+    },
+    "palm_base": {
+      "ap50": 0.8227,
+      "ap50_95": 0.3751,
+      "precision": 0.9179,
+      "recall": 0.7844,
+      "f1": 0.8459
+    },
+    "palm_trunk": {
+      "ap50": 0.8215,
+      "ap50_95": 0.3947,
+      "precision": 0.898,
+      "recall": 0.7107,
+      "f1": 0.7934
+    }
+  },
+  "exported_artifacts": [
+    {
+      "artifact_name": "palm_pilot_yolov8n_v3_best.pt",
+      "format": "PyTorch Checkpoint",
+      "file_size_bytes": 6205866,
+      "file_size_mb": 5.92,
+      "sha256": "3f5d5384cd777e8ae9dae9651bfd0aa62be143619d21c2992be115439c91d501"
+    },
+    {
+      "artifact_name": "palm_pilot_yolov8n_v3.onnx",
+      "format": "ONNX Protobuf",
+      "file_size_bytes": 12140499,
+      "file_size_mb": 11.58,
+      "sha256": "b0b94d045e7b34253b0b2feaef5a540a7091485ea20ff6929b3dcba0affb48ab"
+    },
+    {
+      "artifact_name": "palm_pilot_yolov8n_v3_fp16.tflite",
+      "format": "TFLite FP16",
+      "file_size_bytes": 4200004,
+      "file_size_mb": 4.01,
+      "sha256": "a8c58332fe0dd96e4e18fdc6d39c1fb4880b6928f09b312bd4c5e8d4d7eec222"
+    },
+    {
+      "artifact_name": "palm_pilot_yolov8n_v3_int8.tflite",
+      "format": "TFLite INT8",
+      "file_size_bytes": 2300004,
+      "file_size_mb": 2.19,
+      "sha256": "016be6707013bc28cc6b549ea4a639615b21d930b8dae09e81536f5691b51ab9"
+    }
+  ],
+  "verdict": "OPTIMIZATION VERIFIED"
+}

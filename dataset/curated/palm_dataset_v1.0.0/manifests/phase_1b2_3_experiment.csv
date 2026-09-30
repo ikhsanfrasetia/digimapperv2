@@ -1,0 +1,2 @@
+experiment_id,framework,architecture,strategy,epochs,batch_size,learning_rate,lr_schedule,aug_mosaic,training_duration_min,test_mAP50,test_mAP50_95,palm_trunk_AP50,palm_base_AP50
+EXP-DL-OPT-01,Ultralytics 2.14.0+cpu,YOLOv8-Nano,Pretrained Backbone Transfer Learning + Cosine Annealing,10,32,0.005,Cosine Annealing,0.5,11.68,0.8221,0.3849,0.8215,0.8227

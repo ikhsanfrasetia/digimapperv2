@@ -1,0 +1,410 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../domain/models/polygon_feature.dart';
+import '../../domain/models/polygon_marking_state.dart';
+import '../../domain/providers/gis_providers.dart';
+import '../../domain/providers/polygon_marking_provider.dart';
+import '../../../projects/domain/providers/project_providers.dart';
+
+class SavePolygonDialog extends ConsumerStatefulWidget {
+  final PolygonMarkingState markingState;
+  final VoidCallback? onSaved;
+
+  const SavePolygonDialog({
+    super.key,
+    required this.markingState,
+    this.onSaved,
+  });
+
+  static Future<bool?> show(
+    BuildContext context, {
+    required PolygonMarkingState markingState,
+    VoidCallback? onSaved,
+  }) {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => SavePolygonDialog(
+        markingState: markingState,
+        onSaved: onSaved,
+      ),
+    );
+  }
+
+  @override
+  ConsumerState<SavePolygonDialog> createState() => _SavePolygonDialogState();
+}
+
+class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late TextEditingController _nameController;
+  late TextEditingController _descController;
+  String _selectedCategory = 'Batas Blok';
+  Color _selectedColor = const Color(0xFF00E676);
+  double _opacity = 0.35;
+  bool _isSaving = false;
+
+  final List<String> _categories = [
+    'Batas Blok',
+    'Plot Sensus',
+    'Kebun',
+    'Area Genangan',
+    'Jalan / Koridor',
+    'Fasilitas',
+    'Survey Khusus',
+  ];
+
+  final List<Color> _colorPresets = [
+    const Color(0xFF00E676), // Green
+    const Color(0xFF00E5FF), // Cyan
+    const Color(0xFFFFD600), // Amber
+    const Color(0xFFFF5252), // Red
+    const Color(0xFFE040FB), // Purple
+    const Color(0xFFFF9100), // Orange
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final areas = ref.read(areasProvider).valueOrNull ?? [];
+    final nextNum = (areas.length + 1).toString().padLeft(3, '0');
+    _nameController = TextEditingController(text: 'Polygon $nextNum');
+    _descController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _descController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isSaving = true);
+
+    try {
+      final points = widget.markingState.points;
+      final int alpha = (_opacity * 255).round().clamp(0, 255);
+      final int baseRgb = _selectedColor.toARGB32() & 0x00FFFFFF;
+      final int fillColorVal = baseRgb | (alpha << 24);
+      final int strokeColorVal = baseRgb | (0xFF << 24);
+
+      final activeProjectId = ref.read(activeProjectIdProvider);
+
+      final feature = PolygonFeature.fromPoints(
+        projectId: activeProjectId,
+        name: _nameController.text.trim(),
+        category: _selectedCategory,
+        description: _descController.text.trim().isNotEmpty
+            ? _descController.text.trim()
+            : null,
+        points: points,
+        fillColorValue: fillColorVal,
+        strokeColorValue: strokeColorVal,
+        strokeWidth: 2.5,
+      );
+
+      await ref.read(areasProvider.notifier).addArea(feature);
+      ref.read(polygonMarkingProvider.notifier).cancel();
+
+      if (mounted) {
+        widget.onSaved?.call();
+        Navigator.of(context).pop(true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.teal.shade800,
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.tealAccent),
+                const SizedBox(width: 8),
+                Text('Polygon "${feature.name}" berhasil disimpan!'),
+              ],
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.redAccent,
+            content: Text('Gagal menyimpan polygon: $e'),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF101820),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Colors.tealAccent, width: 1.2),
+      ),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: Colors.teal.withValues(alpha: 0.3),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.crop_square, color: Colors.tealAccent, size: 20),
+          ),
+          const SizedBox(width: 10),
+          const Text(
+            'SIMPAN POLYGON',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+              letterSpacing: 0.8,
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Summary Badge (Area & Perimeter)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0D141D),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    Column(
+                      children: [
+                        const Text(
+                          'LUAS AREA',
+                          style: TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.markingState.formattedAreaHa,
+                          style: const TextStyle(
+                            color: Colors.tealAccent,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
+                    ),
+                    Container(height: 24, width: 1, color: Colors.white24),
+                    Column(
+                      children: [
+                        const Text(
+                          'KELILING',
+                          style: TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.markingState.formattedPerimeter,
+                          style: const TextStyle(
+                            color: Colors.amberAccent,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
+                    ),
+                    Container(height: 24, width: 1, color: Colors.white24),
+                    Column(
+                      children: [
+                        const Text(
+                          'TITIK',
+                          style: TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${widget.markingState.pointCount}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // Name Field
+              TextFormField(
+                controller: _nameController,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: InputDecoration(
+                  labelText: 'Nama Polygon',
+                  labelStyle: const TextStyle(color: Colors.tealAccent, fontSize: 12),
+                  filled: true,
+                  fillColor: const Color(0xFF141F2C),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Colors.white24),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Colors.tealAccent),
+                  ),
+                ),
+                validator: (val) {
+                  if (val == null || val.trim().isEmpty) {
+                    return 'Nama polygon wajib diisi';
+                  }
+                  return null;
+                },
+              ),
+
+              const SizedBox(height: 12),
+
+              // Category Selector
+              DropdownButtonFormField<String>(
+                value: _selectedCategory,
+                dropdownColor: const Color(0xFF141F2C),
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: InputDecoration(
+                  labelText: 'Kategori',
+                  labelStyle: const TextStyle(color: Colors.tealAccent, fontSize: 12),
+                  filled: true,
+                  fillColor: const Color(0xFF141F2C),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Colors.white24),
+                  ),
+                ),
+                items: _categories.map((cat) {
+                  return DropdownMenuItem(value: cat, child: Text(cat));
+                }).toList(),
+                onChanged: (val) {
+                  if (val != null) setState(() => _selectedCategory = val);
+                },
+              ),
+
+              const SizedBox(height: 12),
+
+              // Description Field
+              TextFormField(
+                controller: _descController,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText: 'Deskripsi / Catatan (Opsional)',
+                  labelStyle: const TextStyle(color: Colors.white60, fontSize: 12),
+                  filled: true,
+                  fillColor: const Color(0xFF141F2C),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Colors.white24),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // Color Preset Picker
+              const Text(
+                'Warna Polygon',
+                style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: _colorPresets.map((col) {
+                  final isSelected = _selectedColor.toARGB32() == col.toARGB32();
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedColor = col),
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: col,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isSelected ? Colors.white : Colors.transparent,
+                          width: 2.5,
+                        ),
+                        boxShadow: isSelected
+                            ? [BoxShadow(color: col.withValues(alpha: 0.8), blurRadius: 8)]
+                            : null,
+                      ),
+                      child: isSelected
+                          ? const Icon(Icons.check, size: 16, color: Colors.black87)
+                          : null,
+                    ),
+                  );
+                }).toList(),
+              ),
+
+              const SizedBox(height: 12),
+
+              // Opacity Slider
+              Row(
+                children: [
+                  const Text('Transparansi', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                  Expanded(
+                    child: Slider(
+                      value: _opacity,
+                      min: 0.1,
+                      max: 0.9,
+                      divisions: 8,
+                      activeColor: _selectedColor,
+                      onChanged: (val) => setState(() => _opacity = val),
+                    ),
+                  ),
+                  Text(
+                    '${(_opacity * 100).toInt()}%',
+                    style: const TextStyle(color: Colors.white70, fontSize: 11, fontFamily: 'monospace'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
+          child: const Text('BATAL', style: TextStyle(color: Colors.white54)),
+        ),
+        ElevatedButton.icon(
+          onPressed: _isSaving ? null : _save,
+          icon: _isSaving
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Icon(Icons.save, size: 16),
+          label: const Text('SIMPAN POLYGON', style: TextStyle(fontWeight: FontWeight.bold)),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.teal,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+        ),
+      ],
+    );
+  }
+}
