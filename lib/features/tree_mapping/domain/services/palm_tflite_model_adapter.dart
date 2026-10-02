@@ -347,7 +347,7 @@ class PalmTfliteModelAdapter implements TreeDetectorService {
       staticSb.writeln('Input Shape: ${inTensors.isNotEmpty ? inTensors.first.shape : "[]"}');
       staticSb.writeln('Input DType: ${inTensors.isNotEmpty ? inTensors.first.type : "UNKNOWN"}');
       staticSb.writeln('Output Tensors (${outTensors.length}): ${outTensors.map((t) => "${t.name}${t.shape}").join(", ")}');
-      staticSb.writeln('Inference Latency: ${_lastInferenceLatencyMs} ms');
+      staticSb.writeln('Inference Latency: $_lastInferenceLatencyMs ms');
       staticSb.writeln('Max Score: ${_lastMaxScore.toStringAsFixed(4)}');
       staticSb.writeln('Raw Candidates (>=0.05): $_lastRawCount');
       staticSb.writeln('Final Detections (after NMS): ${detections.length}');

@@ -7,6 +7,7 @@ import '../../domain/models/tree_mapping_session.dart';
 import '../../domain/models/tree_side_classification.dart';
 import '../providers/tree_mapping_providers.dart';
 import '../widgets/tree_info_panel.dart';
+import '../../../map/presentation/widgets/fallback_tile_provider.dart';
 
 /// Screen displaying all counted trees and user trajectory from SQLite for a specific session.
 class TreeMappingHistoryMapScreen extends ConsumerStatefulWidget {
@@ -45,9 +46,7 @@ class _TreeMappingHistoryMapScreenState
     try {
       final repo = ref.read(treeMappingRepositoryProvider);
       final trees = await repo.getSessionRecords(widget.sessionId);
-      if (_session == null) {
-        _session = await repo.getSession(widget.sessionId);
-      }
+      _session ??= await repo.getSession(widget.sessionId);
 
       if (mounted) {
         setState(() {
@@ -122,17 +121,20 @@ class _TreeMappingHistoryMapScreenState
               initialZoom: 18.0,
               maxZoom: 22.0,
               minZoom: 3.0,
-              onTap: (_, __) {
+              onTap: (_, _) {
                 if (_selectedTree != null) {
                   setState(() => _selectedTree = null);
                 }
               },
             ),
             children: [
-              // Base Map Layer (Offline-friendly OpenStreetMap / Tiles)
+              // Base Map Layer (Offline-friendly OpenStreetMap with Persistent Cache)
               TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.example.geotrack',
+                tileProvider: FallbackTileProvider(
+                  sourceId: 'osm',
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgent: 'DigiMapper/1.0 (Offline Mobile GIS)',
+                ),
                 maxZoom: 22,
               ),
 

@@ -7,6 +7,8 @@ import '../../../markers/presentation/widgets/point_creator_sheet.dart';
 import '../../../gis/domain/providers/gis_providers.dart';
 import '../../../gis/domain/models/measurement_state.dart';
 import '../../../gis/domain/providers/polygon_marking_provider.dart';
+import '../../../plantation/domain/providers/infrastructure_providers.dart';
+import '../../../plantation/presentation/widgets/plantation_preset_picker_sheet.dart';
 
 class MapBottomActionBar extends ConsumerWidget {
   final VoidCallback onLocate;
@@ -31,6 +33,8 @@ class MapBottomActionBar extends ConsumerWidget {
   }
 
   void _showDigitizingActionSheet(BuildContext context, WidgetRef ref) {
+    final isPlantationInfraAvailable = ref.watch(isInfrastructurePresetAvailableProvider);
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -98,6 +102,37 @@ class MapBottomActionBar extends ConsumerWidget {
                   ref.read(polygonMarkingProvider.notifier).startMarking();
                 },
               ),
+              if (isPlantationInfraAvailable)
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(color: Colors.orange.withValues(alpha: 0.2), shape: BoxShape.circle),
+                    child: const Icon(Icons.agriculture, color: Colors.orangeAccent, size: 20),
+                  ),
+                  title: const Text('Infrastruktur Perkebunan', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: const Text('Preset Jalan Utama, Koleksi, Parit, Jembatan, Gorong-gorong, TPB', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    PlantationPresetPickerSheet.show(
+                      context,
+                      onPresetSelected: (preset) {
+                        if (preset.isLine) {
+                          ref.read(measurementProvider.notifier).startMode(MeasurementMode.distance);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Mode Digitasi ${preset.label} Aktif. Gambar titik garis pada peta.'),
+                              backgroundColor: preset.color,
+                              behavior: SnackBarBehavior.floating,
+                              duration: const Duration(seconds: 3),
+                            ),
+                          );
+                        } else {
+                          _showAddPointActionSheet(context, ref);
+                        }
+                      },
+                    );
+                  },
+                ),
             ],
           ),
         ),

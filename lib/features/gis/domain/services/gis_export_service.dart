@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive.dart';
-import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:latlong2/latlong.dart';
 
@@ -14,13 +13,17 @@ import '../../../tracking/data/track_database.dart';
 import '../models/line_feature.dart';
 import '../models/polygon_feature.dart';
 import '../models/gis_feature.dart';
+import 'shapefile/shapefile_service.dart';
+import 'geopackage/geopackage_service.dart';
 
 /// Supported GIS export formats.
 enum GisExportFormat {
   geojson('GeoJSON (.geojson)', 'geojson', 'application/geo+json'),
   kml('Google Earth KML (.kml)', 'kml', 'application/vnd.google-earth.kml+xml'),
   kmz('Google Earth KMZ + Foto (.kmz)', 'kmz', 'application/vnd.google-earth.kmz'),
-  csv('Tabel CSV / Spreadsheet (.csv)', 'csv', 'text/csv');
+  csv('Tabel CSV / Spreadsheet (.csv)', 'csv', 'text/csv'),
+  shapefile('ESRI Shapefile ZIP (.zip)', 'zip', 'application/zip'),
+  geopackage('OGC GeoPackage (.gpkg)', 'gpkg', 'application/geopackage+sqlite3');
 
   final String label;
   final String extension;
@@ -231,6 +234,46 @@ class GisExportService {
         );
         await targetFile.writeAsString(csvContent);
         return targetFile;
+
+      case GisExportFormat.shapefile:
+        final allGisFeatures = <GisFeature>[];
+        for (final w in waypoints) {
+          allGisFeatures.add(PointGisFeature.fromWaypoint(w));
+        }
+        for (final m in fieldMarkings) {
+          allGisFeatures.add(PointGisFeature.fromFieldMarking(m, photos: photosMap[m.id ?? 0] ?? const []));
+        }
+        for (final l in lines) {
+          allGisFeatures.add(LineGisFeature.fromLine(l));
+        }
+        for (final p in polygons) {
+          allGisFeatures.add(PolygonGisFeature.fromPolygon(p));
+        }
+        return await ShapefileService.exportFeaturesToZip(
+          features: allGisFeatures,
+          baseName: baseName,
+          targetZipPath: targetPath,
+        );
+
+      case GisExportFormat.geopackage:
+        final allGisFeatures = <GisFeature>[];
+        for (final w in waypoints) {
+          allGisFeatures.add(PointGisFeature.fromWaypoint(w));
+        }
+        for (final m in fieldMarkings) {
+          allGisFeatures.add(PointGisFeature.fromFieldMarking(m, photos: photosMap[m.id ?? 0] ?? const []));
+        }
+        for (final l in lines) {
+          allGisFeatures.add(LineGisFeature.fromLine(l));
+        }
+        for (final p in polygons) {
+          allGisFeatures.add(PolygonGisFeature.fromPolygon(p));
+        }
+        return await GeoPackageService.exportFeaturesToGpkg(
+          features: allGisFeatures,
+          targetGpkgPath: targetPath,
+          projectName: projectName,
+        );
     }
   }
 

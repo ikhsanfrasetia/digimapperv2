@@ -142,6 +142,7 @@ class PointGisFeature implements GisFeature {
 
   double get latitude => _waypoint?.latitude ?? _fieldMarking?.latitude ?? 0.0;
   double get longitude => _waypoint?.longitude ?? _fieldMarking?.longitude ?? 0.0;
+  LatLng get point => LatLng(latitude, longitude);
   double? get altitude => _waypoint?.altitude ?? _fieldMarking?.altitude;
   double? get accuracy => _waypoint?.accuracy ?? _fieldMarking?.accuracy;
 
@@ -222,6 +223,7 @@ class LineGisFeature implements GisFeature {
   }
 
   double get lengthMeters => _line.lengthMeters;
+  List<LatLng> get points => _line.points;
 
   @override
   GisFeatureStyle get style {
@@ -303,6 +305,7 @@ class PolygonGisFeature implements GisFeature {
 
   double get areaHectares => _polygon.areaHectares;
   double get perimeterMeters => _polygon.perimeterMeters;
+  List<LatLng> get points => _polygon.points;
 
   @override
   GisFeatureStyle get style {
@@ -390,4 +393,8 @@ class ImportedGisFeature implements GisFeature {
     if (_polygonItem.polygon.points.isEmpty) return null;
     return LatLngBounds.fromPoints(_polygonItem.polygon.points);
   }
+}
+
+extension GisFeatureDynamicAttributesExtension on GisFeature {
+  Map<String, dynamic> get dynamicAttributes => customAttributes;
 }

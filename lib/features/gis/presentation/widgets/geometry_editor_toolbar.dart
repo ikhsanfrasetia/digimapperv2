@@ -172,6 +172,26 @@ class GeometryEditorToolbar extends ConsumerWidget {
                   ),
                   const SizedBox(width: 6),
 
+                  // Snap Toggle button
+                  IconButton(
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      ref.read(geometryEditorProvider.notifier).toggleSnapping();
+                    },
+                    icon: Icon(
+                      editor.isSnappingEnabled ? Icons.near_me_rounded : Icons.near_me_disabled_rounded,
+                      size: 20,
+                    ),
+                    color: editor.isSnappingEnabled ? Colors.tealAccent : Colors.white38,
+                    tooltip: editor.isSnappingEnabled ? 'Snapping: AKTIF' : 'Snapping: NONAKTIF',
+                    style: IconButton.styleFrom(
+                      backgroundColor: editor.isSnappingEnabled
+                          ? Colors.tealAccent.withValues(alpha: 0.18)
+                          : Colors.white.withValues(alpha: 0.08),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+
                   // Undo button
                   IconButton(
                     onPressed: editor.canUndo

@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:geotrack/features/tree_mapping/domain/models/detected_tree_box.dart';
+import 'package:geotrack/features/tree_mapping/domain/models/position_fix.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tree_side_classification.dart';
+import 'package:geotrack/features/tree_mapping/domain/models/detected_tree_box.dart';
 import 'package:geotrack/features/tree_mapping/domain/services/simulated_position_fix_provider.dart';
 import 'package:geotrack/features/tree_mapping/domain/services/simulated_tree_detector_adapter.dart';
 import 'package:geotrack/features/tree_mapping/domain/services/tree_side_selector.dart';
-import 'package:geotrack/features/tree_mapping/domain/services/tree_coordinate_estimator.dart';
 import 'package:geotrack/features/tree_mapping/domain/services/tree_confirmation_service.dart';
 import 'package:geotrack/features/tree_mapping/data/tree_mapping_database.dart';
 import 'package:geotrack/features/tree_mapping/data/tree_mapping_repository.dart';
@@ -14,7 +14,6 @@ import 'package:geotrack/features/tree_mapping/domain/services/object_tracker_se
 import 'package:geotrack/features/tree_mapping/domain/services/image_preprocessor.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tree_mapping_record.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tracked_tree_object.dart';
-import 'package:tflite_flutter/tflite_flutter.dart';
 import 'dart:typed_data';
 
 void main() {
@@ -38,6 +37,12 @@ void main() {
       detectorAdapter = SimulatedTreeDetectorAdapter();
       sideSelector = const TreeSideSelector();
       trackerService = ObjectTrackerService();
+    });
+
+    setUp(() async {
+      try {
+        await repo.deleteSession('SIM-SESSION-001');
+      } catch (_) {}
     });
 
     test('Simulator mode creates complete mapping pipeline locally', () async {
@@ -122,13 +127,25 @@ void main() {
       // Inject duplicate candidate (same exact position and trackId)
       // The trackId must be different to be treated as a new tree by the service,
       // but spatially it will be a duplicate.
+      // Force 3 observations of duplicate within 3.0m radius
+      final dupFix = PositionFix(
+        latitude: firstRecord.deviceLatitude,
+        longitude: firstRecord.deviceLongitude,
+        accuracy: 1.0,
+        heading: firstRecord.deviceHeading,
+        timestamp: DateTime.now(),
+        source: PositionSource.gnss,
+        fixQuality: FixQuality.gps,
+      );
       final duplicateCandidate = SideCandidate(
         track: TrackedTreeObject(
           trackId: 'DUPLICATE-001',
           classId: 0,
           className: 'palm_base',
           confidence: 0.9,
-          currentBox: firstRecord.side.name == 'left' ? const NormalizedBoundingBox(xmin: 0.1, ymin: 0.5, xmax: 0.3, ymax: 0.7) : const NormalizedBoundingBox(xmin: 0.7, ymin: 0.5, xmax: 0.9, ymax: 0.7),
+          currentBox: firstRecord.side == TreeSide.left
+              ? const NormalizedBoundingBox(xmin: 0.1, ymin: 0.5, xmax: 0.3, ymax: 0.7)
+              : const NormalizedBoundingBox(xmin: 0.7, ymin: 0.5, xmax: 0.9, ymax: 0.7),
           state: TrackState.active,
           firstSeenFrame: 100,
           lastSeenFrame: 100,
@@ -139,14 +156,13 @@ void main() {
         score: 0.9,
       );
 
-      // Reload confirmation service with existing trees
-      confirmationService.reset();
-      confirmationService.loadExistingTrees(records);
+      final dupConfirmationService = TreeConfirmationService(
+        config: const TreeConfirmationConfig(duplicateRadiusMeters: 10.0),
+      );
+      dupConfirmationService.loadExistingTrees(records);
 
-      // Force 3 observations of duplicate
-      final dupFix = positionProvider.lastFix!;
       for (int i=0; i<3; i++) {
-        final result = confirmationService.processSideCandidate(
+        final result = dupConfirmationService.processSideCandidate(
           candidate: duplicateCandidate,
           devicePosition: dupFix,
           sessionId: session.id,

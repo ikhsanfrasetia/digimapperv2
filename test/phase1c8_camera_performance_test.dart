@@ -1,12 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/ai_performance_metric.dart';
-import 'package:geotrack/features/tree_mapping/domain/models/detected_tree_box.dart';
-import 'package:geotrack/features/tree_mapping/domain/models/tracked_tree_object.dart';
-import 'package:geotrack/features/tree_mapping/domain/models/active_tree_target.dart';
-import 'package:geotrack/features/tree_mapping/domain/models/tree_side_classification.dart';
 import 'package:geotrack/features/tree_mapping/domain/services/camera_stream_service.dart';
-import 'package:geotrack/features/tree_mapping/domain/services/image_preprocessor.dart';
 import 'package:geotrack/features/tree_mapping/presentation/widgets/detection_overlay_painter.dart';
 
 void main() {

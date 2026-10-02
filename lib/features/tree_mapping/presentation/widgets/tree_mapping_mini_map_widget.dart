@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import '../providers/tree_mapping_providers.dart';
 import '../../../map/domain/providers/basemap_provider.dart';
-import '../../../map/presentation/widgets/mbtiles_tile_provider.dart';
+import '../../../map/presentation/widgets/fallback_tile_provider.dart';
 
 /// Compact realtime Mini Map overlay displayed in the bottom-right corner of the Camera Viewport.
 ///
@@ -43,10 +43,10 @@ class _TreeMappingMiniMapWidgetState extends ConsumerState<TreeMappingMiniMapWid
             ? LatLng(confirmedTrees.last.latitude, confirmedTrees.last.longitude)
             : const LatLng(3.5951, 98.6722));
 
-    // Smoothly auto-center map when user moves
-    if (_lastCenter == null ||
-        _lastCenter!.latitude != userLatLng.latitude ||
-        _lastCenter!.longitude != userLatLng.longitude) {
+    // Smoothly auto-center map when user position moves
+    if (_lastCenter != null &&
+        (_lastCenter!.latitude != userLatLng.latitude ||
+            _lastCenter!.longitude != userLatLng.longitude)) {
       _lastCenter = userLatLng;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -55,6 +55,8 @@ class _TreeMappingMiniMapWidgetState extends ConsumerState<TreeMappingMiniMapWid
           } catch (_) {}
         }
       });
+    } else {
+      _lastCenter ??= userLatLng;
     }
 
     final double heading = positionFix?.heading ?? 0.0;
@@ -101,14 +103,21 @@ class _TreeMappingMiniMapWidgetState extends ConsumerState<TreeMappingMiniMapWid
                 if (basemap.isOffline)
                   (basemap.reader != null
                       ? TileLayer(
-                          tileProvider: MBTilesTileProvider(basemap.reader!),
+                          tileProvider: FallbackTileProvider(
+                            sourceId: 'mbtiles_${basemap.activeMbtilesName ?? 'default'}',
+                            mbtilesReader: basemap.reader,
+                            isOfflineOnly: true,
+                          ),
                           maxZoom: 22,
                         )
                       : const SizedBox.shrink())
                 else
                   TileLayer(
-                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.example.geotrack',
+                    tileProvider: FallbackTileProvider(
+                      sourceId: 'osm',
+                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgent: 'DigiMapper/1.0 (Offline Mobile GIS)',
+                    ),
                     maxZoom: 22,
                   ),
                 MarkerLayer(

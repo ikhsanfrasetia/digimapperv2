@@ -1,0 +1,8 @@
+# Example Android Release Signing Properties Template
+# Copy this file to `android/key.properties` and fill in the values.
+# NEVER COMMIT `key.properties` OR KEYSTORE BINARIES TO VERSION CONTROL!
+
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyPassword=YOUR_KEY_PASSWORD
+keyAlias=YOUR_KEY_ALIAS
+storeFile=../keystores/release.jks

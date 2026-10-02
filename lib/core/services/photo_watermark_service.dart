@@ -180,8 +180,8 @@ class PhotoWatermarkService {
     final markingDir = await StorageService.getPhotosDirectoryForMarking(markingId);
     final timestampMillis = timestamp.millisecondsSinceEpoch;
     
-    final originalFileName = 'orig_${timestampMillis}.jpg';
-    final overlayFileName = 'photo_${timestampMillis}.png';
+    final originalFileName = 'orig_$timestampMillis.jpg';
+    final overlayFileName = 'photo_$timestampMillis.png';
 
     final originalPath = p.join(markingDir, originalFileName);
     final overlayPath = p.join(markingDir, overlayFileName);

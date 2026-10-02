@@ -86,7 +86,9 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
 
       final notifier = BasemapNotifier('test-project-01', prefs);
-      await Future.delayed(const Duration(milliseconds: 50));
+      while (notifier.state.isLoading) {
+        await Future.delayed(const Duration(milliseconds: 10));
+      }
 
       expect(notifier.state.sourceType, equals(BasemapSourceType.onlineOsm));
       expect(notifier.state.isOnline, isTrue);

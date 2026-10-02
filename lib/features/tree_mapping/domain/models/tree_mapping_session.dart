@@ -1,5 +1,4 @@
 /// Mapping session entity tracking the lifecycle of a tree mapping run.
-
 enum MappingSessionStatus { active, paused, finished }
 
 class TreeMappingSession {

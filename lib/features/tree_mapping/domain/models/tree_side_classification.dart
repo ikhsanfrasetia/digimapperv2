@@ -1,5 +1,4 @@
 /// Tree side classification for left/right palm row detection.
-
 enum TreeSide { left, center, right }
 
 /// Configurable parameters for left/right classification.

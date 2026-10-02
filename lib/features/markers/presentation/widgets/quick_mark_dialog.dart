@@ -246,7 +246,7 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<MarkerCategory>(
-              value: _selectedCategory,
+              initialValue: _selectedCategory,
               decoration: const InputDecoration(
                 labelText: 'Category',
                 border: OutlineInputBorder(),
@@ -327,7 +327,7 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _capturedPhotos.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (context, index) {
                     final file = _capturedPhotos[index];
                     return Stack(

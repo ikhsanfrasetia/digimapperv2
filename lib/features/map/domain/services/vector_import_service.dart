@@ -7,6 +7,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:xml/xml.dart';
 import '../models/map_vector_features.dart';
 import '../../../gis/domain/services/geojson_service.dart';
+import '../../../gis/domain/services/shapefile/shapefile_service.dart';
+import '../../../gis/domain/services/geopackage/geopackage_service.dart';
 
 class VectorImportService {
   /// Universal vector file import & parsing method.
@@ -29,6 +31,8 @@ class VectorImportService {
       return await importGeoJson(path);
     } else if (ext == 'zip' || ext == 'shp') {
       return await importShapefileZip(path);
+    } else if (ext == 'gpkg') {
+      return await importGeoPackage(path);
     } else {
       throw FormatException('Format belum didukung: .$ext');
     }
@@ -132,26 +136,14 @@ class VectorImportService {
     );
   }
 
-  /// Extracts Shapefile zip package.
+  /// Extracts and imports a Shapefile (.zip) dataset.
   static Future<MapVectorFeatures> importShapefileZip(String path) async {
-    final bytes = await File(path).readAsBytes();
-    final archive = ZipDecoder().decodeBytes(bytes);
+    return await ShapefileService.extractAndParseShapefileZip(path);
+  }
 
-    final tempDir = await Directory.systemTemp.createTemp('geotrack_shp');
-    String? shpPath;
-
-    for (final file in archive) {
-      if (file.isFile) {
-        final outFile = File('${tempDir.path}/${file.name}');
-        await outFile.create(recursive: true);
-        await outFile.writeAsBytes(file.content as List<int>);
-        if (file.name.endsWith('.shp')) shpPath = outFile.path;
-      }
-    }
-
-    if (shpPath == null) throw Exception('No .shp file found in ZIP');
-
-    return const MapVectorFeatures.empty();
+  /// Imports and parses an OGC GeoPackage (.gpkg) file.
+  static Future<MapVectorFeatures> importGeoPackage(String path) async {
+    return await GeoPackageService.importGpkg(path);
   }
 
   /// Comprehensive KML Content Parser supporting Points, LineStrings, Polygons, and MultiGeometry.

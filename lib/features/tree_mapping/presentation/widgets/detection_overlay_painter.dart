@@ -95,8 +95,8 @@ class DetectionOverlayPainter extends CustomPainter {
 
     // 2. Render Active Targets (Max 2: Left & Right)
     final targets = [
-      if (leftTarget != null) leftTarget!,
-      if (rightTarget != null) rightTarget!,
+      ?leftTarget,
+      ?rightTarget,
     ];
 
     for (final target in targets) {

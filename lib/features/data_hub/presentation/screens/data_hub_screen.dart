@@ -5,8 +5,6 @@ import 'package:file_picker/file_picker.dart';
 
 // Markers / Points
 import '../../../markers/domain/models/marker_category.dart';
-import '../../../markers/domain/models/waypoint.dart';
-import '../../../markers/domain/models/field_marking.dart';
 import '../../../markers/domain/providers/markers_providers.dart';
 
 // GIS Lines & Areas

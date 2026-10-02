@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import '../models/track.dart';
 import '../services/background_tracking_service.dart';
+import '../../data/track_database.dart';
 import '../../../projects/domain/providers/project_providers.dart';
+import '../services/track_quality_engine.dart';
 
 class TrackingStats {
   final TrackingStatus status;
@@ -19,6 +23,7 @@ class TrackingStats {
   final double currentAccuracy; // meters
   final int pointCount;
   final List<TrackPoint> points;
+  final List<TrackPoint>? _cleanPointsCached;
 
   TrackingStats({
     this.status = TrackingStatus.idle,
@@ -32,7 +37,8 @@ class TrackingStats {
     this.currentAccuracy = 0.0,
     this.pointCount = 0,
     this.points = const [],
-  });
+    List<TrackPoint>? cleanPoints,
+  }) : _cleanPointsCached = cleanPoints;
 
   TrackingStats.empty()
       : status = TrackingStatus.idle,
@@ -45,11 +51,21 @@ class TrackingStats {
         avgSpeed = 0.0,
         currentAccuracy = 0.0,
         pointCount = 0,
-        points = const [];
+        points = const [],
+        _cleanPointsCached = const [];
 
   bool get isRecording => status == TrackingStatus.recording;
   bool get isPaused => status == TrackingStatus.paused;
   bool get isIdle => status == TrackingStatus.idle;
+
+  /// Derived high-quality track points with spikes & anomalies filtered out.
+  /// RAW points remain completely intact in [points].
+  List<TrackPoint> get cleanPoints =>
+      _cleanPointsCached ?? TrackQualityEngine.instance.cleanPoints(points);
+
+  /// Derived continuous polyline coordinates for map canvas rendering.
+  List<LatLng> get cleanPolyline =>
+      cleanPoints.map((p) => LatLng(p.latitude, p.longitude)).toList();
 }
 
 final trackingStatsProvider = StateNotifierProvider<TrackingStatsNotifier, TrackingStats>((ref) {
@@ -63,6 +79,8 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
   StreamSubscription<Map<String, dynamic>?>? _updateSubscription;
   StreamSubscription<Map<String, dynamic>?>? _stopSubscription;
   StreamSubscription<Map<String, dynamic>?>? _startSubscription;
+  bool _isResyncing = false;
+  Future<void>? _activeResyncFuture;
 
   TrackingStatsNotifier({this.ref, bool initListeners = true}) : super(TrackingStats.empty()) {
     if (initListeners) {
@@ -95,10 +113,34 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
       final trackName = event['track_name'] as String? ?? state.trackName;
 
       List<TrackPoint> updatedPoints = state.points;
-      if (event['new_point'] != null) {
+      bool hasGap = false;
+
+      // 1. Detect missing intermediate points gap (e.g. after screen sleep or process resume)
+      if (trackId != null && status != TrackingStatus.idle) {
+        if (state.trackId == null || state.trackId != trackId) {
+          hasGap = true;
+        } else if (state.points.isEmpty && pointCount > 0) {
+          hasGap = true;
+        } else if (pointCount > state.points.length + 1) {
+          hasGap = true;
+        }
+      }
+
+      if (hasGap && trackId != null) {
+        // Trigger non-blocking SQLite resynchronization to restore missing points
+        resyncPointsFromDatabase(trackId);
+      } else if (event['new_point'] != null) {
         try {
           final newPt = TrackPoint.fromMap(Map<String, dynamic>.from(event['new_point']));
-          updatedPoints = [...state.points, newPt];
+          final bool isDuplicate = updatedPoints.isNotEmpty &&
+              ((updatedPoints.last.id != null && newPt.id != null && updatedPoints.last.id == newPt.id) ||
+               (updatedPoints.last.latitude == newPt.latitude &&
+                updatedPoints.last.longitude == newPt.longitude &&
+                updatedPoints.last.timestamp == newPt.timestamp));
+
+          if (!isDuplicate) {
+            updatedPoints = [...state.points, newPt];
+          }
           debugPrint('[SERVICE EVENT] update: trackId=$trackId, newPoint=(${newPt.latitude}, ${newPt.longitude}), pointCount=$pointCount, totalPoints=${updatedPoints.length}, distance=${distance.toStringAsFixed(1)}m');
         } catch (e) {
           debugPrint('Error parsing point from service: $e');
@@ -115,7 +157,7 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         currentSpeed: currentSpeed,
         avgSpeed: avgSpeed,
         currentAccuracy: accuracy,
-        pointCount: pointCount,
+        pointCount: max(pointCount, updatedPoints.length),
         points: updatedPoints,
       );
     });
@@ -143,6 +185,72 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
 
     // Request initial state from background service if already running
     BackgroundTrackingService.getStatus();
+  }
+
+  /// Reconciles and hydrates active track points from the SQLite database.
+  /// Used upon app resume, screen on, or whenever a desync gap is detected.
+  Future<void> resyncPointsFromDatabase([int? targetTrackId]) async {
+    final int? trackId = targetTrackId ?? state.trackId;
+    if (trackId == null) return;
+    if (_isResyncing) {
+      return _activeResyncFuture;
+    }
+
+    _isResyncing = true;
+    final completer = Completer<void>();
+    _activeResyncFuture = completer.future;
+
+    try {
+      // 1. Request background service to flush pending buffer points to SQLite
+      await BackgroundTrackingService.requestFlush();
+
+      // 2. Query complete persisted points from SQLite
+      final persistedPoints = await TrackDatabase.instance.getPointsForTrack(trackId);
+
+      // 3. Merge with state.points to safeguard against points arriving via stream during query
+      final Set<String> seenKeys = {};
+      final List<TrackPoint> merged = [];
+
+      for (final p in persistedPoints) {
+        final key = '${p.latitude.toStringAsFixed(7)}_${p.longitude.toStringAsFixed(7)}_${p.timestamp.millisecondsSinceEpoch}';
+        if (seenKeys.add(key)) {
+          merged.add(p);
+        }
+      }
+
+      for (final p in state.points) {
+        final key = '${p.latitude.toStringAsFixed(7)}_${p.longitude.toStringAsFixed(7)}_${p.timestamp.millisecondsSinceEpoch}';
+        if (seenKeys.add(key)) {
+          merged.add(p);
+        }
+      }
+
+      merged.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+
+      final int resolvedCount = max(state.pointCount, merged.length);
+
+      state = TrackingStats(
+        status: state.status,
+        trackId: trackId,
+        trackName: state.trackName,
+        distance: state.distance,
+        duration: state.duration,
+        movingTime: state.movingTime,
+        currentSpeed: state.currentSpeed,
+        avgSpeed: state.avgSpeed,
+        currentAccuracy: state.currentAccuracy,
+        pointCount: resolvedCount,
+        points: merged,
+      );
+
+      debugPrint('[TRACK RESYNC] Completed for trackId=$trackId: hydrated ${merged.length} points from SQLite.');
+    } catch (e) {
+      debugPrint('[TRACK RESYNC] Error resyncing points for trackId=$trackId: $e');
+    } finally {
+      _isResyncing = false;
+      _activeResyncFuture = null;
+      completer.complete();
+    }
   }
 
   Future<void> start(String trackName, {String? projectId}) async {

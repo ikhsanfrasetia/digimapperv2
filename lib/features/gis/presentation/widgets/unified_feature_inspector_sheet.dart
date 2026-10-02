@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:latlong2/latlong.dart';
 
 import 'package:geotrack/features/gis/domain/models/gis_feature.dart';
 import 'package:geotrack/features/gis/domain/models/line_feature.dart';
@@ -20,7 +19,6 @@ import 'package:geotrack/features/map/domain/models/map_vector_features.dart';
 import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
 import 'package:geotrack/features/navigation/domain/models/navigation_target.dart';
 import 'package:geotrack/features/navigation/domain/providers/navigation_providers.dart';
-import 'package:geotrack/features/tracking/data/track_database.dart';
 import 'package:geotrack/features/gis/presentation/widgets/attribute_editor_dialog.dart';
 
 /// Consolidated, polymorphic inspector bottom sheet for examining details,

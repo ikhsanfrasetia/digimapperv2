@@ -33,7 +33,7 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   });
 
-  Future<void> _cleanupFixtures() async {
+  Future<void> cleanupFixtures() async {
     final trackDb = TrackDatabase.instance;
     final treeDb = TreeMappingDatabase.instance;
     final repo = ProjectRepository();
@@ -51,7 +51,7 @@ void main() {
     SharedPreferences.setMockInitialValues({'active_project_id': projectAId});
     final now = DateTime.now();
 
-    await _cleanupFixtures();
+    await cleanupFixtures();
 
     final repo = ProjectRepository();
 
@@ -71,7 +71,7 @@ void main() {
   });
 
   tearDown(() async {
-    await _cleanupFixtures();
+    await cleanupFixtures();
   });
 
   group('Phase 2E — Mandatory Validation Scenarios', () {
@@ -359,7 +359,7 @@ void main() {
       final storedId2 = prefs2.getString('active_project_id');
       final fallbackProject = await repo.getProjectById(storedId2!) ?? await repo.getDefaultProject();
       expect(fallbackProject, isNotNull);
-      expect(fallbackProject!.id, equals(Project.defaultProjectId));
+      expect(fallbackProject.id, equals(Project.defaultProjectId));
     });
 
     test('Scenario 9: Offline Mode (All Operations Function 100% Locally Without Network)', () async {

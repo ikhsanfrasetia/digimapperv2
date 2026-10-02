@@ -5,7 +5,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:geotrack/features/projects/domain/models/project.dart';
 import 'package:geotrack/features/projects/data/project_repository.dart';
 import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
-import 'package:geotrack/features/tracking/data/track_database.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

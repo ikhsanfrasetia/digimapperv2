@@ -85,6 +85,16 @@ class BackgroundTrackingService {
   static void getStatus() {
     FlutterBackgroundService().invoke('get_status');
   }
+
+  static Future<void> requestFlush() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    try {
+      final service = FlutterBackgroundService();
+      if (await service.isRunning()) {
+        service.invoke('flush_buffer');
+      }
+    } catch (_) {}
+  }
 }
 
 @pragma('vm:entry-point')
@@ -393,8 +403,22 @@ void onStart(ServiceInstance service) async {
       service.stopSelf();
     });
 
-    service.on('get_status').listen((event) {
+    service.on('get_status').listen((event) async {
+      await flushBuffer();
       broadcastStats();
+      service.invoke('buffer_flushed', {'track_id': currentTrackId});
+    });
+
+    service.on('flush_buffer').listen((event) async {
+      await flushBuffer();
+      broadcastStats();
+      service.invoke('buffer_flushed', {'track_id': currentTrackId});
+    });
+
+    service.on('resync_request').listen((event) async {
+      await flushBuffer();
+      broadcastStats();
+      service.invoke('buffer_flushed', {'track_id': currentTrackId});
     });
   }
 

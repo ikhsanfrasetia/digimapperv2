@@ -23,6 +23,8 @@ class BasemapState {
   final String? errorMessage;
   final String? projectId;
   final List<OfflineBasemapMeta> projectOfflineMaps;
+  final int cacheSizeBytes;
+  final int cachedTileCount;
 
   const BasemapState({
     this.sourceType = BasemapSourceType.onlineOsm,
@@ -39,6 +41,8 @@ class BasemapState {
     this.errorMessage,
     this.projectId,
     this.projectOfflineMaps = const [],
+    this.cacheSizeBytes = 0,
+    this.cachedTileCount = 0,
   });
 
   bool get isOnline => sourceType == BasemapSourceType.onlineOsm;
@@ -52,6 +56,13 @@ class BasemapState {
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
     if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
+
+  String get formattedCacheSize {
+    if (cacheSizeBytes < 1024) return '$cacheSizeBytes B';
+    if (cacheSizeBytes < 1024 * 1024) return '${(cacheSizeBytes / 1024).toStringAsFixed(1)} KB';
+    if (cacheSizeBytes < 1024 * 1024 * 1024) return '${(cacheSizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    return '${(cacheSizeBytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
   BasemapState copyWith({
@@ -75,6 +86,8 @@ class BasemapState {
     bool clearError = false,
     String? projectId,
     List<OfflineBasemapMeta>? projectOfflineMaps,
+    int? cacheSizeBytes,
+    int? cachedTileCount,
   }) {
     return BasemapState(
       sourceType: sourceType ?? this.sourceType,
@@ -91,6 +104,8 @@ class BasemapState {
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       projectId: projectId ?? this.projectId,
       projectOfflineMaps: projectOfflineMaps ?? this.projectOfflineMaps,
+      cacheSizeBytes: cacheSizeBytes ?? this.cacheSizeBytes,
+      cachedTileCount: cachedTileCount ?? this.cachedTileCount,
     );
   }
 }

@@ -1,16 +1,76 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import '../models/geometry_editor_state.dart';
+import '../models/gis_feature.dart';
 import '../models/line_feature.dart';
 import '../models/polygon_feature.dart';
+import '../services/spatial_snap_engine.dart';
 import 'gis_providers.dart';
 import '../../../projects/domain/providers/project_providers.dart';
+import '../../../markers/domain/providers/markers_providers.dart';
 
-/// Notifier managing post-save geometry vertex editing session lifecycle.
+/// Notifier managing post-save geometry vertex editing session lifecycle with Core Spatial Snapping.
 class GeometryEditorNotifier extends StateNotifier<GeometryEditorState> {
   final Ref _ref;
 
   GeometryEditorNotifier(this._ref) : super(const GeometryEditorState());
+
+  /// Toggles or sets spatial snapping capability for the active edit session.
+  void toggleSnapping([bool? enabled]) {
+    final nextState = enabled ?? !state.isSnappingEnabled;
+    state = state.copyWith(
+      isSnappingEnabled: nextState,
+      clearActiveSnapResult: !nextState,
+    );
+  }
+
+  /// Configures screen-space snapping tolerances.
+  void setSnapTolerance({double? vertexTolerance, double? edgeTolerance}) {
+    state = state.copyWith(
+      vertexSnapTolerance: vertexTolerance ?? state.vertexSnapTolerance,
+      edgeSnapTolerance: edgeTolerance ?? state.edgeSnapTolerance,
+    );
+  }
+
+  /// Gathers all in-memory GIS features belonging to the active project for candidate search.
+  List<GisFeature> getCandidateFeatures() {
+    final activeProjectId = _ref.read(activeProjectIdProvider);
+    final List<GisFeature> list = [];
+
+    // 1. Project Lines
+    final lines = _ref.read(linesProvider).valueOrNull ?? [];
+    for (final l in lines) {
+      if (l.projectId.isEmpty ||
+          l.projectId == '00000000-0000-0000-0000-000000000001' ||
+          l.projectId == activeProjectId) {
+        list.add(LineGisFeature.fromLine(l));
+      }
+    }
+
+    // 2. Project Polygons / Areas
+    final areas = _ref.read(areasProvider).valueOrNull ?? [];
+    for (final a in areas) {
+      if (a.projectId.isEmpty ||
+          a.projectId == '00000000-0000-0000-0000-000000000001' ||
+          a.projectId == activeProjectId) {
+        list.add(PolygonGisFeature.fromPolygon(a));
+      }
+    }
+
+    // 3. Project Waypoints / Points
+    final waypoints = _ref.read(waypointsProvider).valueOrNull ?? [];
+    for (final wp in waypoints) {
+      if (wp.projectId.isEmpty ||
+          wp.projectId == '00000000-0000-0000-0000-000000000001' ||
+          wp.projectId == activeProjectId) {
+        list.add(PointGisFeature.fromWaypoint(wp));
+      }
+    }
+
+    return list;
+  }
 
   /// Starts an editing session for a saved LineFeature.
   bool startEditingLine(LineFeature line) {
@@ -21,7 +81,7 @@ class GeometryEditorNotifier extends StateNotifier<GeometryEditorState> {
       return false; // Project isolation violation
     }
 
-    state = GeometryEditorState.fromLine(line);
+    state = GeometryEditorState.fromLine(line, isSnappingEnabled: state.isSnappingEnabled);
     return true;
   }
 
@@ -34,7 +94,7 @@ class GeometryEditorNotifier extends StateNotifier<GeometryEditorState> {
       return false; // Project isolation violation
     }
 
-    state = GeometryEditorState.fromPolygon(polygon);
+    state = GeometryEditorState.fromPolygon(polygon, isSnappingEnabled: state.isSnappingEnabled);
     return true;
   }
 
@@ -58,29 +118,73 @@ class GeometryEditorNotifier extends StateNotifier<GeometryEditorState> {
       selectedVertexIndex: index,
       undoStack: updatedUndo,
       redoStack: const [], // Clear redo stack on new action
+      clearActiveSnapResult: true,
     );
   }
 
-  /// Realtime movement update during active vertex drag.
-  void updateDraggingVertex(LatLng newLatLng) {
+  /// Realtime movement update during active vertex drag with spatial snapping evaluation.
+  void updateDraggingVertex(
+    LatLng newLatLng, {
+    MapCamera? camera,
+    Offset? screenOffset,
+    List<GisFeature>? candidateFeatures,
+  }) {
     if (!state.isActive || state.draggingVertexIndex == null) return;
     final index = state.draggingVertexIndex!;
     if (index < 0 || index >= state.workingPoints.length) return;
 
+    LatLng effectivePoint = newLatLng;
+    SnapResult? snapResult;
+
+    // Evaluate snapping if enabled and camera coordinate context is available
+    if (state.isSnappingEnabled && camera != null && screenOffset != null) {
+      final candidates = candidateFeatures ?? getCandidateFeatures();
+      final activeProjId = state.projectId.isNotEmpty
+          ? state.projectId
+          : _ref.read(activeProjectIdProvider);
+
+      final activeFeatId = state.featureId != null
+          ? (state.isLine ? 'line_${state.featureId}' : 'poly_${state.featureId}')
+          : null;
+
+      snapResult = SpatialSnapEngine.evaluateSnap(
+        dragScreenOffset: screenOffset,
+        dragLatLng: newLatLng,
+        candidateFeatures: candidates,
+        camera: camera,
+        activeProjectId: activeProjId,
+        activeFeatureId: activeFeatId,
+        activeVertexIndex: index,
+        workingPoints: state.workingPoints,
+        isPolygon: state.isPolygon,
+        vertexTolerancePixels: state.vertexSnapTolerance,
+        edgeTolerancePixels: state.edgeSnapTolerance,
+      );
+
+      if (snapResult != null) {
+        effectivePoint = snapResult.snappedPoint;
+      }
+    }
+
     final updated = List<LatLng>.from(state.workingPoints);
-    updated[index] = newLatLng;
+    updated[index] = effectivePoint;
 
     final recalculated = state.recalculate(updated);
     state = recalculated.copyWith(
       draggingVertexIndex: index,
       selectedVertexIndex: index,
+      activeSnapResult: snapResult,
+      clearActiveSnapResult: snapResult == null,
     );
   }
 
   /// Commits the dragged vertex coordinate and exits drag mode.
   void finishDraggingVertex() {
     if (!state.isActive) return;
-    state = state.copyWith(clearDragging: true);
+    state = state.copyWith(
+      clearDragging: true,
+      clearActiveSnapResult: true,
+    );
   }
 
   /// Inserts a new vertex at the given index (e.g. from midpoint tap).
@@ -97,6 +201,7 @@ class GeometryEditorNotifier extends StateNotifier<GeometryEditorState> {
       selectedVertexIndex: index,
       undoStack: updatedUndo,
       redoStack: const [],
+      clearActiveSnapResult: true,
     );
   }
 
@@ -122,6 +227,7 @@ class GeometryEditorNotifier extends StateNotifier<GeometryEditorState> {
       clearSelectedVertex: true,
       undoStack: updatedUndo,
       redoStack: const [],
+      clearActiveSnapResult: true,
     );
     return true;
   }
@@ -140,6 +246,7 @@ class GeometryEditorNotifier extends StateNotifier<GeometryEditorState> {
     state = recalculated.copyWith(
       clearSelectedVertex: true,
       clearDragging: true,
+      clearActiveSnapResult: true,
       undoStack: undoStackCopy,
       redoStack: redoStackCopy,
     );
@@ -159,6 +266,7 @@ class GeometryEditorNotifier extends StateNotifier<GeometryEditorState> {
     state = recalculated.copyWith(
       clearSelectedVertex: true,
       clearDragging: true,
+      clearActiveSnapResult: true,
       undoStack: undoStackCopy,
       redoStack: redoStackCopy,
     );
@@ -189,6 +297,7 @@ class GeometryEditorNotifier extends StateNotifier<GeometryEditorState> {
           lengthMeters: state.lengthMeters,
           colorValue: state.colorValue,
           strokeWidth: state.strokeWidth,
+          customAttributes: state.customAttributes,
           createdAt: DateTime.now(), // Original creation time preserved in DB update
           updatedAt: DateTime.now(),
         );
@@ -207,6 +316,7 @@ class GeometryEditorNotifier extends StateNotifier<GeometryEditorState> {
           fillColorValue: state.fillColorValue ?? 0x334CAF50,
           strokeColorValue: state.colorValue,
           strokeWidth: state.strokeWidth,
+          customAttributes: state.customAttributes,
           createdAt: DateTime.now(),
           updatedAt: DateTime.now(),
         );

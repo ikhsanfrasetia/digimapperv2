@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/position_fix.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tree_mapping_record.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tree_side_classification.dart';
@@ -8,6 +10,12 @@ import 'package:geotrack/features/tree_mapping/presentation/providers/tree_mappi
 import 'package:geotrack/features/tree_mapping/presentation/widgets/tree_mapping_mini_map_widget.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('TreeMappingMiniMapWidget Tests', () {
     testWidgets('1. Mini map renders user position and updates counted tree count', (tester) async {
       final initialTrees = <TreeMappingRecord>[
@@ -33,6 +41,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            activeProjectIdProvider.overrideWithValue('test-project-1'),
             currentPositionFixProvider.overrideWith((ref) => PositionFix(
                   latitude: 3.5950,
                   longitude: 98.6720,
@@ -61,6 +70,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            activeProjectIdProvider.overrideWithValue('test-project-2'),
             currentPositionFixProvider.overrideWith((ref) => PositionFix(
                   latitude: 3.5950,
                   longitude: 98.6720,

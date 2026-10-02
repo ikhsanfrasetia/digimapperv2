@@ -299,16 +299,16 @@ void main() {
 
       // North (Azimuth = 0°)
       final satNorth = Offset(
-        center.dx + (100.0 * sin(0.0)),
-        center.dy - (100.0 * cos(0.0)),
+        center.dx + (maxR * sin(0.0)),
+        center.dy - (maxR * cos(0.0)),
       );
       expect(satNorth.dx, closeTo(100.0, 0.001));
       expect(satNorth.dy, closeTo(0.0, 0.001));
 
       // East (Azimuth = 90°)
       final satEast = Offset(
-        center.dx + (100.0 * sin(90.0 * pi / 180.0)),
-        center.dy - (100.0 * cos(90.0 * pi / 180.0)),
+        center.dx + (maxR * sin(90.0 * pi / 180.0)),
+        center.dy - (maxR * cos(90.0 * pi / 180.0)),
       );
       expect(satEast.dx, closeTo(200.0, 0.001));
       expect(satEast.dy, closeTo(100.0, 0.001));

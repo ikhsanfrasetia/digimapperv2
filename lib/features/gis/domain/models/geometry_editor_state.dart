@@ -4,6 +4,7 @@ import '../models/line_feature.dart';
 import '../models/polygon_feature.dart';
 import '../services/gis_calculator.dart';
 import '../services/polygon_validator.dart';
+import '../services/spatial_snap_engine.dart';
 
 /// State representation for an active post-save geometry editing session.
 class GeometryEditorState {
@@ -17,6 +18,7 @@ class GeometryEditorState {
   final int colorValue;
   final double strokeWidth;
   final int? fillColorValue; // Polygon only
+  final Map<String, dynamic> customAttributes;
 
   final List<LatLng> originalPoints;
   final List<LatLng> workingPoints;
@@ -31,6 +33,12 @@ class GeometryEditorState {
   final double areaSquareMeters;
   final double perimeterMeters;
 
+  /// Phase 20: Core Spatial Snapping fields
+  final bool isSnappingEnabled;
+  final SnapResult? activeSnapResult;
+  final double vertexSnapTolerance;
+  final double edgeSnapTolerance;
+
   const GeometryEditorState({
     this.isActive = false,
     this.featureType,
@@ -42,6 +50,7 @@ class GeometryEditorState {
     this.colorValue = 0xFF2196F3,
     this.strokeWidth = 3.0,
     this.fillColorValue,
+    this.customAttributes = const {},
     this.originalPoints = const [],
     this.workingPoints = const [],
     this.selectedVertexIndex,
@@ -53,11 +62,16 @@ class GeometryEditorState {
     this.lengthMeters = 0.0,
     this.areaSquareMeters = 0.0,
     this.perimeterMeters = 0.0,
+    this.isSnappingEnabled = true,
+    this.activeSnapResult,
+    this.vertexSnapTolerance = SpatialSnapEngine.defaultVertexTolerancePixels,
+    this.edgeSnapTolerance = SpatialSnapEngine.defaultEdgeTolerancePixels,
   });
 
   bool get isLine => featureType == GisGeometryType.lineString;
   bool get isPolygon => featureType == GisGeometryType.polygon;
   bool get isDragging => draggingVertexIndex != null;
+  bool get isSnapped => activeSnapResult != null;
   bool get canUndo => undoStack.isNotEmpty;
   bool get canRedo => redoStack.isNotEmpty;
   int get vertexCount => workingPoints.length;
@@ -110,6 +124,7 @@ class GeometryEditorState {
     int? colorValue,
     double? strokeWidth,
     int? fillColorValue,
+    Map<String, dynamic>? customAttributes,
     List<LatLng>? originalPoints,
     List<LatLng>? workingPoints,
     int? selectedVertexIndex,
@@ -124,6 +139,11 @@ class GeometryEditorState {
     double? lengthMeters,
     double? areaSquareMeters,
     double? perimeterMeters,
+    bool? isSnappingEnabled,
+    SnapResult? activeSnapResult,
+    bool clearActiveSnapResult = false,
+    double? vertexSnapTolerance,
+    double? edgeSnapTolerance,
   }) {
     return GeometryEditorState(
       isActive: isActive ?? this.isActive,
@@ -136,6 +156,7 @@ class GeometryEditorState {
       colorValue: colorValue ?? this.colorValue,
       strokeWidth: strokeWidth ?? this.strokeWidth,
       fillColorValue: fillColorValue ?? this.fillColorValue,
+      customAttributes: customAttributes ?? this.customAttributes,
       originalPoints: originalPoints ?? this.originalPoints,
       workingPoints: workingPoints ?? this.workingPoints,
       selectedVertexIndex: clearSelectedVertex ? null : (selectedVertexIndex ?? this.selectedVertexIndex),
@@ -147,11 +168,15 @@ class GeometryEditorState {
       lengthMeters: lengthMeters ?? this.lengthMeters,
       areaSquareMeters: areaSquareMeters ?? this.areaSquareMeters,
       perimeterMeters: perimeterMeters ?? this.perimeterMeters,
+      isSnappingEnabled: isSnappingEnabled ?? this.isSnappingEnabled,
+      activeSnapResult: clearActiveSnapResult ? null : (activeSnapResult ?? this.activeSnapResult),
+      vertexSnapTolerance: vertexSnapTolerance ?? this.vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance ?? this.edgeSnapTolerance,
     );
   }
 
   /// Factory for initializing an edit session on a LineFeature.
-  factory GeometryEditorState.fromLine(LineFeature line) {
+  factory GeometryEditorState.fromLine(LineFeature line, {bool isSnappingEnabled = true}) {
     final points = List<LatLng>.from(line.points);
     final dist = GisCalculator.calculatePolylineDistance(points).totalDistance;
 
@@ -165,15 +190,17 @@ class GeometryEditorState {
       description: line.description,
       colorValue: line.colorValue,
       strokeWidth: line.strokeWidth,
+      customAttributes: Map<String, dynamic>.from(line.customAttributes),
       originalPoints: points,
       workingPoints: points,
       lengthMeters: dist,
       validationError: points.length < 2 ? 'Garis membutuhkan minimal 2 titik.' : null,
+      isSnappingEnabled: isSnappingEnabled,
     );
   }
 
   /// Factory for initializing an edit session on a PolygonFeature.
-  factory GeometryEditorState.fromPolygon(PolygonFeature polygon) {
+  factory GeometryEditorState.fromPolygon(PolygonFeature polygon, {bool isSnappingEnabled = true}) {
     final points = List<LatLng>.from(polygon.points);
     final calc = GisCalculator.calculatePolygonAreaAndPerimeter(points);
     final val = PolygonValidator.validatePolygon(points);
@@ -189,11 +216,13 @@ class GeometryEditorState {
       colorValue: polygon.strokeColorValue,
       fillColorValue: polygon.fillColorValue,
       strokeWidth: polygon.strokeWidth,
+      customAttributes: Map<String, dynamic>.from(polygon.customAttributes),
       originalPoints: points,
       workingPoints: points,
       areaSquareMeters: calc.areaSquareMeters,
       perimeterMeters: calc.perimeterMeters,
       validationError: val.isValid ? null : val.errorMessage,
+      isSnappingEnabled: isSnappingEnabled,
     );
   }
 

@@ -1,3 +1,5 @@
+// ignore_for_file: constant_identifier_names
+
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../models/active_tree_target.dart';

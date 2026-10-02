@@ -7,7 +7,6 @@ import 'package:geotrack/features/gis/domain/models/line_feature.dart';
 import 'package:geotrack/features/gis/domain/models/polygon_feature.dart';
 import 'package:geotrack/features/gis/domain/models/geometry_editor_state.dart';
 import 'package:geotrack/features/gis/domain/providers/geometry_editor_provider.dart';
-import 'package:geotrack/features/gis/domain/providers/gis_providers.dart';
 import 'package:geotrack/features/gis/domain/services/geometry_hit_tester.dart';
 import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
 import 'package:geotrack/features/projects/domain/models/project.dart';
@@ -401,7 +400,7 @@ void main() {
 
       final updatedArea = await db.getAreaById(areaId);
       expect(updatedArea, isNotNull);
-      expect(updatedArea!.areaSquareMeters, greaterThan(initialArea!.areaSquareMeters));
+      expect(updatedArea!.areaSquareMeters, greaterThan(initialArea.areaSquareMeters));
       expect(updatedArea.projectId, projectAId);
     });
 

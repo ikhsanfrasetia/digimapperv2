@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite/sqflite.dart' show Sqflite;
-import 'package:geotrack/features/tracking/data/track_database.dart';
 import 'package:geotrack/features/markers/domain/models/field_marking.dart';
 import 'package:geotrack/features/markers/domain/models/field_marking_photo.dart';
 import 'package:geotrack/core/services/photo_watermark_service.dart';
@@ -148,7 +147,8 @@ void main() {
               altitude REAL,
               accuracy REAL,
               created_at TEXT NOT NULL,
-              updated_at TEXT
+              updated_at TEXT,
+              attributes_json TEXT
             )
           ''');
 
@@ -168,6 +168,7 @@ void main() {
               speed REAL,
               created_at TEXT NOT NULL,
               updated_at TEXT,
+              attributes_json TEXT,
               FOREIGN KEY (track_id) REFERENCES tracks (id) ON DELETE SET NULL
             )
           ''');

@@ -2,7 +2,6 @@
 ///
 /// All tree mapping services consume [PositionFix] regardless of whether
 /// the underlying source is standard GNSS or RTK.
-
 enum PositionSource { gnss, rtk }
 
 enum FixQuality { none, gps, floatRtk, fixedRtk }

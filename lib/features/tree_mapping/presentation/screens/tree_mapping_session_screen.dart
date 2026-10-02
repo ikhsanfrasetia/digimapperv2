@@ -20,6 +20,7 @@ import '../../../gnss/domain/providers/gnss_providers.dart';
 import '../../../gnss/domain/models/gnss_status_data.dart';
 import 'tree_mapping_history_screen.dart';
 import 'tree_mapping_session_summary_screen.dart';
+import '../../../map/presentation/widgets/fallback_tile_provider.dart';
 
 enum SessionViewMode { camera, split, liveMap }
 
@@ -673,7 +674,7 @@ class _TreeMappingSessionScreenState
         initialZoom: 18.5,
         maxZoom: 22.0,
         minZoom: 3.0,
-        onTap: (_, __) {
+        onTap: (_, _) {
           if (_selectedTree != null) {
             setState(() => _selectedTree = null);
           }
@@ -681,8 +682,11 @@ class _TreeMappingSessionScreenState
       ),
       children: [
         TileLayer(
-          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'com.example.geotrack',
+          tileProvider: FallbackTileProvider(
+            sourceId: 'osm',
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgent: 'DigiMapper/1.0 (Offline Mobile GIS)',
+          ),
           maxZoom: 22,
         ),
         MarkerLayer(

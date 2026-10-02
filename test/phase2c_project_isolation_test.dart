@@ -19,7 +19,6 @@ import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
 import 'package:geotrack/features/map/domain/providers/imported_layers_provider.dart';
 import 'package:geotrack/features/tracking/presentation/screens/track_list_screen.dart';
 import 'package:geotrack/features/tree_mapping/data/tree_mapping_database.dart';
-import 'package:geotrack/features/tree_mapping/data/tree_mapping_repository.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tree_mapping_session.dart';
 import 'package:geotrack/features/tree_mapping/presentation/providers/tree_mapping_providers.dart';
 

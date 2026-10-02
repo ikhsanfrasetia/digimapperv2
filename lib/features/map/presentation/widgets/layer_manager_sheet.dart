@@ -202,6 +202,48 @@ class LayerManagerSheet extends ConsumerWidget {
                               ),
                             ],
                           ),
+                          if (basemap.isOnline) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0D1824),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: Colors.teal.withValues(alpha: 0.3)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.cached, size: 18, color: Colors.tealAccent),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'Cache Basemap Otomatis',
+                                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                        ),
+                                        Text(
+                                          'Tersimpan: ${basemap.formattedCacheSize} (${basemap.cachedTileCount} tile)',
+                                          style: const TextStyle(color: Colors.white70, fontSize: 10),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (basemap.cachedTileCount > 0)
+                                    TextButton(
+                                      onPressed: () => _confirmClearCache(context, ref),
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      child: const Text('Hapus', style: TextStyle(color: Colors.orangeAccent, fontSize: 11)),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
                           if (basemap.isOffline) ...[
                             const SizedBox(height: 10),
 
@@ -347,8 +389,10 @@ class LayerManagerSheet extends ConsumerWidget {
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
                                     leading: Radio<String>(
                                       value: meta.id,
+                                      // ignore: deprecated_member_use
                                       groupValue: isActive ? meta.id : null,
                                       activeColor: Colors.lightBlueAccent,
+                                      // ignore: deprecated_member_use
                                       onChanged: (_) => basemapNotifier.selectOfflineBasemap(meta),
                                     ),
                                     title: Text(
@@ -975,6 +1019,49 @@ class LayerManagerSheet extends ConsumerWidget {
           SnackBar(
             backgroundColor: Colors.teal.shade800,
             content: Text('Peta offline "${meta.name}" berhasil dihapus'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmClearCache(BuildContext context, WidgetRef ref) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1B2838),
+        title: const Row(
+          children: [
+            Icon(Icons.cached, color: Colors.orangeAccent),
+            SizedBox(width: 8),
+            Text('Hapus Cache Basemap?', style: TextStyle(color: Colors.white, fontSize: 16)),
+          ],
+        ),
+        content: const Text(
+          'Semua tile basemap online yang tersimpan secara lokal akan dihapus.\n\nFile Peta Offline (MBTiles) TIDAK akan terhapus.',
+          style: TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.orangeAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus Cache', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await ref.read(basemapProvider.notifier).clearTileCache();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.teal.shade800,
+            content: const Text('Cache basemap online berhasil dibersihkan'),
           ),
         );
       }

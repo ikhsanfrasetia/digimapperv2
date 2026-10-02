@@ -15,7 +15,6 @@ import 'package:geotrack/features/markers/domain/models/field_marking_photo.dart
 import 'package:geotrack/features/markers/presentation/widgets/point_creator_sheet.dart';
 import 'package:geotrack/features/projects/domain/models/project.dart';
 import 'package:geotrack/features/projects/data/project_repository.dart';
-import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
 import 'package:geotrack/features/map/domain/models/map_vector_features.dart';
 
@@ -37,6 +36,8 @@ void main() {
     final repo = ProjectRepository();
     try { await repo.deleteProject(projectAId); } catch (_) {}
     try { await repo.deleteProject(projectBId); } catch (_) {}
+    try { await TrackDatabase.instance.deleteWaypoint(9501); } catch (_) {}
+    try { await TrackDatabase.instance.deleteFieldMarking(9502); } catch (_) {}
 
     await repo.insertProject(Project(
       id: projectAId,
@@ -56,6 +57,8 @@ void main() {
     final repo = ProjectRepository();
     try { await repo.deleteProject(projectAId); } catch (_) {}
     try { await repo.deleteProject(projectBId); } catch (_) {}
+    try { await TrackDatabase.instance.deleteWaypoint(9501); } catch (_) {}
+    try { await TrackDatabase.instance.deleteFieldMarking(9502); } catch (_) {}
   });
 
   group('Phase 3A — Hybrid GisFeature Abstraction Tests', () {

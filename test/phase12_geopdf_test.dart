@@ -1,13 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'package:geotrack/features/geopdf/domain/models/geo_pdf_georeference.dart';
 import 'package:geotrack/features/geopdf/domain/services/coordinate_systems.dart';
@@ -16,8 +13,6 @@ import 'package:geotrack/features/geopdf/domain/services/geo_pdf_service.dart';
 import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
 import 'package:geotrack/features/map/domain/services/vector_import_service.dart';
 import 'package:geotrack/features/gis/domain/services/gis_calculator.dart';
-import 'package:geotrack/features/gis/domain/services/geojson_service.dart';
-import 'package:geotrack/features/tracking/data/track_database.dart';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
 
 void main() {

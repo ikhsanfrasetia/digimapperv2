@@ -105,9 +105,11 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
                     width: isSelected ? 1.5 : 1.0,
                   ),
                 ),
+                // ignore: deprecated_member_use
                 child: RadioListTile<GisExportFormat>(
                   dense: true,
                   value: fmt,
+                  // ignore: deprecated_member_use
                   groupValue: _selectedFormat,
                   activeColor: Colors.tealAccent,
                   title: Text(
@@ -122,6 +124,7 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
                     _getFormatSubtitle(fmt),
                     style: TextStyle(color: Colors.grey[400], fontSize: 10.5),
                   ),
+                  // ignore: deprecated_member_use
                   onChanged: (val) {
                     if (val != null) setState(() => _selectedFormat = val);
                   },
@@ -176,6 +179,10 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
         return 'Arsip kompresi KML dengan foto asli survei terlampir';
       case GisExportFormat.csv:
         return 'Tabel spreadsheet dengan WKT geometri & kolom atribut';
+      case GisExportFormat.shapefile:
+        return 'Dataset ESRI Shapefile (.shp, .shx, .dbf, .prj) dalam arsip ZIP';
+      case GisExportFormat.geopackage:
+        return 'Kontainer SQLite standar OGC GeoPackage (.gpkg)';
     }
   }
 

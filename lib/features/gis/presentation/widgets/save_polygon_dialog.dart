@@ -279,7 +279,7 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
 
               // Category Selector
               DropdownButtonFormField<String>(
-                value: _selectedCategory,
+                initialValue: _selectedCategory,
                 dropdownColor: const Color(0xFF141F2C),
                 style: const TextStyle(color: Colors.white, fontSize: 13),
                 decoration: InputDecoration(

@@ -149,7 +149,7 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<MarkerCategory>(
-              value: _selectedCategory,
+              initialValue: _selectedCategory,
               decoration: const InputDecoration(
                 labelText: 'Category',
                 border: OutlineInputBorder(),

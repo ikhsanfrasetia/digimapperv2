@@ -108,7 +108,7 @@ class _TreeMappingHistoryScreenState
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(activeProjectIdProvider, (_, __) => _loadHistory());
+    ref.listen(activeProjectIdProvider, (_, _) => _loadHistory());
 
     final totalTreesAllSessions = _sessionStats.values.fold<int>(
       0,

@@ -7,7 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geotrack/features/map/data/mbtiles_reader.dart';
-import 'package:geotrack/features/map/presentation/widgets/mbtiles_tile_provider.dart';
+import 'package:geotrack/features/map/presentation/widgets/fallback_tile_provider.dart';
 import 'package:geotrack/features/map/presentation/widgets/map_top_bar.dart';
 import 'package:geotrack/features/map/presentation/widgets/map_compass_button.dart';
 import 'package:geotrack/features/map/presentation/widgets/map_bottom_action_bar.dart';
@@ -18,6 +18,7 @@ import 'package:geotrack/features/map/domain/providers/map_orientation_provider.
 import 'package:geotrack/features/map/domain/providers/layer_manager_provider.dart';
 import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
+import 'package:geotrack/features/tracking/domain/services/track_quality_engine.dart';
 import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/features/markers/presentation/widgets/quick_mark_dialog.dart';
 import 'package:geotrack/features/markers/presentation/widgets/waypoint_dialog.dart';
@@ -38,6 +39,7 @@ import 'package:geotrack/features/gis/domain/services/geometry_hit_tester.dart';
 import 'package:geotrack/features/gis/presentation/widgets/feature_inspector_sheet.dart';
 import 'package:geotrack/features/gis/presentation/widgets/unified_feature_inspector_sheet.dart';
 import 'package:geotrack/features/gis/presentation/widgets/geometry_editor_toolbar.dart';
+import 'package:geotrack/features/gis/domain/services/spatial_snap_engine.dart';
 import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
 import 'package:geotrack/features/map/domain/providers/imported_layers_provider.dart';
 import 'package:geotrack/features/map/domain/providers/basemap_provider.dart';
@@ -74,7 +76,8 @@ class MapScreen extends ConsumerStatefulWidget {
   ConsumerState<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends ConsumerState<MapScreen> with TickerProviderStateMixin {
+class _MapScreenState extends ConsumerState<MapScreen>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   final GlobalKey _mapKey = GlobalKey();
   final MapController _mapController = MapController();
   bool _firstFocusDone = false;
@@ -83,12 +86,24 @@ class _MapScreenState extends ConsumerState<MapScreen> with TickerProviderStateM
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _cameraAnimController?.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final tracking = ref.read(trackingStatsProvider);
+      if (tracking.status != TrackingStatus.idle || tracking.trackId != null) {
+        ref.read(trackingStatsProvider.notifier).resyncPointsFromDatabase();
+      }
+    }
   }
 
   void _animatedMapMove(LatLng destLocation, double destZoom, {double? destRotation}) {
@@ -480,21 +495,29 @@ class _MapScreenState extends ConsumerState<MapScreen> with TickerProviderStateM
               },
             ),
             children: [
-              // Base Map Layer (Offline MBTiles vs Online OSM)
+              // Base Map Layer (Offline MBTiles vs Online OSM with Persistent Cache & Safe Fallback)
               if (layerState.showBaseMap)
                 Opacity(
                   opacity: layerState.baseMapOpacity,
                   child: basemap.isOffline
                       ? (basemap.reader != null
                           ? TileLayer(
-                              tileProvider: MBTilesTileProvider(basemap.reader!),
+                              tileProvider: FallbackTileProvider(
+                                sourceId: 'mbtiles_${basemap.activeMbtilesName ?? 'default'}',
+                                mbtilesReader: basemap.reader,
+                                isOfflineOnly: true,
+                              ),
                               maxZoom: (basemap.maxZoom ?? 22).toDouble(),
                               minZoom: (basemap.minZoom ?? 0).toDouble(),
                             )
                           : const SizedBox.shrink())
                       : TileLayer(
-                          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                          userAgentPackageName: 'com.example.geotrack',
+                          tileProvider: FallbackTileProvider(
+                            sourceId: 'osm',
+                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgent: 'DigiMapper/1.0 (Offline Mobile GIS)',
+                          ),
+                          maxZoom: 22,
                         ),
                 ),
 
@@ -765,18 +788,18 @@ class _MapScreenState extends ConsumerState<MapScreen> with TickerProviderStateM
                       error: (e, s) => const SizedBox.shrink(),
                     ),
 
-              // Active Tracking Path (Smooth live polyline)
-              if (layerState.showActiveTrack && (activeTrack.points.isNotEmpty || activeTrack.isRecording))
+              // Active Tracking Path (Clean live polyline with anomalies filtered out)
+              if (layerState.showActiveTrack && (activeTrack.cleanPoints.isNotEmpty || activeTrack.isRecording))
                 PolylineLayer(
                   polylines: [
-                    if (activeTrack.points.length >= 2 || (activeTrack.points.isNotEmpty && currentLocationAsync.valueOrNull != null))
+                    if (activeTrack.cleanPoints.length >= 2 || (activeTrack.cleanPoints.isNotEmpty && currentLocationAsync.valueOrNull != null))
                       Polyline(
                         points: [
-                          ...activeTrack.points.map((p) => LatLng(p.latitude, p.longitude)),
+                          ...activeTrack.cleanPolyline,
                           if (currentLocationAsync.valueOrNull != null &&
-                              (activeTrack.points.isEmpty ||
-                               activeTrack.points.last.latitude != currentLocationAsync.valueOrNull!.latitude ||
-                               activeTrack.points.last.longitude != currentLocationAsync.valueOrNull!.longitude))
+                              (activeTrack.cleanPoints.isEmpty ||
+                               activeTrack.cleanPoints.last.latitude != currentLocationAsync.valueOrNull!.latitude ||
+                               activeTrack.cleanPoints.last.longitude != currentLocationAsync.valueOrNull!.longitude))
                             LatLng(currentLocationAsync.valueOrNull!.latitude, currentLocationAsync.valueOrNull!.longitude),
                         ],
                         color: const Color(0xFF1E88E5),
@@ -785,14 +808,12 @@ class _MapScreenState extends ConsumerState<MapScreen> with TickerProviderStateM
                   ],
                 ),
 
-              // Viewed Track Path
+              // Viewed Track Path (Same TrackQualityEngine filtering for historical consistency)
               if (layerState.showViewedTrack && viewedTrack != null && viewedTrack.points.length >= 2)
                 PolylineLayer(
                   polylines: [
                     Polyline(
-                      points: viewedTrack.points
-                          .map((p) => LatLng(p.latitude, p.longitude))
-                          .toList(),
+                      points: TrackQualityEngine.instance.cleanPolyline(viewedTrack.points),
                       color: Colors.orangeAccent,
                       strokeWidth: 5,
                     ),
@@ -1168,7 +1189,11 @@ class _MapScreenState extends ConsumerState<MapScreen> with TickerProviderStateM
                               if (renderBox != null) {
                                 final local = renderBox.globalToLocal(details.globalPosition);
                                 final latLng = _mapController.camera.screenOffsetToLatLng(local);
-                                ref.read(geometryEditorProvider.notifier).updateDraggingVertex(latLng);
+                                ref.read(geometryEditorProvider.notifier).updateDraggingVertex(
+                                  latLng,
+                                  camera: _mapController.camera,
+                                  screenOffset: local,
+                                );
                               }
                             },
                             onLongPressEnd: (details) {
@@ -1184,6 +1209,74 @@ class _MapScreenState extends ConsumerState<MapScreen> with TickerProviderStateM
                       }(),
                   ],
                 ),
+
+                // 5. Phase 20: Real-time Spatial Snapping Visual Feedback Overlay
+                if (geometryEditor.isDragging && geometryEditor.activeSnapResult != null) ...[
+                  // 5a. Highlight Target Edge
+                  if (geometryEditor.activeSnapResult!.type == SnapTargetType.edge &&
+                      geometryEditor.activeSnapResult!.targetSegment != null)
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: [
+                            geometryEditor.activeSnapResult!.targetSegment!.$1,
+                            geometryEditor.activeSnapResult!.targetSegment!.$2,
+                          ],
+                          color: const Color(0xFFFF9100),
+                          strokeWidth: 4.5,
+                        ),
+                      ],
+                    ),
+
+                  // 5b. Target indicator (Vertex or Edge projection point)
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: geometryEditor.activeSnapResult!.snappedPoint,
+                        width: 44,
+                        height: 44,
+                        child: IgnorePointer(
+                          child: Center(
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: (geometryEditor.activeSnapResult!.type == SnapTargetType.vertex
+                                        ? const Color(0xFF00E5FF)
+                                        : const Color(0xFFFF9100))
+                                    .withValues(alpha: 0.35),
+                                border: Border.all(
+                                  color: geometryEditor.activeSnapResult!.type == SnapTargetType.vertex
+                                      ? const Color(0xFF00E5FF)
+                                      : const Color(0xFFFF9100),
+                                  width: 2.5,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (geometryEditor.activeSnapResult!.type == SnapTargetType.vertex
+                                            ? const Color(0xFF00E5FF)
+                                            : const Color(0xFFFF9100))
+                                        .withValues(alpha: 0.8),
+                                    blurRadius: 10,
+                                    spreadRadius: 2,
+                                  ),
+                                ],
+                              ),
+                              child: Icon(
+                                geometryEditor.activeSnapResult!.type == SnapTargetType.vertex
+                                    ? Icons.center_focus_strong_rounded
+                                    : Icons.gps_fixed_rounded,
+                                color: Colors.white,
+                                size: 16,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ],
           ),

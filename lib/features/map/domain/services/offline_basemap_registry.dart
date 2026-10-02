@@ -22,12 +22,21 @@ class OfflineBasemapRegistry {
       return File(p.join(dir.path, _indexFileName));
     }
 
-    final appDir = await getApplicationDocumentsDirectory();
-    final basemapsDir = Directory(p.join(appDir.path, 'basemaps'));
-    if (!basemapsDir.existsSync()) {
-      basemapsDir.createSync(recursive: true);
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final basemapsDir = Directory(p.join(appDir.path, 'basemaps'));
+      if (!basemapsDir.existsSync()) {
+        basemapsDir.createSync(recursive: true);
+      }
+      return File(p.join(basemapsDir.path, _indexFileName));
+    } catch (_) {
+      final tempDir = Directory.systemTemp;
+      final basemapsDir = Directory(p.join(tempDir.path, 'digimapper_basemaps'));
+      if (!basemapsDir.existsSync()) {
+        basemapsDir.createSync(recursive: true);
+      }
+      return File(p.join(basemapsDir.path, _indexFileName));
     }
-    return File(p.join(basemapsDir.path, _indexFileName));
   }
 
   /// Initializes the registry if needed.

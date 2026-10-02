@@ -66,7 +66,7 @@ class NavigationSession {
     final signed = signedRelativeAngleDegrees.round();
     if (signed.abs() <= 5) return 'Ahead';
     if (signed.abs() >= 175) return 'Behind';
-    if (signed > 0) return '${signed}° Right';
+    if (signed > 0) return '$signed° Right';
     return '${signed.abs()}° Left';
   }
 

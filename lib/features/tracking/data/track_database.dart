@@ -9,6 +9,9 @@ import '../../gis/domain/models/line_feature.dart';
 import '../../gis/domain/models/polygon_feature.dart';
 import '../../map/domain/models/imported_map_layer.dart';
 import '../../projects/domain/models/project.dart';
+import '../../plantation/domain/models/estate.dart';
+import '../../plantation/domain/models/afdeling.dart';
+import '../../plantation/domain/models/block.dart';
 
 class TrackDatabase {
   static final TrackDatabase instance = TrackDatabase._init();
@@ -32,7 +35,7 @@ class TrackDatabase {
 
     return await openDatabase(
       path,
-      version: 11,
+      version: 12,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async {
@@ -74,6 +77,7 @@ class TrackDatabase {
     await _createV6Tables(db);
     await _createV10Tables(db);
     await _createV11Tables(db);
+    await _createV12Tables(db);
   }
 
   Future _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -103,6 +107,9 @@ class TrackDatabase {
     }
     if (oldVersion < 11) {
       await _upgradeToV11(db);
+    }
+    if (oldVersion < 12) {
+      await _upgradeToV12(db);
     }
   }
 
@@ -1115,6 +1122,210 @@ class TrackDatabase {
     final defaultProj = Project.createDefault();
     await insertProject(defaultProj);
     return defaultProj;
+  }
+
+  // ==================== SCHEMA V12: PLANTATION HIERARCHY ====================
+
+  Future<void> _createV12Tables(Database db) async {
+    await _upgradeToV12(db);
+  }
+
+  Future<void> _upgradeToV12(Database db) async {
+    // Estate table — top of plantation hierarchy
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS estates (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        metadata_json TEXT,
+        FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE
+      )
+    ''');
+
+    // Afdeling table — mid-level plantation hierarchy
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS afdelings (
+        id TEXT PRIMARY KEY,
+        estate_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (estate_id) REFERENCES estates (id) ON DELETE CASCADE
+      )
+    ''');
+
+    // Block table — leaf-level plantation hierarchy
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS blocks (
+        id TEXT PRIMARY KEY,
+        afdeling_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        code TEXT NOT NULL,
+        planting_year INTEGER,
+        crop_type TEXT,
+        area_feature_id INTEGER,
+        area_ha REAL,
+        sph_target INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        attributes_json TEXT,
+        FOREIGN KEY (afdeling_id) REFERENCES afdelings (id) ON DELETE CASCADE
+      )
+    ''');
+
+    // Project-scoped indexes for efficient queries
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_estates_project ON estates (project_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_afdelings_project ON afdelings (project_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_afdelings_estate ON afdelings (estate_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_blocks_project ON blocks (project_id)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_blocks_afdeling ON blocks (afdeling_id)');
+  }
+
+  // ==================== ESTATE OPERATIONS (PHASE 18) ====================
+
+  Future<void> insertEstate(Estate estate) async {
+    final db = await instance.database;
+    await db.insert('estates', estate.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<int> updateEstate(Estate estate) async {
+    final db = await instance.database;
+    return await db.update(
+      'estates',
+      estate.toMap(),
+      where: 'id = ?',
+      whereArgs: [estate.id],
+    );
+  }
+
+  Future<void> deleteEstate(String id) async {
+    final db = await instance.database;
+    await db.delete('estates', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<Estate?> getEstateById(String id) async {
+    final db = await instance.database;
+    final result = await db.query('estates', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (result.isEmpty) return null;
+    return Estate.fromMap(result.first);
+  }
+
+  Future<List<Estate>> getEstatesByProject(String projectId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'estates',
+      where: 'project_id = ?',
+      whereArgs: [projectId],
+      orderBy: 'created_at ASC',
+    );
+    return result.map((row) => Estate.fromMap(row)).toList();
+  }
+
+  // ==================== AFDELING OPERATIONS (PHASE 18) ====================
+
+  Future<void> insertAfdeling(Afdeling afdeling) async {
+    final db = await instance.database;
+    await db.insert('afdelings', afdeling.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<int> updateAfdeling(Afdeling afdeling) async {
+    final db = await instance.database;
+    return await db.update(
+      'afdelings',
+      afdeling.toMap(),
+      where: 'id = ?',
+      whereArgs: [afdeling.id],
+    );
+  }
+
+  Future<void> deleteAfdeling(String id) async {
+    final db = await instance.database;
+    await db.delete('afdelings', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<Afdeling?> getAfdelingById(String id) async {
+    final db = await instance.database;
+    final result = await db.query('afdelings', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (result.isEmpty) return null;
+    return Afdeling.fromMap(result.first);
+  }
+
+  Future<List<Afdeling>> getAfdelingsByEstate(String estateId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'afdelings',
+      where: 'estate_id = ?',
+      whereArgs: [estateId],
+      orderBy: 'created_at ASC',
+    );
+    return result.map((row) => Afdeling.fromMap(row)).toList();
+  }
+
+  Future<List<Afdeling>> getAfdelingsByProject(String projectId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'afdelings',
+      where: 'project_id = ?',
+      whereArgs: [projectId],
+      orderBy: 'created_at ASC',
+    );
+    return result.map((row) => Afdeling.fromMap(row)).toList();
+  }
+
+  // ==================== BLOCK OPERATIONS (PHASE 18) ====================
+
+  Future<void> insertBlock(Block block) async {
+    final db = await instance.database;
+    await db.insert('blocks', block.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<int> updateBlock(Block block) async {
+    final db = await instance.database;
+    return await db.update(
+      'blocks',
+      block.toMap(),
+      where: 'id = ?',
+      whereArgs: [block.id],
+    );
+  }
+
+  Future<void> deleteBlock(String id) async {
+    final db = await instance.database;
+    await db.delete('blocks', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<Block?> getBlockById(String id) async {
+    final db = await instance.database;
+    final result = await db.query('blocks', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (result.isEmpty) return null;
+    return Block.fromMap(result.first);
+  }
+
+  Future<List<Block>> getBlocksByAfdeling(String afdelingId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'blocks',
+      where: 'afdeling_id = ?',
+      whereArgs: [afdelingId],
+      orderBy: 'code ASC',
+    );
+    return result.map((row) => Block.fromMap(row)).toList();
+  }
+
+  Future<List<Block>> getBlocksByProject(String projectId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'blocks',
+      where: 'project_id = ?',
+      whereArgs: [projectId],
+      orderBy: 'code ASC',
+    );
+    return result.map((row) => Block.fromMap(row)).toList();
   }
 
   void _deletePhysicalFile(String path) {

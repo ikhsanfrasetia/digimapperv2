@@ -96,7 +96,7 @@ class FieldMarkingDetailSheet extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<MarkerCategory>(
-                  value: category,
+                  initialValue: category,
                   decoration: const InputDecoration(
                     labelText: 'Category',
                     border: OutlineInputBorder(),
@@ -355,7 +355,7 @@ class FieldMarkingDetailSheet extends ConsumerWidget {
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey[400]),
                     ),
                     loading: () => const Text('PHOTOS...', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                    error: (_, __) => const Text('PHOTOS', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                    error: (_, _) => const Text('PHOTOS', style: TextStyle(fontSize: 12, color: Colors.grey)),
                   ),
                   Row(
                     children: [
@@ -406,7 +406,7 @@ class FieldMarkingDetailSheet extends ConsumerWidget {
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: photos.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (context, index) {
                         final photo = photos[index];
                         final file = File(photo.filePath);

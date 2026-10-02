@@ -8,14 +8,20 @@ import '../models/basemap_state.dart';
 import '../models/offline_basemap_meta.dart';
 import '../services/offline_basemap_registry.dart';
 import '../../data/mbtiles_reader.dart';
+import '../../data/tile_cache_manager.dart';
 import '../../../projects/domain/providers/project_providers.dart';
 
 class BasemapNotifier extends StateNotifier<BasemapState> {
   final String _projectId;
+  final TileCacheManager _cacheManager;
   SharedPreferences? _prefs;
 
-  BasemapNotifier(this._projectId, [SharedPreferences? prefs])
-      : _prefs = prefs,
+  BasemapNotifier(
+    this._projectId, [
+    SharedPreferences? prefs,
+    TileCacheManager? cacheManager,
+  ])  : _prefs = prefs,
+        _cacheManager = cacheManager ?? TileCacheManager.instance,
         super(BasemapState(projectId: _projectId, isLoading: true)) {
     _init();
   }
@@ -39,6 +45,10 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
           : (savedSourceStr == 'none' ? BasemapSourceType.none : BasemapSourceType.onlineOsm);
 
       final projectMaps = await OfflineBasemapRegistry.instance.loadByProject(_projectId);
+
+      // Load cache storage statistics
+      final cacheSize = await _cacheManager.getDiskCacheSizeBytes();
+      final cacheCount = await _cacheManager.getDiskCachedTileCount();
 
       final savedPath = prefs.getString(_pathKey) ?? prefs.getString(_globalPathKey);
 
@@ -72,6 +82,8 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
             isLoading: false,
             projectId: _projectId,
             projectOfflineMaps: projectMaps,
+            cacheSizeBytes: cacheSize,
+            cachedTileCount: cacheCount,
           );
           return;
         } catch (e) {
@@ -85,6 +97,8 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
         isLoading: false,
         projectId: _projectId,
         projectOfflineMaps: projectMaps,
+        cacheSizeBytes: cacheSize,
+        cachedTileCount: cacheCount,
       );
     } catch (e) {
       debugPrint('[BasemapNotifier] Error during initialization: $e');
@@ -96,6 +110,32 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
           projectId: _projectId,
         );
       }
+    }
+  }
+
+  /// Refreshes disk tile cache metrics (size and count).
+  Future<void> refreshCacheStats() async {
+    try {
+      final cacheSize = await _cacheManager.getDiskCacheSizeBytes();
+      final cacheCount = await _cacheManager.getDiskCachedTileCount();
+      if (mounted) {
+        state = state.copyWith(
+          cacheSizeBytes: cacheSize,
+          cachedTileCount: cacheCount,
+        );
+      }
+    } catch (e) {
+      debugPrint('[BasemapNotifier] Error refreshing cache stats: $e');
+    }
+  }
+
+  /// Clears the automatic persistent online tile cache (does NOT delete MBTiles).
+  Future<void> clearTileCache({String? sourceId}) async {
+    try {
+      await _cacheManager.clearAll(sourceId: sourceId);
+      await refreshCacheStats();
+    } catch (e) {
+      debugPrint('[BasemapNotifier] Error clearing tile cache: $e');
     }
   }
 

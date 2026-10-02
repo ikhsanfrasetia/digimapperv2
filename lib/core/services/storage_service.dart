@@ -57,4 +57,9 @@ class StorageService {
     }
     return path;
   }
+
+  /// Creates an isolated temporary directory in system temp that can be deleted after use.
+  static Future<Directory> createTempDirectory([String prefix = 'digimapper_temp_']) async {
+    return await Directory.systemTemp.createTemp(prefix);
+  }
 }

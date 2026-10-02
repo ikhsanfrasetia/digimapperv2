@@ -90,7 +90,7 @@ class SatelliteListWidget extends StatelessWidget {
                 )
               : ListView.separated(
                   itemCount: filteredSats.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1, color: Colors.white10),
+                  separatorBuilder: (_, _) => const Divider(height: 1, color: Colors.white10),
                   itemBuilder: (context, index) {
                     final sat = filteredSats[index];
                     return Container(
