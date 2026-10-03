@@ -183,7 +183,7 @@ class MeasurementHud extends ConsumerWidget {
                       if (isDistance && state.pointCount >= 2)
                         ElevatedButton.icon(
                           icon: const Icon(Icons.save, size: 16),
-                          label: const Text('SAVE LINE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                          label: const Text('SIMPAN GARIS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.blueAccent,
                             foregroundColor: Colors.white,
@@ -194,7 +194,7 @@ class MeasurementHud extends ConsumerWidget {
                       if (!isDistance && state.pointCount >= 3)
                         ElevatedButton.icon(
                           icon: const Icon(Icons.save, size: 16),
-                          label: const Text('SAVE AREA', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                          label: const Text('SIMPAN AREA', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.green,
                             foregroundColor: Colors.white,

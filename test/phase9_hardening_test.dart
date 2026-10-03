@@ -6,13 +6,13 @@ import 'package:geotrack/features/navigation/domain/services/navigation_calculat
 import 'package:geotrack/features/navigation/domain/models/navigation_session.dart';
 import 'package:geotrack/features/navigation/domain/models/navigation_target.dart';
 import 'package:geotrack/features/gis/domain/services/geojson_service.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
   });
 
   group('PHASE 9 — 1. Navigation & GIS Calculation Audit', () {
@@ -107,7 +107,7 @@ void main() {
   group('PHASE 9 — 11. Database Sequential Migration V1 -> V2 -> V3 -> V4', () {
     test('Simulates complete migration lifecycle without data loss', () async {
       final dbDir = await getDatabasesPath();
-      final dbPath = '$dbDir/test_migration_hardening.db';
+      final dbPath = '$dbDir/test_migration_hardening_${DateTime.now().microsecondsSinceEpoch}.db';
       await databaseFactory.deleteDatabase(dbPath);
 
       // 1. Create DB as Version 1

@@ -14,6 +14,7 @@ import 'package:geotrack/features/map/domain/providers/layer_manager_provider.da
 import 'package:geotrack/features/map/presentation/widgets/mbtiles_tile_provider.dart';
 import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
+import 'helpers/test_db_helper.dart';
 
 Future<String> createTestMBTiles({
   required Directory dir,
@@ -65,8 +66,7 @@ Future<String> createTestMBTiles({
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfi;
+  TestDbHelper.initTestSqflite();
 
   late Directory tempDir;
 

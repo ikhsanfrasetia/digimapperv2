@@ -2,11 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:geotrack/features/projects/domain/models/project.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
   });
 
   group('PHASE 2A — Project Model Unit Tests', () {

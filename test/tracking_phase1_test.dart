@@ -1,13 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
 import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  setUpAll(() async {
+    TestDbHelper.initTestSqflite();
+    await TestDbHelper.setupIsolatedTrackDatabase('tracking_phase1');
+  });
+
+  tearDownAll(() async {
+    await TestDbHelper.cleanupIsolatedTrackDatabase();
   });
 
   group('Track & TrackPoint Model Validation', () {

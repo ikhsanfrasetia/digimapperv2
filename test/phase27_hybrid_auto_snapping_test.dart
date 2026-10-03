@@ -3,8 +3,6 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-
 import 'package:geotrack/features/gis/domain/models/line_feature.dart';
 import 'package:geotrack/features/gis/domain/models/gis_feature.dart';
 import 'package:geotrack/features/gis/domain/models/measurement_state.dart';
@@ -18,12 +16,17 @@ import 'package:geotrack/features/projects/domain/providers/project_providers.da
 import 'package:geotrack/features/projects/domain/models/project.dart';
 import 'package:geotrack/features/projects/domain/models/project_configuration.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
-  setUpAll(() {
+  setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
+    await TestDbHelper.setupIsolatedTrackDatabase('phase27_hybrid_auto_snapping');
+  });
+
+  tearDownAll(() async {
+    await TestDbHelper.cleanupIsolatedTrackDatabase();
   });
 
   const projectAId = 'p27-project-a-uuid-0001';

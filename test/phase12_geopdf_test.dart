@@ -14,11 +14,11 @@ import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
 import 'package:geotrack/features/map/domain/services/vector_import_service.dart';
 import 'package:geotrack/features/gis/domain/services/gis_calculator.dart';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
   });
 
   // Helper to generate ISO 32000 GeoPDF byte stream

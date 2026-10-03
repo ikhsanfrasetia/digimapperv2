@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'package:geotrack/features/projects/domain/models/project.dart';
@@ -21,6 +20,7 @@ import 'package:geotrack/features/tree_mapping/presentation/providers/tree_mappi
 import 'package:geotrack/features/gnss/domain/providers/gnss_providers.dart';
 import 'package:geotrack/features/map/presentation/screens/map_screen.dart';
 import 'package:geotrack/features/map/presentation/widgets/map_top_bar.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -29,9 +29,13 @@ void main() {
   const String projectBId = 'project-ui-b-0002';
   const String projectCId = 'project-ui-c-0003';
 
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  setUpAll(() async {
+    TestDbHelper.initTestSqflite();
+    await TestDbHelper.setupIsolatedTrackDatabase('phase2d_project_ui');
+  });
+
+  tearDownAll(() async {
+    await TestDbHelper.cleanupIsolatedTrackDatabase();
   });
 
   setUp(() async {

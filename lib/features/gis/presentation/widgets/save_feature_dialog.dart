@@ -41,6 +41,7 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
   late TextEditingController _descController;
   String _selectedCategory = 'General';
   int _selectedColorValue = 0xFF2196F3;
+  bool _isSaving = false;
 
   final List<String> _categories = [
     'General',
@@ -66,9 +67,11 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     final defaultTitle = widget.isLine
-        ? 'Survey Line ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}'
-        : 'Survey Area ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}';
+        ? 'Garis Ukur $timeStr'
+        : 'Area Ukur $timeStr';
     _nameController = TextEditingController(text: defaultTitle);
     _descController = TextEditingController();
     _selectedColorValue = widget.isLine ? 0xFF2196F3 : 0xFF4CAF50;
@@ -85,12 +88,12 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
   Widget build(BuildContext context) {
     final isLine = widget.isLine;
     final metricSummary = isLine
-        ? 'Total Length: ${GisCalculator.formatDistance(GisCalculator.calculatePolylineDistance(widget.points).totalDistance)}'
-        : 'Area: ${GisCalculator.formatArea(GisCalculator.calculatePolygonAreaAndPerimeter(widget.points).areaSquareMeters, unit: 'ha')}';
+        ? 'Total Panjang: ${GisCalculator.formatDistance(GisCalculator.calculatePolylineDistance(widget.points).totalDistance)}'
+        : 'Luas: ${GisCalculator.formatArea(GisCalculator.calculatePolygonAreaAndPerimeter(widget.points).areaSquareMeters, unit: 'ha')}';
 
     return AlertDialog(
       title: Text(
-        isLine ? 'SAVE AS LINE FEATURE' : 'SAVE AS AREA FEATURE',
+        isLine ? 'SIMPAN SEBAGAI GARIS' : 'SIMPAN SEBAGAI AREA',
         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
       ),
       content: Form(
@@ -118,45 +121,49 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _nameController,
+                enabled: !_isSaving,
                 decoration: const InputDecoration(
-                  labelText: 'Feature Name *',
+                  labelText: 'Nama Fitur *',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
-                validator: (val) => (val == null || val.trim().isEmpty) ? 'Please enter a name' : null,
+                validator: (val) => (val == null || val.trim().isEmpty) ? 'Nama fitur wajib diisi' : null,
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: _selectedCategory,
                 decoration: const InputDecoration(
-                  labelText: 'Category',
+                  labelText: 'Kategori',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
                 items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedCategory = val);
-                },
+                onChanged: _isSaving
+                    ? null
+                    : (val) {
+                        if (val != null) setState(() => _selectedCategory = val);
+                      },
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _descController,
+                enabled: !_isSaving,
                 decoration: const InputDecoration(
-                  labelText: 'Description / Notes',
+                  labelText: 'Deskripsi / Catatan',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
                 maxLines: 2,
               ),
               const SizedBox(height: 12),
-              const Text('Display Color', style: TextStyle(fontSize: 12, color: Colors.grey)),
+              const Text('Warna Tampilan', style: TextStyle(fontSize: 12, color: Colors.grey)),
               const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
                 children: _colors.map((c) {
                   final isSelected = _selectedColorValue == c;
                   return GestureDetector(
-                    onTap: () => setState(() => _selectedColorValue = c),
+                    onTap: _isSaving ? null : () => setState(() => _selectedColorValue = c),
                     child: Container(
                       width: 28,
                       height: 28,
@@ -179,58 +186,88 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
             backgroundColor: isLine ? Colors.blueAccent : Colors.green,
             foregroundColor: Colors.white,
           ),
-          onPressed: () async {
-            if (!_formKey.currentState!.validate()) return;
+          onPressed: _isSaving
+              ? null
+              : () async {
+                  if (!_formKey.currentState!.validate()) return;
 
-            final name = _nameController.text.trim();
-            final desc = _descController.text.trim().isNotEmpty ? _descController.text.trim() : null;
+                  setState(() {
+                    _isSaving = true;
+                  });
 
-            final activeProjectId = ref.read(activeProjectIdProvider);
+                  final name = _nameController.text.trim();
+                  final desc = _descController.text.trim().isNotEmpty ? _descController.text.trim() : null;
+                  final activeProjectId = ref.read(activeProjectIdProvider);
 
-            if (isLine) {
-              final line = LineFeature.fromPoints(
-                projectId: activeProjectId,
-                name: name,
-                category: _selectedCategory,
-                description: desc,
-                points: widget.points,
-                colorValue: _selectedColorValue,
-              );
-              await ref.read(linesProvider.notifier).addLine(line);
-            } else {
-              final area = PolygonFeature.fromPoints(
-                projectId: activeProjectId,
-                name: name,
-                category: _selectedCategory,
-                description: desc,
-                points: widget.points,
-                fillColorValue: (_selectedColorValue & 0x00FFFFFF) | 0x33000000,
-                strokeColorValue: _selectedColorValue,
-              );
-              await ref.read(areasProvider.notifier).addArea(area);
-            }
+                  try {
+                    if (isLine) {
+                      final line = LineFeature.fromPoints(
+                        projectId: activeProjectId,
+                        name: name,
+                        category: _selectedCategory,
+                        description: desc,
+                        points: widget.points,
+                        colorValue: _selectedColorValue,
+                      );
+                      await ref.read(linesProvider.notifier).addLine(line);
+                    } else {
+                      final area = PolygonFeature.fromPoints(
+                        projectId: activeProjectId,
+                        name: name,
+                        category: _selectedCategory,
+                        description: desc,
+                        points: widget.points,
+                        fillColorValue: (_selectedColorValue & 0x00FFFFFF) | 0x33000000,
+                        strokeColorValue: _selectedColorValue,
+                      );
+                      await ref.read(areasProvider.notifier).addArea(area);
+                    }
 
-            // Close measurement and dialog
-            ref.read(measurementProvider.notifier).stop();
-            if (context.mounted) {
-              Navigator.of(context).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('${isLine ? "Line" : "Area"} "$name" saved to GIS database'),
-                  backgroundColor: Colors.teal,
-                ),
-              );
-            }
-          },
-          child: const Text('Save Feature'),
+                    // Close measurement and dialog
+                    ref.read(measurementProvider.notifier).stop();
+                    if (context.mounted) {
+                      Navigator.of(context).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('${isLine ? "Garis" : "Area"} "$name" berhasil disimpan ke database GIS'),
+                          backgroundColor: Colors.teal,
+                        ),
+                      );
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      setState(() {
+                        _isSaving = false;
+                      });
+                    }
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Gagal menyimpan fitur: $e'),
+                          backgroundColor: Colors.redAccent,
+                        ),
+                      );
+                    }
+                  }
+                },
+          child: _isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('Simpan Fitur'),
         ),
       ],
     );

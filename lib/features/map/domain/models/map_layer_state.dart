@@ -20,6 +20,7 @@ class MapLayerState {
   final bool showLines;
   final bool showAreas;
   final bool showGeoJson;
+  final bool showFeatureLabels;
 
   // Terrain (Phase 7)
   final bool showContour5m;
@@ -46,6 +47,7 @@ class MapLayerState {
     this.showLines = true,
     this.showAreas = true,
     this.showGeoJson = true,
+    this.showFeatureLabels = true,
     this.showContour5m = false,
     this.showContour10m = false,
     this.contourOpacity = 0.8,
@@ -68,6 +70,7 @@ class MapLayerState {
     bool? showLines,
     bool? showAreas,
     bool? showGeoJson,
+    bool? showFeatureLabels,
     bool? showContour5m,
     bool? showContour10m,
     double? contourOpacity,
@@ -92,6 +95,7 @@ class MapLayerState {
       showLines: showLines ?? this.showLines,
       showAreas: showAreas ?? this.showAreas,
       showGeoJson: showGeoJson ?? this.showGeoJson,
+      showFeatureLabels: showFeatureLabels ?? this.showFeatureLabels,
       showContour5m: effective5m,
       showContour10m: showContour10m ?? this.showContour10m,
       contourOpacity: contourOpacity ?? this.contourOpacity,

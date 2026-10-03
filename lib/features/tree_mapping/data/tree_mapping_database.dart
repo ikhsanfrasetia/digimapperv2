@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:path/path.dart';
+import 'package:meta/meta.dart';
 import '../domain/models/tree_mapping_record.dart';
 import '../domain/models/tree_mapping_session.dart';
 
@@ -11,21 +12,63 @@ class TreeMappingDatabase {
   static final TreeMappingDatabase instance = TreeMappingDatabase._init();
   static Database? _database;
 
+  /// Optional custom database path or in-memory override for testing.
+  @visibleForTesting
+  static String? testDatabasePath;
+
   TreeMappingDatabase._init();
+
+  /// Injects or overrides the database instance for testing.
+  @visibleForTesting
+  static void setTestDatabase(Database? db) {
+    _database = db;
+  }
+
+  /// Closes and resets the static database instance (for testing).
+  @visibleForTesting
+  Future<void> close() async {
+    if (_database != null) {
+      if (_database!.isOpen) {
+        await _database!.close();
+      }
+      _database = null;
+    }
+  }
+
+  /// Resets test database override and closes connection.
+  @visibleForTesting
+  static Future<void> resetForTesting() async {
+    await instance.close();
+    testDatabasePath = null;
+  }
 
   Future<Database> get database async {
     if (_database != null) return _database!;
-    _database = await _initDB('tree_mapping.db');
+    _database = await _initDB(testDatabasePath ?? 'tree_mapping.db');
     return _database!;
   }
 
   Future<Database> _initDB(String filePath) async {
     if (Platform.isWindows || Platform.isLinux) {
-      databaseFactory = databaseFactoryFfi;
+      sqfliteFfiInit();
+      try {
+        if (databaseFactory != databaseFactoryFfi) {
+          databaseFactory = databaseFactoryFfi;
+        }
+      } catch (_) {
+        databaseFactory = databaseFactoryFfi;
+      }
     }
 
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, filePath);
+    final String path;
+    if (filePath == inMemoryDatabasePath) {
+      path = inMemoryDatabasePath;
+    } else if (isAbsolute(filePath)) {
+      path = filePath;
+    } else {
+      final dbPath = await getDatabasesPath();
+      path = join(dbPath, filePath);
+    }
 
     return await openDatabase(
       path,
@@ -356,11 +399,5 @@ class TreeMappingDatabase {
       pending: (result.first['pending'] as int?) ?? 0,
       failed: (result.first['failed'] as int?) ?? 0,
     );
-  }
-
-  /// For testing only.
-  Future<void> close() async {
-    _database?.close();
-    _database = null;
   }
 }

@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:geotrack/features/map/domain/providers/layer_manager_provider.dart';
 import 'package:geotrack/features/gis/domain/models/line_feature.dart';
 import 'package:geotrack/features/gis/domain/models/polygon_feature.dart';
@@ -9,18 +8,18 @@ import 'package:geotrack/features/gis/domain/services/gis_calculator.dart';
 import 'package:geotrack/features/gis/domain/services/geojson_service.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
 import 'package:geotrack/features/markers/domain/models/waypoint.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  setUpAll(() async {
+    TestDbHelper.initTestSqflite();
+    await TestDbHelper.setupIsolatedTrackDatabase('phase7_terrain_measurement');
   });
 
   tearDownAll(() async {
-    final db = await TrackDatabase.instance.database;
-    await db.close();
+    await TestDbHelper.cleanupIsolatedTrackDatabase();
   });
 
   group('PHASE 7 — Terrain Layer State & Toggles', () {

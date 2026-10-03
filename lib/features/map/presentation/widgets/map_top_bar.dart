@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
@@ -25,49 +26,45 @@ class MapTopBar extends ConsumerWidget {
     final currentLocationAsync = ref.watch(currentLocationProvider);
     final gnssData = ref.watch(gnssStatusProvider).valueOrNull;
 
+    final pos = currentLocationAsync.valueOrNull;
+    final isTracking = trackingStats.status == TrackingStatus.recording;
+    final isPaused = trackingStats.status == TrackingStatus.paused;
+    final lastPoint = trackingStats.points.isNotEmpty ? trackingStats.points.last : null;
+
+    final double? lat = isTracking && lastPoint != null
+        ? lastPoint.latitude
+        : pos?.latitude;
+    final double? lon = isTracking && lastPoint != null
+        ? lastPoint.longitude
+        : pos?.longitude;
+
     final double accuracy = trackingStats.currentAccuracy > 0
         ? trackingStats.currentAccuracy
-        : (currentLocationAsync.valueOrNull?.accuracy ?? 0.0);
+        : (pos?.accuracy ?? 0.0);
 
     const String modeBadge = 'GPS';
-
-    final bool isTracking = trackingStats.status == TrackingStatus.recording;
-    final bool isPaused = trackingStats.status == TrackingStatus.paused;
 
     final String satRatioText = gnssData != null && gnssData.satellitesVisible > 0
         ? '${gnssData.satellitesUsedInFix}/${gnssData.satellitesVisible}'
         : '';
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white12),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black45,
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Project Selector Dropdown Button [ ACTIVE PROJECT ▼ ]
-          InkWell(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isNarrow = constraints.maxWidth < 540;
+
+        // Project Selector Dropdown Button [ ACTIVE PROJECT ▼ ]
+        Widget buildProjectSelector({bool isExpanded = false}) {
+          final content = InkWell(
             onTap: () => ProjectSelectorSheet.show(context),
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: isExpanded ? MainAxisSize.max : MainAxisSize.min,
                 children: [
                   const Icon(Icons.folder_shared_outlined, color: Colors.tealAccent, size: 16),
                   const SizedBox(width: 5),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 100),
+                  Flexible(
                     child: Text(
                       activeProject?.name ?? 'Proyek',
                       style: const TextStyle(
@@ -84,19 +81,26 @@ class MapTopBar extends ConsumerWidget {
                 ],
               ),
             ),
-          ),
+          );
 
-          const SizedBox(width: 6),
-          Container(width: 1, height: 18, color: Colors.white24),
-          const SizedBox(width: 6),
+          if (isExpanded) {
+            return Expanded(child: content);
+          }
+          return ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: content,
+          );
+        }
 
-          // Compact GNSS Pill (Clickable -> Opens GNSS Dashboard)
-          InkWell(
+        // Compact GNSS Pill (Clickable -> Opens GNSS Dashboard)
+        Widget buildGnssPill() {
+          return InkWell(
             onTap: () => GnssDashboardScreen.show(context),
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     width: 8,
@@ -122,24 +126,24 @@ class MapTopBar extends ConsumerWidget {
                       satRatioText,
                       style: const TextStyle(
                         color: Colors.tealAccent,
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                   ],
                   Text(
                     accuracy > 0 ? '±${accuracy.toStringAsFixed(1)}m' : 'GNSS',
                     style: const TextStyle(
                       color: Colors.white70,
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   if (isTracking && modeBadge.isNotEmpty) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+                      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
                       decoration: BoxDecoration(
                         color: Colors.white10,
                         borderRadius: BorderRadius.circular(4),
@@ -148,7 +152,7 @@ class MapTopBar extends ConsumerWidget {
                         modeBadge,
                         style: const TextStyle(
                           color: Colors.tealAccent,
-                          fontSize: 8.5,
+                          fontSize: 8,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -157,23 +161,152 @@ class MapTopBar extends ConsumerWidget {
                 ],
               ),
             ),
-          ),
-          const SizedBox(width: 4),
+          );
+        }
 
-          // Action icons
-          IconButton(
-            icon: const Icon(Icons.folder_open, size: 18, color: Colors.white70),
-            tooltip: 'Load Map/Vector',
-            visualDensity: VisualDensity.compact,
-            onPressed: onPickMap,
+        // Compact Coordinate Pill (Clickable -> Copies WGS84 coordinates to clipboard)
+        Widget buildCoordinatePill({bool isFlexible = false}) {
+          final content = InkWell(
+            onTap: () => _copyCoordinates(context, lat, lon),
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.copy, size: 11, color: Colors.tealAccent),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      lat != null && lon != null
+                          ? '${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}'
+                          : 'No GPS',
+                      style: TextStyle(
+                        color: lat != null && lon != null ? Colors.white : Colors.white54,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        fontFamily: 'monospace',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+
+          if (isFlexible) {
+            return Flexible(child: content);
+          }
+          return content;
+        }
+
+        // Action icons (Folder & More Menu)
+        Widget buildActionButtons() {
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.folder_open, size: 18, color: Colors.white70),
+                tooltip: 'Buka Layer / Vektor',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                onPressed: onPickMap,
+              ),
+              IconButton(
+                icon: const Icon(Icons.more_vert, size: 18, color: Colors.white70),
+                tooltip: 'Menu Peta',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                onPressed: onOpenMenu,
+              ),
+            ],
+          );
+        }
+
+        return Container(
+          padding: EdgeInsets.symmetric(horizontal: isNarrow ? 8 : 10, vertical: isNarrow ? 4 : 4),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.88),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white12),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black45,
+                blurRadius: 8,
+                offset: Offset(0, 2),
+              ),
+            ],
           ),
-          IconButton(
-            icon: const Icon(Icons.more_vert, size: 18, color: Colors.white70),
-            tooltip: 'Menu',
-            visualDensity: VisualDensity.compact,
-            onPressed: onOpenMenu,
-          ),
-        ],
+          child: isNarrow
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Tier 1: Project Selector <---> Action Icons
+                    Row(
+                      children: [
+                        buildProjectSelector(isExpanded: true),
+                        buildActionButtons(),
+                      ],
+                    ),
+                    const Divider(height: 6, thickness: 0.5, color: Colors.white12),
+                    // Tier 2: GNSS Pill | Coordinate Pill
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        buildGnssPill(),
+                        Container(width: 1, height: 14, color: Colors.white24),
+                        buildCoordinatePill(isFlexible: true),
+                      ],
+                    ),
+                  ],
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    buildProjectSelector(),
+                    const SizedBox(width: 6),
+                    Container(width: 1, height: 18, color: Colors.white24),
+                    const SizedBox(width: 6),
+                    buildGnssPill(),
+                    const SizedBox(width: 4),
+                    Container(width: 1, height: 18, color: Colors.white24),
+                    const SizedBox(width: 4),
+                    buildCoordinatePill(),
+                    const SizedBox(width: 4),
+                    buildActionButtons(),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+
+  void _copyCoordinates(BuildContext context, double? lat, double? lon) {
+    if (lat == null || lon == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Lokasi GPS belum tersedia'),
+          backgroundColor: Colors.orangeAccent,
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    final formatted = '${lat.toStringAsFixed(6)}, ${lon.toStringAsFixed(6)}';
+    Clipboard.setData(ClipboardData(text: formatted));
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Koordinat disalin: $formatted'),
+        backgroundColor: Colors.teal.shade800,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
       ),
     );
   }

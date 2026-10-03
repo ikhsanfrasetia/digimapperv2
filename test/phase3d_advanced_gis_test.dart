@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:archive/archive.dart';
 
 import 'package:geotrack/features/gis/domain/models/line_feature.dart';
@@ -22,13 +21,14 @@ import 'package:geotrack/features/map/domain/providers/imported_layers_provider.
 import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
 import 'package:geotrack/features/projects/domain/models/project.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  setUpAll(() async {
+    TestDbHelper.initTestSqflite();
+    await TestDbHelper.setupIsolatedTrackDatabase('phase3d_advanced_gis');
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -37,6 +37,10 @@ void main() {
         return Directory.systemTemp.path;
       },
     );
+  });
+
+  tearDownAll(() async {
+    await TestDbHelper.cleanupIsolatedTrackDatabase();
   });
 
   const projectAId = '3d-project-a-uuid-0001';

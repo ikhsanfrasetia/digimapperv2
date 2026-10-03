@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:geotrack/features/map/domain/services/tile_math_service.dart';
 import 'package:geotrack/features/map/domain/models/tile_source_config.dart';
@@ -13,14 +12,14 @@ import 'package:geotrack/features/map/domain/models/offline_basemap_meta.dart';
 import 'package:geotrack/features/map/domain/services/offline_basemap_registry.dart';
 import 'package:geotrack/features/map/domain/models/offline_download_job.dart';
 import 'package:geotrack/features/map/domain/services/map_download_service.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
 
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
   });
 
   group('Phase 14 — TileMathService Tests', () {

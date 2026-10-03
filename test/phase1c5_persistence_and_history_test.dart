@@ -1,19 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:geotrack/features/tree_mapping/data/tree_mapping_database.dart';
 import 'package:geotrack/features/tree_mapping/data/tree_mapping_repository.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tree_mapping_record.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tree_mapping_session.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tree_side_classification.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  setUpAll(() async {
+    TestDbHelper.initTestSqflite();
+    await TestDbHelper.setupIsolatedTreeMappingDatabase('phase1c5_persistence');
   });
 
-  tearDown(() async {
-    await TreeMappingDatabase.instance.close();
+  tearDownAll(() async {
+    await TestDbHelper.cleanupIsolatedTreeMappingDatabase();
   });
 
   group('Phase 1C.5 — Persistence, History & SQLite Integrity Tests', () {

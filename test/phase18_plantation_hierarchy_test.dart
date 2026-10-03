@@ -11,6 +11,7 @@ import 'package:geotrack/features/projects/domain/models/project_configuration.d
 
 // Persistence
 import 'package:geotrack/features/plantation/data/plantation_repository.dart';
+import 'helpers/test_db_helper.dart';
 
 /// Phase 18 — Plantation Hierarchy & Schema V12 Test Suite
 ///
@@ -24,8 +25,7 @@ import 'package:geotrack/features/plantation/data/plantation_repository.dart';
 /// 7. Block ↔ PolygonFeature linkage
 void main() {
   // Initialize FFI for desktop SQLite testing
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfi;
+  TestDbHelper.initTestSqflite();
 
   // ==================== SECTION 1: DOMAIN MODEL TESTS ====================
 

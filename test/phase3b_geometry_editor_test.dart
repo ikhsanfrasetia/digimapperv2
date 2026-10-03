@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:geotrack/features/gis/domain/models/line_feature.dart';
 import 'package:geotrack/features/gis/domain/models/polygon_feature.dart';
@@ -12,11 +11,16 @@ import 'package:geotrack/features/projects/domain/providers/project_providers.da
 import 'package:geotrack/features/projects/domain/models/project.dart';
 import 'package:geotrack/features/projects/domain/services/project_safety_interlock.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  setUpAll(() async {
+    TestDbHelper.initTestSqflite();
+    await TestDbHelper.setupIsolatedTrackDatabase('phase3b_geometry_editor');
+  });
+
+  tearDownAll(() async {
+    await TestDbHelper.cleanupIsolatedTrackDatabase();
   });
 
   const projectAId = '3b-project-a-uuid-0001';

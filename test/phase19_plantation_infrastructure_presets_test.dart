@@ -15,10 +15,10 @@ import 'package:geotrack/features/plantation/domain/models/infrastructure_preset
 import 'package:geotrack/features/plantation/domain/models/estate.dart';
 import 'package:geotrack/features/plantation/domain/models/afdeling.dart';
 import 'package:geotrack/features/plantation/domain/models/block.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfi;
+  TestDbHelper.initTestSqflite();
 
   // ==================== SECTION 1: PRESET CATALOG & SCHEMA TESTS ====================
 

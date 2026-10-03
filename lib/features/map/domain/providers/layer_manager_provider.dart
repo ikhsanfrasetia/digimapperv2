@@ -60,6 +60,10 @@ class LayerManagerNotifier extends StateNotifier<MapLayerState> {
     state = state.copyWith(showGeoJson: !state.showGeoJson);
   }
 
+  void toggleFeatureLabels() {
+    state = state.copyWith(showFeatureLabels: !state.showFeatureLabels);
+  }
+
   void toggleContour5m() {
     state = state.copyWith(showContour5m: !state.showContour5m);
   }

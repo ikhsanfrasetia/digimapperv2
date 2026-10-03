@@ -5,8 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'helpers/test_db_helper.dart';
 
 import 'package:geotrack/features/map/data/persistent_tile_cache_store.dart';
 import 'package:geotrack/features/map/data/tile_cache_manager.dart';
@@ -165,8 +165,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
     SharedPreferences.setMockInitialValues({});
   });
 

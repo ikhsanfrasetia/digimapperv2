@@ -15,6 +15,7 @@ import 'package:geotrack/features/tree_mapping/domain/services/image_preprocesso
 import 'package:geotrack/features/tree_mapping/domain/models/tree_mapping_record.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tracked_tree_object.dart';
 import 'dart:typed_data';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   group('PHASE 1C.1 — Tree Mapping Simulator & Full MVP Flow', () {
@@ -28,8 +29,9 @@ void main() {
     late ObjectTrackerService trackerService;
 
     setUpAll(() async {
+      TestDbHelper.initTestSqflite();
+      await TestDbHelper.setupIsolatedTreeMappingDatabase('tree_mapping_phase1c1');
       db = TreeMappingDatabase.instance;
-      // In tests, ffi is initialized. We assume db starts clean or we clear it.
       repo = TreeMappingRepository(db: db);
       syncService = TreeMappingSyncService(db: db);
       confirmationService = TreeConfirmationService();
@@ -37,6 +39,10 @@ void main() {
       detectorAdapter = SimulatedTreeDetectorAdapter();
       sideSelector = const TreeSideSelector();
       trackerService = ObjectTrackerService();
+    });
+
+    tearDownAll(() async {
+      await TestDbHelper.cleanupIsolatedTreeMappingDatabase();
     });
 
     setUp(() async {

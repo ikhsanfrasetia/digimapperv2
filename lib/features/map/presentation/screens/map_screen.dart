@@ -45,6 +45,9 @@ import 'package:geotrack/features/map/presentation/widgets/layer_manager_sheet.d
 import 'package:geotrack/features/map/presentation/widgets/offline_map_download_dialog.dart';
 import 'package:geotrack/features/markers/domain/providers/location_picker_provider.dart';
 import 'package:geotrack/features/markers/presentation/widgets/location_picker_hud.dart';
+import 'package:geotrack/features/gis/domain/services/geojson_service.dart';
+import 'package:geotrack/features/gis/domain/models/line_feature.dart';
+import 'package:geotrack/features/gis/domain/models/polygon_feature.dart';
 
 final mapReaderProvider = Provider<MBTilesReader?>((ref) {
   final basemap = ref.watch(basemapProvider);
@@ -851,6 +854,68 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       loading: () => const SizedBox.shrink(),
                       error: (e, s) => const SizedBox.shrink(),
                     ),
+
+              // Feature Labels Layer (Phase P0.4 - Pointer Transparent)
+              if (layerState.showFeatureLabels)
+                MarkerLayer(
+                  markers: [
+                    // 1. Polygon / Area Labels (Centroid)
+                    if (layerState.showAreas && areasAsync.hasValue)
+                      for (final area in areasAsync.value ?? <PolygonFeature>[])
+                        if (area.name.trim().isNotEmpty && area.name.trim() != '-' && area.points.isNotEmpty)
+                          Marker(
+                            point: GeoJsonService.computeCentroid(area.points),
+                            width: 100,
+                            height: 24,
+                            child: _buildFeatureLabelChip(area.name.trim(), borderColor: area.strokeColor),
+                          ),
+
+                    // 2. Line / Road Labels (Midpoint)
+                    if (layerState.showLines && linesAsync.hasValue)
+                      for (final line in linesAsync.value ?? <LineFeature>[])
+                        if (line.name.trim().isNotEmpty && line.name.trim() != '-' && line.points.isNotEmpty)
+                          Marker(
+                            point: line.points[line.points.length ~/ 2],
+                            width: 100,
+                            height: 24,
+                            child: _buildFeatureLabelChip(line.name.trim(), borderColor: line.color),
+                          ),
+
+                    // 3. Waypoint Labels (Anchor below icon)
+                    if (layerState.showWaypoints)
+                      ...ref.watch(waypointsProvider).maybeWhen(
+                            data: (waypoints) => [
+                              for (final w in waypoints)
+                                if (w.name.trim().isNotEmpty && w.name.trim() != '-')
+                                  Marker(
+                                    point: LatLng(w.latitude, w.longitude),
+                                    width: 100,
+                                    height: 24,
+                                    alignment: const Alignment(0.0, 2.2),
+                                    child: _buildFeatureLabelChip(w.name.trim(), borderColor: w.markerCategory.color),
+                                  ),
+                            ],
+                            orElse: () => const <Marker>[],
+                          ),
+
+                    // 4. Field Marking Labels (Anchor below icon)
+                    if (layerState.showFieldMarkings)
+                      ...ref.watch(fieldMarkingsProvider).maybeWhen(
+                            data: (markings) => [
+                              for (final m in markings)
+                                if (m.title.trim().isNotEmpty && m.title.trim() != '-')
+                                  Marker(
+                                    point: LatLng(m.latitude, m.longitude),
+                                    width: 100,
+                                    height: 24,
+                                    alignment: const Alignment(0.0, 2.2),
+                                    child: _buildFeatureLabelChip(m.title.trim(), borderColor: m.markerCategory.color),
+                                  ),
+                            ],
+                            orElse: () => const <Marker>[],
+                          ),
+                  ],
+                ),
 
               // Active Tracking Path (Clean live polyline with anomalies filtered out)
               if (layerState.showActiveTrack && (activeTrack.cleanPoints.isNotEmpty || activeTrack.isRecording))
@@ -1793,4 +1858,43 @@ class _MapScreenState extends ConsumerState<MapScreen>
       ),
     );
   }
+
+  Widget _buildFeatureLabelChip(String text, {Color borderColor = Colors.tealAccent}) {
+    return IgnorePointer(
+      child: Center(
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 110),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+          decoration: BoxDecoration(
+            color: const Color(0xEE101820),
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(
+              color: borderColor.withValues(alpha: 0.85),
+              width: 1.0,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black87,
+                blurRadius: 3,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              fontSize: 9.5,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
+

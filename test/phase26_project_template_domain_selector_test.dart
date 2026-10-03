@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:geotrack/features/projects/domain/models/project.dart';
 import 'package:geotrack/features/projects/domain/models/project_configuration.dart';
@@ -9,11 +8,11 @@ import 'package:geotrack/features/projects/presentation/widgets/create_project_d
 import 'package:geotrack/features/projects/presentation/widgets/edit_project_dialog.dart';
 import 'package:geotrack/features/plantation/domain/providers/plantation_providers.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
   });
 
   group('PHASE 26 — Project Configuration Model & Serialization Tests', () {

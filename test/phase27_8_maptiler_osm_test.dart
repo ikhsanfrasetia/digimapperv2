@@ -4,7 +4,6 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:geotrack/features/map/domain/models/tile_source_config.dart';
 import 'package:geotrack/features/map/domain/models/basemap_state.dart';
@@ -14,6 +13,8 @@ import 'package:geotrack/features/map/data/persistent_tile_cache_store.dart';
 import 'package:geotrack/features/map/data/tile_cache_manager.dart';
 import 'package:geotrack/features/map/data/mbtiles_reader.dart';
 import 'package:geotrack/features/map/data/mbtiles_builder.dart';
+
+import 'helpers/test_db_helper.dart';
 
 // Helper to create test PNG bytes
 Uint8List createTestPng({int fillByte = 1}) {
@@ -31,8 +32,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
   });
 
   group('Phase 27.8 — Online OpenStreetMap Standard & Attribution', () {

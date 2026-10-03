@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:geotrack/features/gis/domain/models/gis_feature.dart';
@@ -18,15 +17,21 @@ import 'package:geotrack/features/projects/data/project_repository.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
 import 'package:geotrack/features/map/domain/models/map_vector_features.dart';
 
+import 'helpers/test_db_helper.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const String projectAId = '3a-project-a-uuid-0001';
   const String projectBId = '3a-project-b-uuid-0002';
 
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  setUpAll(() async {
+    TestDbHelper.initTestSqflite();
+    await TestDbHelper.setupIsolatedTrackDatabase('phase3a_unified_point');
+  });
+
+  tearDownAll(() async {
+    await TestDbHelper.cleanupIsolatedTrackDatabase();
   });
 
   setUp(() async {
@@ -222,7 +227,7 @@ void main() {
       expect(find.text('1. Titik GPS Cepat'), findsOneWidget);
       expect(find.text('2. Titik Koordinat Manual'), findsOneWidget);
       expect(find.text('3. Titik + Foto Lapangan'), findsOneWidget);
-      expect(find.text('4. Titik dari Peta'), findsOneWidget);
+      expect(find.text('4. Titik dari Peta (Pilih di Peta)'), findsOneWidget);
     });
 
     test('7. Point Creation strictly enforces Active Project context in database', () async {

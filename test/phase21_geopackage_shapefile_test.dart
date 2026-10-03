@@ -19,11 +19,11 @@ import 'package:geotrack/features/gis/domain/services/geopackage/gpkg_wkb_codec.
 import 'package:geotrack/features/gis/domain/services/geopackage/geopackage_service.dart';
 import 'package:geotrack/features/map/domain/services/vector_import_service.dart';
 import 'package:geotrack/features/markers/domain/models/waypoint.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfi;
+  TestDbHelper.initTestSqflite();
 
   late Directory tempDir;
 

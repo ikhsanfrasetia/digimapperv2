@@ -103,294 +103,264 @@ class LayerManagerSheet extends ConsumerWidget {
             Expanded(
               child: ListView(
                 children: [
-                  // 1. BASE MAP
-                  _buildSectionHeader('BASE MAP'),
-                    _LayerTile(
-                      title: 'Tampilkan Base Map',
-                      subtitle: basemap.isOffline
-                          ? (basemap.hasActiveMbtiles
-                              ? 'MBTiles: ${basemap.activeMbtilesName}'
-                              : 'Offline MBTiles (Belum ada file aktif)')
-                          : (basemap.onlineSourceName ?? 'OpenStreetMap Standard'),
-                      icon: Icons.map,
-                      value: layerState.showBaseMap,
-                      onChanged: (_) => notifier.toggleBaseMap(),
+                  // 1. BASEMAP
+                  _buildSectionHeader(
+                    'BASEMAP',
+                    trailing: SizedBox(
+                      height: 24,
+                      child: Switch(
+                        value: layerState.showBaseMap,
+                        onChanged: (_) => notifier.toggleBaseMap(),
+                        activeThumbColor: Colors.tealAccent,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                     ),
+                  ),
                   if (layerState.showBaseMap) ...[
-                    // Source Selector (Online OSM vs Offline MBTiles)
+                    // Responsive Basemap Card Grid Selector
                     Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      padding: const EdgeInsets.all(10),
+                      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: const Color(0xFF141F2C),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: Colors.white12),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'SUMBER PETA DASAR (BASEMAP):',
-                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.tealAccent, letterSpacing: 0.8),
+                          // 4 Primary Basemap Option Cards (Adaptive Layout)
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final isWide = constraints.maxWidth > 480;
+                              return GridView.count(
+                                crossAxisCount: isWide ? 4 : 2,
+                                crossAxisSpacing: 8,
+                                mainAxisSpacing: 8,
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                childAspectRatio: isWide ? 1.6 : (constraints.maxWidth < 360 ? 1.7 : 1.95),
+                                children: [
+                                  // Card 1: OpenStreetMap Standard (Roadmap)
+                                  _BasemapCard(
+                                    title: 'OpenStreetMap',
+                                    subtitle: 'Standar & Jalan',
+                                    icon: Icons.map_outlined,
+                                    isActive: basemap.isOnline && basemap.onlineSourceId == 'osm',
+                                    activeColor: Colors.tealAccent,
+                                    onTap: () {
+                                      basemapNotifier.setSourceType(BasemapSourceType.onlineOsm);
+                                      basemapNotifier.setOnlineSource('osm');
+                                    },
+                                  ),
+                                  // Card 2: OpenTopoMap
+                                  _BasemapCard(
+                                    title: 'OpenTopoMap',
+                                    subtitle: 'Kontur & Relief',
+                                    icon: Icons.terrain_outlined,
+                                    isActive: basemap.isOnline && basemap.onlineSourceId == 'opentopomap',
+                                    activeColor: Colors.tealAccent,
+                                    onTap: () {
+                                      basemapNotifier.setSourceType(BasemapSourceType.onlineOsm);
+                                      basemapNotifier.setOnlineSource('opentopomap');
+                                    },
+                                  ),
+                                  // Card 3: MapTiler Satellite Hybrid
+                                  _BasemapCard(
+                                    title: 'Satelit Hybrid',
+                                    subtitle: 'Citra & Label',
+                                    icon: Icons.satellite_alt_outlined,
+                                    isActive: basemap.isOnline && basemap.onlineSourceId == 'maptiler_satellite',
+                                    activeColor: Colors.cyanAccent,
+                                    onTap: () {
+                                      basemapNotifier.setSourceType(BasemapSourceType.onlineOsm);
+                                      basemapNotifier.setOnlineSource('maptiler_satellite');
+                                    },
+                                  ),
+                                  // Card 4: Offline MBTiles
+                                  _BasemapCard(
+                                    title: 'Offline MBTiles',
+                                    subtitle: basemap.hasActiveMbtiles
+                                        ? (basemap.activeMbtilesName ?? 'Peta Aktif')
+                                        : (basemap.projectOfflineMaps.isEmpty
+                                            ? 'Belum ada file'
+                                            : '${basemap.projectOfflineMaps.length} file lokal'),
+                                    icon: Icons.sd_storage_outlined,
+                                    isActive: basemap.isOffline,
+                                    activeColor: Colors.lightBlueAccent,
+                                    badgeText: basemap.hasActiveMbtiles ? 'AKTIF' : 'PILIH',
+                                    onTap: () {
+                                      basemapNotifier.setSourceType(BasemapSourceType.offlineMbtiles);
+                                    },
+                                  ),
+                                ],
+                              );
+                            },
                           ),
+
                           const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: InkWell(
-                                  onTap: () => basemapNotifier.setSourceType(BasemapSourceType.onlineOsm),
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                                    decoration: BoxDecoration(
-                                      color: basemap.isOnline ? Colors.teal.withValues(alpha: 0.3) : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: basemap.isOnline ? Colors.tealAccent : Colors.white10,
-                                        width: basemap.isOnline ? 1.5 : 1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.public, size: 16, color: basemap.isOnline ? Colors.tealAccent : Colors.white60),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Online (OSM)',
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: basemap.isOnline ? FontWeight.bold : FontWeight.normal,
-                                            color: basemap.isOnline ? Colors.white : Colors.white70,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: InkWell(
-                                  onTap: () => basemapNotifier.setSourceType(BasemapSourceType.offlineMbtiles),
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                                    decoration: BoxDecoration(
-                                      color: basemap.isOffline ? Colors.lightBlue.withValues(alpha: 0.3) : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: basemap.isOffline ? Colors.lightBlueAccent : Colors.white10,
-                                        width: basemap.isOffline ? 1.5 : 1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.sd_storage, size: 16, color: basemap.isOffline ? Colors.lightBlueAccent : Colors.white60),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Offline (MBTiles)',
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: basemap.isOffline ? FontWeight.bold : FontWeight.normal,
-                                            color: basemap.isOffline ? Colors.white : Colors.white70,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (basemap.isOnline) ...[
-                            const SizedBox(height: 10),
 
-                            // Online Provider Style Selector
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0D1824),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: Colors.white12),
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: DownloadableTileSource.defaultPresets.any((s) => s.id == basemap.onlineSourceId)
-                                      ? basemap.onlineSourceId
-                                      : 'osm',
-                                  isExpanded: true,
-                                  dropdownColor: const Color(0xFF1E293B),
-                                  style: const TextStyle(color: Colors.white, fontSize: 12),
-                                  icon: const Icon(Icons.arrow_drop_down, color: Colors.tealAccent),
-                                  items: DownloadableTileSource.defaultPresets.map((source) {
-                                    return DropdownMenuItem<String>(
-                                      value: source.id,
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            source.id == 'osm'
-                                                ? Icons.public
-                                                : (source.id.contains('satellite')
-                                                    ? Icons.satellite_alt
-                                                    : (source.id.contains('topo') || source.id.contains('outdoor')
-                                                        ? Icons.terrain
-                                                        : Icons.map)),
-                                            size: 14,
-                                            color: Colors.tealAccent,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              source.name,
-                                              style: const TextStyle(color: Colors.white, fontSize: 11.5),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  }).toList(),
-                                  onChanged: (newId) {
-                                    if (newId != null) {
-                                      basemapNotifier.setOnlineSource(newId);
-                                    }
-                                  },
-                                ),
-                              ),
+                          // Preset Tambahan Dropdown (MapTiler OSM, MapTiler Outdoor, Custom XYZ)
+                          Theme(
+                            data: Theme.of(context).copyWith(
+                              dividerColor: Colors.transparent,
                             ),
-
-                            // MapTiler API Key Configuration Banner
-                            if (basemap.onlineSourceId.startsWith('maptiler')) ...[
-                              if (basemap.isOnlineConfigured) ...[
+                            child: ExpansionTile(
+                              tilePadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+                              childrenPadding: EdgeInsets.zero,
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
+                              title: const Row(
+                                children: [
+                                  Icon(Icons.tune, size: 13, color: Colors.white54),
+                                  SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'Preset Provider Lainnya',
+                                      style: TextStyle(color: Colors.white70, fontSize: 11),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              children: [
                                 Container(
-                                  margin: const EdgeInsets.only(top: 8),
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  margin: const EdgeInsets.only(top: 4, bottom: 8),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF0F172A),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: Colors.teal.withValues(alpha: 0.3)),
+                                    color: const Color(0xFF0D1824),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: Colors.white12),
                                   ),
-                                  child: Row(
-                                    children: [
-                                      const Icon(Icons.vpn_key, size: 13, color: Colors.tealAccent),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(
-                                          'MapTiler Key: ${basemap.maskedMaptilerApiKey}',
-                                          style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontFamily: 'monospace'),
-                                        ),
-                                      ),
-                                      InkWell(
-                                        onTap: () => _showMaptilerApiKeyDialog(context, ref, basemap.maptilerApiKey),
-                                        child: const Padding(
-                                          padding: EdgeInsets.all(2),
-                                          child: Icon(Icons.edit, size: 14, color: Colors.tealAccent),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ] else ...[
-                                Container(
-                                  margin: const EdgeInsets.only(top: 8),
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: Colors.amber.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: Colors.amberAccent.withValues(alpha: 0.4)),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Row(
-                                        children: [
-                                          Icon(Icons.warning_amber_rounded, size: 14, color: Colors.amberAccent),
-                                          SizedBox(width: 6),
-                                          Expanded(
-                                            child: Text(
-                                              'Provider memerlukan API key. Konfigurasi provider terlebih dahulu.',
-                                              style: TextStyle(color: Colors.amberAccent, fontSize: 10.5),
-                                            ),
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      value: DownloadableTileSource.defaultPresets.any((s) => s.id == basemap.onlineSourceId)
+                                          ? basemap.onlineSourceId
+                                          : 'osm',
+                                      isExpanded: true,
+                                      dropdownColor: const Color(0xFF1E293B),
+                                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                                      icon: const Icon(Icons.arrow_drop_down, color: Colors.tealAccent),
+                                      items: DownloadableTileSource.defaultPresets.map((source) {
+                                        return DropdownMenuItem<String>(
+                                          value: source.id,
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                source.id == 'osm'
+                                                    ? Icons.public
+                                                    : (source.id.contains('satellite')
+                                                        ? Icons.satellite_alt
+                                                        : (source.id.contains('topo') || source.id.contains('outdoor')
+                                                            ? Icons.terrain
+                                                            : Icons.map)),
+                                                size: 14,
+                                                color: Colors.tealAccent,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  source.name,
+                                                  style: const TextStyle(color: Colors.white, fontSize: 11.5),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 6),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: OutlinedButton.icon(
-                                          onPressed: () => _showMaptilerApiKeyDialog(context, ref, basemap.maptilerApiKey),
-                                          icon: const Icon(Icons.vpn_key, size: 13, color: Colors.amberAccent),
-                                          label: const Text('Konfigurasi API Key', style: TextStyle(fontSize: 11, color: Colors.amberAccent)),
-                                          style: OutlinedButton.styleFrom(
-                                            side: const BorderSide(color: Colors.amberAccent),
-                                            padding: const EdgeInsets.symmetric(vertical: 6),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                        );
+                                      }).toList(),
+                                      onChanged: (newId) {
+                                        if (newId != null) {
+                                          basemapNotifier.setSourceType(BasemapSourceType.onlineOsm);
+                                          basemapNotifier.setOnlineSource(newId);
+                                        }
+                                      },
+                                    ),
                                   ),
                                 ),
                               ],
-                            ],
+                            ),
+                          ),
 
-                            const SizedBox(height: 8),
-
-                            // Cache Indicator
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0D1824),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: Colors.teal.withValues(alpha: 0.3)),
+                          // MapTiler API Key Configuration Banner (if MapTiler source active)
+                          if (basemap.isOnline && basemap.onlineSourceId.startsWith('maptiler')) ...[
+                            if (basemap.isOnlineConfigured) ...[
+                              Container(
+                                margin: const EdgeInsets.only(top: 4, bottom: 8),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0F172A),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: Colors.teal.withValues(alpha: 0.3)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.vpn_key, size: 13, color: Colors.tealAccent),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        'MapTiler Key: ${basemap.maskedMaptilerApiKey}',
+                                        style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontFamily: 'monospace'),
+                                      ),
+                                    ),
+                                    InkWell(
+                                      onTap: () => _showMaptilerApiKeyDialog(context, ref, basemap.maptilerApiKey),
+                                      child: const Padding(
+                                        padding: EdgeInsets.all(2),
+                                        child: Icon(Icons.edit, size: 14, color: Colors.tealAccent),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.cached, size: 18, color: Colors.tealAccent),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                            ] else ...[
+                              Container(
+                                margin: const EdgeInsets.only(top: 4, bottom: 8),
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: Colors.amber.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: Colors.amberAccent.withValues(alpha: 0.4)),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Row(
                                       children: [
-                                        const Text(
-                                          'Cache Basemap Otomatis',
-                                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                                        ),
-                                        Text(
-                                          'Tersimpan: ${basemap.formattedCacheSize} (${basemap.cachedTileCount} tile)',
-                                          style: const TextStyle(color: Colors.white70, fontSize: 10),
+                                        Icon(Icons.warning_amber_rounded, size: 14, color: Colors.amberAccent),
+                                        SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            'Provider memerlukan API key. Konfigurasi provider terlebih dahulu.',
+                                            style: TextStyle(color: Colors.amberAccent, fontSize: 10.5),
+                                          ),
                                         ),
                                       ],
                                     ),
-                                  ),
-                                  if (basemap.cachedTileCount > 0)
-                                    TextButton(
-                                      onPressed: () => _confirmClearCache(context, ref),
-                                      style: TextButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                        minimumSize: Size.zero,
-                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    const SizedBox(height: 6),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: OutlinedButton.icon(
+                                        onPressed: () => _showMaptilerApiKeyDialog(context, ref, basemap.maptilerApiKey),
+                                        icon: const Icon(Icons.vpn_key, size: 13, color: Colors.amberAccent),
+                                        label: const Text('Konfigurasi API Key', style: TextStyle(fontSize: 11, color: Colors.amberAccent)),
+                                        style: OutlinedButton.styleFrom(
+                                          side: const BorderSide(color: Colors.amberAccent),
+                                          padding: const EdgeInsets.symmetric(vertical: 6),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                        ),
                                       ),
-                                      child: const Text('Hapus', style: TextStyle(color: Colors.orangeAccent, fontSize: 11)),
                                     ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-
-                            // Attribution
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6, left: 2, right: 2),
-                              child: Text(
-                                basemap.activeAttribution,
-                                style: const TextStyle(color: Colors.white38, fontSize: 9.5),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
+                            ],
                           ],
+
+                          // Sub-panel for Offline MBTiles
                           if (basemap.isOffline) ...[
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 6),
 
                             // Active Download Banner (if active/downloading/paused)
                             if (downloadJob != null &&
@@ -567,6 +537,60 @@ class LayerManagerSheet extends ConsumerWidget {
                               }),
                             ],
                           ],
+
+                          const SizedBox(height: 8),
+
+                          // Cache Indicator
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0D1824),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.teal.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.cached, size: 18, color: Colors.tealAccent),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Cache Basemap Otomatis',
+                                        style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                      ),
+                                      Text(
+                                        'Tersimpan: ${basemap.formattedCacheSize} (${basemap.cachedTileCount} tile)',
+                                        style: const TextStyle(color: Colors.white70, fontSize: 10),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (basemap.cachedTileCount > 0)
+                                  TextButton(
+                                    onPressed: () => _confirmClearCache(context, ref),
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    child: const Text('Hapus', style: TextStyle(color: Colors.orangeAccent, fontSize: 11)),
+                                  ),
+                              ],
+                            ),
+                          ),
+
+                          // Attribution
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, left: 2, right: 2),
+                            child: Text(
+                              basemap.activeAttribution,
+                              style: const TextStyle(color: Colors.white38, fontSize: 9.5),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -595,36 +619,42 @@ class LayerManagerSheet extends ConsumerWidget {
 
                   const SizedBox(height: 12),
 
-                  // 2. IMPORTED LAYERS (KML / KMZ / GEOJSON / GEOPDF)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: _buildSectionHeader('IMPORTED LAYERS (KML / KMZ / GEOJSON / GEOPDF)'),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.visibility, size: 16, color: Colors.white70),
-                            tooltip: 'Tampilkan Semua Layer',
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => ref.read(importedLayersProvider.notifier).setAllLayersVisibility(true),
+                  // 2. IMPORTED LAYERS
+                  _buildSectionHeader(
+                    'IMPORTED LAYERS',
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.visibility, size: 16, color: Colors.white70),
+                          tooltip: 'Tampilkan Semua Layer',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: () => ref.read(importedLayersProvider.notifier).setAllLayersVisibility(true),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          icon: const Icon(Icons.visibility_off, size: 16, color: Colors.white38),
+                          tooltip: 'Sembunyikan Semua Layer',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: () => ref.read(importedLayersProvider.notifier).setAllLayersVisibility(false),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.visibility_off, size: 16, color: Colors.white38),
-                            tooltip: 'Sembunyikan Semua Layer',
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => ref.read(importedLayersProvider.notifier).setAllLayersVisibility(false),
-                          ),
-                          TextButton.icon(
-                            icon: const Icon(Icons.add, size: 14, color: Colors.tealAccent),
-                            label: const Text('Impor', style: TextStyle(color: Colors.tealAccent, fontSize: 11)),
-                            onPressed: () => _pickAndImportFile(context, ref),
-                          ),
-                        ],
-                      ),
-                    ],
+                          icon: const Icon(Icons.add, size: 14, color: Colors.tealAccent),
+                          label: const Text('Impor', style: TextStyle(color: Colors.tealAccent, fontSize: 11)),
+                          onPressed: () => _pickAndImportFile(context, ref),
+                        ),
+                      ],
+                    ),
                   ),
                   importedLayersAsync.when(
                     data: (layers) {
@@ -942,21 +972,21 @@ class LayerManagerSheet extends ConsumerWidget {
                   const SizedBox(height: 12),
 
                   // 3. SURVEYED POLYGONS / GIS AREAS
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: _buildSectionHeader('SURVEYED POLYGONS & AREAS'),
+                  _buildSectionHeader(
+                    'SURVEYED POLYGONS & AREAS',
+                    trailing: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      TextButton.icon(
-                        icon: const Icon(Icons.add_box, size: 14, color: Colors.tealAccent),
-                        label: const Text('+ Polygon', style: TextStyle(color: Colors.tealAccent, fontSize: 11)),
-                        onPressed: () {
-                          Navigator.pop(context);
-                          ref.read(polygonMarkingProvider.notifier).startMarking();
-                        },
-                      ),
-                    ],
+                      icon: const Icon(Icons.add_box, size: 14, color: Colors.tealAccent),
+                      label: const Text('+ Polygon', style: TextStyle(color: Colors.tealAccent, fontSize: 11)),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        ref.read(polygonMarkingProvider.notifier).startMarking();
+                      },
+                    ),
                   ),
                   _LayerTile(
                     title: 'Tampilkan Semua Polygon',
@@ -1085,6 +1115,13 @@ class LayerManagerSheet extends ConsumerWidget {
                     icon: Icons.show_chart,
                     value: layerState.showLines,
                     onChanged: (_) => notifier.toggleLines(),
+                  ),
+                  _LayerTile(
+                    title: 'Label Nama Objek',
+                    subtitle: 'Tampilkan nama pada titik, garis, & area',
+                    icon: Icons.label_outline,
+                    value: layerState.showFeatureLabels,
+                    onChanged: (_) => notifier.toggleFeatureLabels(),
                   ),
 
                   const SizedBox(height: 12),
@@ -1600,16 +1637,148 @@ class LayerManagerSheet extends ConsumerWidget {
     }
   }
 
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(String title, {Widget? trailing}) {
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 4, left: 4),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          color: Colors.grey,
-          letterSpacing: 1.1,
+      padding: const EdgeInsets.only(top: 14, bottom: 6, left: 4, right: 4),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: Colors.white70,
+              letterSpacing: 1.0,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Container(
+              height: 1,
+              color: Colors.white12,
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            trailing,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BasemapCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool isActive;
+  final Color activeColor;
+  final String? badgeText;
+  final VoidCallback onTap;
+
+  const _BasemapCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.isActive,
+    required this.activeColor,
+    this.badgeText,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: isActive ? activeColor.withValues(alpha: 0.15) : const Color(0xFF0D1824),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isActive ? activeColor : Colors.white12,
+            width: isActive ? 1.6 : 1.0,
+          ),
+          boxShadow: isActive
+              ? [
+                  BoxShadow(
+                    color: activeColor.withValues(alpha: 0.2),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: isActive ? activeColor.withValues(alpha: 0.25) : Colors.white.withValues(alpha: 0.05),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 16,
+                    color: isActive ? activeColor : Colors.white60,
+                  ),
+                ),
+                if (isActive)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: activeColor.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: activeColor, width: 0.8),
+                    ),
+                    child: Text(
+                      badgeText ?? 'AKTIF',
+                      style: TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.bold,
+                        color: activeColor,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  )
+                else
+                  const Icon(
+                    Icons.radio_button_unchecked,
+                    size: 14,
+                    color: Colors.white24,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
+                color: isActive ? Colors.white : Colors.white.withValues(alpha: 0.85),
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 9.5,
+                color: isActive ? activeColor.withValues(alpha: 0.85) : Colors.white38,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
       ),
     );

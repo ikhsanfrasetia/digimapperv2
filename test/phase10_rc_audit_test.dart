@@ -8,11 +8,11 @@ import 'package:geotrack/features/navigation/domain/services/navigation_calculat
 import 'package:geotrack/features/tracking/domain/engine/kalman_filter.dart';
 import 'package:geotrack/features/tracking/domain/engine/outlier_detector.dart';
 import 'package:geotrack/features/tracking/domain/engine/tracking_profile.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
   });
 
   group('PHASE 10 — Release Candidate Audit: Math & Calculations', () {

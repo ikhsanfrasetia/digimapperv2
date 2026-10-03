@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/providers/settings_provider.dart';
+import '../../../map/domain/providers/basemap_provider.dart';
 import '../../../tree_mapping/presentation/screens/tree_mapping_history_screen.dart';
 import '../../../tree_mapping/presentation/screens/tree_mapping_session_screen.dart';
 
@@ -10,6 +11,7 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final basemap = ref.watch(basemapProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
@@ -118,13 +120,12 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.storage_outlined, color: Colors.lightBlueAccent),
             title: const Text('Hapus Cache Tile Peta', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-            subtitle: const Text('Penyimpanan Cache Saat Ini: 12.4 MB', style: TextStyle(color: Colors.white60, fontSize: 11)),
+            subtitle: Text(
+              'Penyimpanan Cache Saat Ini: ${basemap.formattedCacheSize} (${basemap.cachedTileCount} tile)',
+              style: const TextStyle(color: Colors.white60, fontSize: 11),
+            ),
             trailing: const Icon(Icons.delete_sweep, color: Colors.orangeAccent, size: 18),
-            onTap: () {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(const SnackBar(content: Text('Cache tile berhasil dibersihkan'), backgroundColor: Colors.teal));
-            },
+            onTap: () => _confirmClearCache(context, ref),
           ),
           const Divider(color: Colors.white12, height: 24),
           const _SectionHeader(title: 'TENTANG APLIKASI'),
@@ -202,6 +203,63 @@ class SettingsScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _confirmClearCache(BuildContext context, WidgetRef ref) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1B2838),
+        title: const Row(
+          children: [
+            Icon(Icons.cached, color: Colors.orangeAccent),
+            SizedBox(width: 8),
+            Text('Hapus Cache Tile Peta?', style: TextStyle(color: Colors.white, fontSize: 16)),
+          ],
+        ),
+        content: const Text(
+          'Semua tile peta online yang tersimpan secara lokal akan dihapus.\n\nFile Peta Offline (MBTiles) dan data GIS/proyek TIDAK akan terhapus.',
+          style: TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orangeAccent,
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus Cache', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      try {
+        await ref.read(basemapProvider.notifier).clearTileCache();
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: Colors.teal.shade800,
+              content: const Text('Cache tile peta berhasil dibersihkan'),
+            ),
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: Colors.red.shade800,
+              content: Text('Gagal menghapus cache: $e'),
+            ),
+          );
+        }
+      }
+    }
   }
 }
 

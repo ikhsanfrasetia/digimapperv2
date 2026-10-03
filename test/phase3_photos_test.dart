@@ -5,10 +5,11 @@ import 'package:geotrack/features/markers/domain/models/field_marking.dart';
 import 'package:geotrack/features/markers/domain/models/field_marking_photo.dart';
 import 'package:geotrack/core/services/photo_watermark_service.dart';
 
+import 'helpers/test_db_helper.dart';
+
 void main() {
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
   });
 
   group('PHASE 3 — Field Marking Photo Model Tests', () {

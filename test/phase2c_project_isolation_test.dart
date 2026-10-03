@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'package:geotrack/features/projects/domain/models/project.dart';
@@ -21,6 +20,7 @@ import 'package:geotrack/features/tracking/presentation/screens/track_list_scree
 import 'package:geotrack/features/tree_mapping/data/tree_mapping_database.dart';
 import 'package:geotrack/features/tree_mapping/domain/models/tree_mapping_session.dart';
 import 'package:geotrack/features/tree_mapping/presentation/providers/tree_mapping_providers.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -28,9 +28,15 @@ void main() {
   const String projectAId = 'project-a-uuid-0001';
   const String projectBId = 'project-b-uuid-0002';
 
-  setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  setUpAll(() async {
+    TestDbHelper.initTestSqflite();
+    await TestDbHelper.setupIsolatedTrackDatabase('phase2c_project_isolation');
+    await TestDbHelper.setupIsolatedTreeMappingDatabase('phase2c_project_isolation');
+  });
+
+  tearDownAll(() async {
+    await TestDbHelper.cleanupIsolatedTrackDatabase();
+    await TestDbHelper.cleanupIsolatedTreeMappingDatabase();
   });
 
   setUp(() async {

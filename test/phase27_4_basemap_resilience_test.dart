@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'helpers/test_db_helper.dart';
 
 import 'package:geotrack/features/map/data/persistent_tile_cache_store.dart';
 import 'package:geotrack/features/map/data/tile_cache_manager.dart';
@@ -211,8 +212,7 @@ void main() {
   late TileCacheManager testManager;
 
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
   });
 
   setUp(() async {

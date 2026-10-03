@@ -5,7 +5,6 @@ import 'package:archive/archive.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:geotrack/features/map/domain/models/map_vector_features.dart';
 
 import 'package:geotrack/features/gis/domain/models/polygon_marking_state.dart';
@@ -14,11 +13,11 @@ import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
 import 'package:geotrack/features/map/domain/services/vector_import_service.dart';
 import 'package:geotrack/features/gis/domain/services/geojson_service.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
+import 'helpers/test_db_helper.dart';
 
 void main() {
   setUpAll(() {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    TestDbHelper.initTestSqflite();
   });
 
   group('GIS Vector Import & Rendering Tests (TEST 1 - TEST 8)', () {
