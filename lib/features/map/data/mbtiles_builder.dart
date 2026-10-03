@@ -99,7 +99,8 @@ class MBTilesBuilder {
 
     // Performance optimizations for bulk insertion
     await _database!.execute('PRAGMA synchronous = OFF');
-    await _database!.execute('PRAGMA journal_mode = MEMORY');
+    await _database!.rawQuery('PRAGMA journal_mode = MEMORY');
+
 
     _isInitialized = true;
     _insertedTileCount = 0;

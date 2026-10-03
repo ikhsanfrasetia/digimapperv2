@@ -191,6 +191,29 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
                   ),
                 ),
               ),
+              if (_selectedSource.validateConfiguration() != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.4)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.vpn_key_off_outlined, color: Colors.orangeAccent, size: 16),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _selectedSource.validateConfiguration()!,
+                          style: const TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
 
               // Zoom Range Slider
@@ -377,6 +400,17 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
   }
 
   void _startDownload() {
+    final validationError = _selectedSource.validateConfiguration();
+    if (validationError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(validationError),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
     final name = _nameController.text.trim().isEmpty
         ? 'Peta_Offline_${DateTime.now().millisecondsSinceEpoch}'
         : _nameController.text.trim();

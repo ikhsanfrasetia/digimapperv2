@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 import '../services/gis_calculator.dart';
 import '../services/polygon_validator.dart';
+import '../services/spatial_snap_engine.dart';
 
 enum CheckpointType {
   start,
@@ -75,6 +76,12 @@ class PolygonMarkingState {
   final String? validationError;
   final int? draggingIndex;
 
+  /// Phase 27: Hybrid Auto-Snapping fields
+  final bool isAutoSnapEnabled;
+  final SnapResult? activeSnapResult;
+  final double vertexSnapTolerance;
+  final double edgeSnapTolerance;
+
   const PolygonMarkingState({
     this.isActive = false,
     this.checkpoints = const [],
@@ -83,8 +90,13 @@ class PolygonMarkingState {
     this.perimeterMeters = 0.0,
     this.validationError,
     this.draggingIndex,
+    this.isAutoSnapEnabled = true,
+    this.activeSnapResult,
+    this.vertexSnapTolerance = SpatialSnapEngine.defaultVertexTolerancePixels,
+    this.edgeSnapTolerance = SpatialSnapEngine.defaultEdgeTolerancePixels,
   });
 
+  bool get isSnapped => activeSnapResult != null;
   int get pointCount => checkpoints.length;
   bool get hasEnoughPoints => checkpoints.length >= 3;
   bool get isDragging => draggingIndex != null;
@@ -108,6 +120,11 @@ class PolygonMarkingState {
     bool clearError = false,
     int? draggingIndex,
     bool clearDragging = false,
+    bool? isAutoSnapEnabled,
+    SnapResult? activeSnapResult,
+    bool clearActiveSnapResult = false,
+    double? vertexSnapTolerance,
+    double? edgeSnapTolerance,
   }) {
     return PolygonMarkingState(
       isActive: isActive ?? this.isActive,
@@ -117,11 +134,15 @@ class PolygonMarkingState {
       perimeterMeters: perimeterMeters ?? this.perimeterMeters,
       validationError: clearError ? null : (validationError ?? this.validationError),
       draggingIndex: clearDragging ? null : (draggingIndex ?? this.draggingIndex),
+      isAutoSnapEnabled: isAutoSnapEnabled ?? this.isAutoSnapEnabled,
+      activeSnapResult: clearActiveSnapResult ? null : (activeSnapResult ?? this.activeSnapResult),
+      vertexSnapTolerance: vertexSnapTolerance ?? this.vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance ?? this.edgeSnapTolerance,
     );
   }
 
-  factory PolygonMarkingState.start() {
-    return const PolygonMarkingState(isActive: true, checkpoints: []);
+  factory PolygonMarkingState.start({bool isAutoSnapEnabled = true}) {
+    return PolygonMarkingState(isActive: true, checkpoints: const [], isAutoSnapEnabled: isAutoSnapEnabled);
   }
 
   PolygonMarkingState addCheckpoint(
@@ -129,6 +150,7 @@ class PolygonMarkingState {
     double? accuracy,
     double? altitude,
     double? heading,
+    SnapResult? snapResult,
   }) {
     final now = DateTime.now();
     final newSeq = checkpoints.length + 1;
@@ -157,12 +179,23 @@ class PolygonMarkingState {
     );
 
     final updatedCheckpoints = List<PolygonCheckpoint>.from(checkpoints)..add(newCp);
-    return _recalculate(updatedCheckpoints, isClosed: false);
+    return _recalculate(
+      updatedCheckpoints,
+      isClosed: false,
+      isAutoSnapEnabled: isAutoSnapEnabled,
+      activeSnapResult: snapResult,
+      vertexSnapTolerance: vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance,
+    );
   }
 
   /// Moves a checkpoint to a new LatLng coordinate.
   /// START is strictly non-draggable.
-  PolygonMarkingState moveCheckpoint(int index, LatLng newLatLng) {
+  PolygonMarkingState moveCheckpoint(
+    int index,
+    LatLng newLatLng, {
+    SnapResult? snapResult,
+  }) {
     if (index < 0 || index >= checkpoints.length) return this;
     final target = checkpoints[index];
     if (target.type == CheckpointType.start) return this;
@@ -170,13 +203,19 @@ class PolygonMarkingState {
     final updated = List<PolygonCheckpoint>.from(checkpoints);
     updated[index] = target.copyWith(latLng: newLatLng);
 
-    // If polygon is closed, also update END if applicable
-    if (isClosed && index == checkpoints.length - 1 && target.type == CheckpointType.end) {
-      // END moved
-    }
-
-    final recalc = _recalculate(updated, isClosed: isClosed);
-    return recalc.copyWith(draggingIndex: index);
+    final recalc = _recalculate(
+      updated,
+      isClosed: isClosed,
+      isAutoSnapEnabled: isAutoSnapEnabled,
+      activeSnapResult: snapResult,
+      vertexSnapTolerance: vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance,
+    );
+    return recalc.copyWith(
+      draggingIndex: index,
+      activeSnapResult: snapResult,
+      clearActiveSnapResult: snapResult == null,
+    );
   }
 
   PolygonMarkingState undo() {
@@ -184,7 +223,13 @@ class PolygonMarkingState {
     final updated = List<PolygonCheckpoint>.from(checkpoints)..removeLast();
 
     // If undone after closing, reset isClosed
-    return _recalculate(updated, isClosed: false);
+    return _recalculate(
+      updated,
+      isClosed: false,
+      isAutoSnapEnabled: isAutoSnapEnabled,
+      vertexSnapTolerance: vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance,
+    );
   }
 
   PolygonMarkingState closeAndEnd() {
@@ -215,7 +260,14 @@ class PolygonMarkingState {
       );
     }
 
-    return _recalculate(updatedList, isClosed: true, clearError: true);
+    return _recalculate(
+      updatedList,
+      isClosed: true,
+      clearError: true,
+      isAutoSnapEnabled: isAutoSnapEnabled,
+      vertexSnapTolerance: vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance,
+    );
   }
 
   PolygonMarkingState reset() {
@@ -227,13 +279,29 @@ class PolygonMarkingState {
     List<PolygonCheckpoint> list, {
     required bool isClosed,
     bool clearError = false,
+    bool isAutoSnapEnabled = true,
+    SnapResult? activeSnapResult,
+    double vertexSnapTolerance = SpatialSnapEngine.defaultVertexTolerancePixels,
+    double edgeSnapTolerance = SpatialSnapEngine.defaultEdgeTolerancePixels,
   }) =>
-      _recalculate(list, isClosed: isClosed, clearError: clearError);
+      _recalculate(
+        list,
+        isClosed: isClosed,
+        clearError: clearError,
+        isAutoSnapEnabled: isAutoSnapEnabled,
+        activeSnapResult: activeSnapResult,
+        vertexSnapTolerance: vertexSnapTolerance,
+        edgeSnapTolerance: edgeSnapTolerance,
+      );
 
   static PolygonMarkingState _recalculate(
     List<PolygonCheckpoint> list, {
     required bool isClosed,
     bool clearError = false,
+    bool isAutoSnapEnabled = true,
+    SnapResult? activeSnapResult,
+    double vertexSnapTolerance = SpatialSnapEngine.defaultVertexTolerancePixels,
+    double edgeSnapTolerance = SpatialSnapEngine.defaultEdgeTolerancePixels,
   }) {
     final pts = list.map((c) => c.latLng).toList();
     final calc = GisCalculator.calculatePolygonAreaAndPerimeter(pts);
@@ -250,6 +318,10 @@ class PolygonMarkingState {
       areaSquareMeters: calc.areaSquareMeters,
       perimeterMeters: calc.perimeterMeters,
       validationError: clearError ? null : error,
+      isAutoSnapEnabled: isAutoSnapEnabled,
+      activeSnapResult: activeSnapResult,
+      vertexSnapTolerance: vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance,
     );
   }
 }

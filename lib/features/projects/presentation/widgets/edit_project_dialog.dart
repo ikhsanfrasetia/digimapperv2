@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/models/project.dart';
+import '../../domain/models/project_configuration.dart';
 import '../../domain/providers/project_providers.dart';
 
 class EditProjectDialog extends ConsumerStatefulWidget {
@@ -25,6 +26,10 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
   late final TextEditingController _nameController;
   late final TextEditingController _descController;
   late final TextEditingController _locationController;
+
+  late ProjectDomain _selectedDomain;
+  late PlantationCropType? _selectedCrop;
+
   bool _isSaving = false;
 
   @override
@@ -33,6 +38,11 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
     _nameController = TextEditingController(text: widget.project.name);
     _descController = TextEditingController(text: widget.project.description ?? '');
     _locationController = TextEditingController(text: widget.project.locationDescription ?? '');
+
+    final config = ProjectConfiguration.fromJsonString(widget.project.metadataJson);
+    _selectedDomain = config.domain;
+    _selectedCrop = config.cropType ??
+        (_selectedDomain == ProjectDomain.plantation ? PlantationCropType.oilPalm : null);
   }
 
   @override
@@ -46,9 +56,24 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
   Future<void> _handleSave() async {
     if (!_formKey.currentState!.validate()) return;
 
+    if (_selectedDomain == ProjectDomain.plantation && _selectedCrop == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pilih jenis komoditas untuk proyek Perkebunan'),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     final name = _nameController.text.trim();
     final description = _descController.text.trim().isEmpty ? null : _descController.text.trim();
     final location = _locationController.text.trim().isEmpty ? null : _locationController.text.trim();
+
+    final config = _selectedDomain == ProjectDomain.plantation
+        ? ProjectConfiguration.plantation(cropType: _selectedCrop!)
+        : ProjectConfiguration.general();
 
     setState(() => _isSaving = true);
 
@@ -57,6 +82,7 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
         name: name,
         description: description,
         locationDescription: location,
+        metadataJson: config.toJsonString(),
         updatedAt: DateTime.now(),
       );
 
@@ -157,6 +183,113 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
                   isDense: true,
                 ),
               ),
+              const SizedBox(height: 16),
+
+              // Domain Selector Header
+              const Text(
+                'TEMPLATE / MODE DOMAIN',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              // Domain Mode Cards
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildDomainCard(
+                      domain: ProjectDomain.general,
+                      title: 'General GIS',
+                      subtitle: 'Pemetaan umum',
+                      icon: Icons.map_outlined,
+                      isSelected: _selectedDomain == ProjectDomain.general,
+                      onTap: () {
+                        setState(() {
+                          _selectedDomain = ProjectDomain.general;
+                          _selectedCrop = null;
+                        });
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildDomainCard(
+                      domain: ProjectDomain.plantation,
+                      title: 'Perkebunan',
+                      subtitle: 'Estate • Blok • GIS',
+                      icon: Icons.nature_outlined,
+                      isSelected: _selectedDomain == ProjectDomain.plantation,
+                      onTap: () {
+                        setState(() {
+                          _selectedDomain = ProjectDomain.plantation;
+                          _selectedCrop ??= PlantationCropType.oilPalm;
+                        });
+                      },
+                    ),
+                  ),
+                ],
+              ),
+
+              // Conditional Plantation Crop Selector
+              if (_selectedDomain == ProjectDomain.plantation) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F172A),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.tealAccent.withValues(alpha: 0.3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.spa_outlined, color: Colors.tealAccent, size: 16),
+                          SizedBox(width: 6),
+                          Text(
+                            'JENIS KOMODITAS',
+                            style: TextStyle(
+                              color: Colors.tealAccent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildCropOption(
+                              cropType: PlantationCropType.oilPalm,
+                              title: 'Kelapa Sawit',
+                              icon: Icons.eco,
+                              isSelected: _selectedCrop == PlantationCropType.oilPalm,
+                              onTap: () => setState(() => _selectedCrop = PlantationCropType.oilPalm),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _buildCropOption(
+                              cropType: PlantationCropType.rubber,
+                              title: 'Karet',
+                              icon: Icons.forest_outlined,
+                              isSelected: _selectedCrop == PlantationCropType.rubber,
+                              onTap: () => setState(() => _selectedCrop = PlantationCropType.rubber),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -189,4 +322,124 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
       ],
     );
   }
+
+  Widget _buildDomainCard({
+    required ProjectDomain domain,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? Colors.tealAccent.withValues(alpha: 0.12)
+                : const Color(0xFF0F172A),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected ? Colors.tealAccent : Colors.white12,
+              width: isSelected ? 1.5 : 1.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: isSelected ? Colors.tealAccent : Colors.white70,
+                  ),
+                  const Spacer(),
+                  if (isSelected)
+                    const Icon(Icons.check_circle, size: 16, color: Colors.tealAccent)
+                  else
+                    const Icon(Icons.circle_outlined, size: 16, color: Colors.white24),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                title,
+                style: TextStyle(
+                  color: isSelected ? Colors.white : Colors.white70,
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  color: isSelected ? Colors.tealAccent.withValues(alpha: 0.9) : Colors.white38,
+                  fontSize: 10,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCropOption({
+    required PlantationCropType cropType,
+    required String title,
+    required IconData icon,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? Colors.tealAccent.withValues(alpha: 0.15)
+                : const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isSelected ? Colors.tealAccent : Colors.white12,
+              width: isSelected ? 1.5 : 1.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: isSelected ? Colors.tealAccent : Colors.white60,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : Colors.white70,
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (isSelected)
+                const Icon(Icons.check, size: 14, color: Colors.tealAccent),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
+

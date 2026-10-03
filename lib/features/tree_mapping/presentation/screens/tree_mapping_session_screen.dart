@@ -685,7 +685,7 @@ class _TreeMappingSessionScreenState
           tileProvider: FallbackTileProvider(
             sourceId: 'osm',
             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgent: 'DigiMapper/1.0 (Offline Mobile GIS)',
+            userAgent: FallbackTileProvider.canonicalUserAgent,
           ),
           maxZoom: 22,
         ),

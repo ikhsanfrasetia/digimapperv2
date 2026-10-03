@@ -1,5 +1,6 @@
 import 'package:latlong2/latlong.dart';
 import '../services/gis_calculator.dart';
+import '../services/spatial_snap_engine.dart';
 
 enum MeasurementMode {
   none,
@@ -27,6 +28,12 @@ class MeasurementState {
   final double perimeterMeters;
   final bool isFinished;
 
+  /// Phase 27: Hybrid Auto-Snapping fields
+  final bool isAutoSnapEnabled;
+  final SnapResult? activeSnapResult;
+  final double vertexSnapTolerance;
+  final double edgeSnapTolerance;
+
   const MeasurementState({
     this.mode = MeasurementMode.none,
     this.points = const [],
@@ -35,9 +42,14 @@ class MeasurementState {
     this.areaSquareMeters = 0.0,
     this.perimeterMeters = 0.0,
     this.isFinished = false,
+    this.isAutoSnapEnabled = true,
+    this.activeSnapResult,
+    this.vertexSnapTolerance = SpatialSnapEngine.defaultVertexTolerancePixels,
+    this.edgeSnapTolerance = SpatialSnapEngine.defaultEdgeTolerancePixels,
   });
 
   bool get isActive => mode != MeasurementMode.none;
+  bool get isSnapped => activeSnapResult != null;
   int get pointCount => points.length;
 
   double get areaHectares => areaSquareMeters / 10000.0;
@@ -56,6 +68,11 @@ class MeasurementState {
     double? areaSquareMeters,
     double? perimeterMeters,
     bool? isFinished,
+    bool? isAutoSnapEnabled,
+    SnapResult? activeSnapResult,
+    bool clearActiveSnapResult = false,
+    double? vertexSnapTolerance,
+    double? edgeSnapTolerance,
   }) {
     return MeasurementState(
       mode: mode ?? this.mode,
@@ -65,22 +82,41 @@ class MeasurementState {
       areaSquareMeters: areaSquareMeters ?? this.areaSquareMeters,
       perimeterMeters: perimeterMeters ?? this.perimeterMeters,
       isFinished: isFinished ?? this.isFinished,
+      isAutoSnapEnabled: isAutoSnapEnabled ?? this.isAutoSnapEnabled,
+      activeSnapResult: clearActiveSnapResult ? null : (activeSnapResult ?? this.activeSnapResult),
+      vertexSnapTolerance: vertexSnapTolerance ?? this.vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance ?? this.edgeSnapTolerance,
     );
   }
 
-  factory MeasurementState.start(MeasurementMode mode) {
-    return MeasurementState(mode: mode, points: const [], isFinished: false);
+  factory MeasurementState.start(MeasurementMode mode, {bool isAutoSnapEnabled = true}) {
+    return MeasurementState(mode: mode, points: const [], isFinished: false, isAutoSnapEnabled: isAutoSnapEnabled);
   }
 
-  MeasurementState addPoint(LatLng point) {
+  MeasurementState addPoint(LatLng point, {SnapResult? snapResult}) {
     final updatedPoints = List<LatLng>.from(points)..add(point);
-    return _recalculate(updatedPoints, mode, isFinished);
+    return _recalculate(
+      updatedPoints,
+      mode,
+      isFinished,
+      isAutoSnapEnabled: isAutoSnapEnabled,
+      activeSnapResult: snapResult,
+      vertexSnapTolerance: vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance,
+    );
   }
 
   MeasurementState undoPoint() {
     if (points.isEmpty) return this;
     final updatedPoints = List<LatLng>.from(points)..removeLast();
-    return _recalculate(updatedPoints, mode, false);
+    return _recalculate(
+      updatedPoints,
+      mode,
+      false,
+      isAutoSnapEnabled: isAutoSnapEnabled,
+      vertexSnapTolerance: vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance,
+    );
   }
 
   MeasurementState finish() {
@@ -88,14 +124,22 @@ class MeasurementState {
   }
 
   MeasurementState clear() {
-    return MeasurementState(mode: mode, points: const [], isFinished: false);
+    return MeasurementState(mode: mode, points: const [], isFinished: false, isAutoSnapEnabled: isAutoSnapEnabled);
   }
 
   MeasurementState reset() {
     return const MeasurementState();
   }
 
-  static MeasurementState _recalculate(List<LatLng> newPoints, MeasurementMode mode, bool finished) {
+  static MeasurementState _recalculate(
+    List<LatLng> newPoints,
+    MeasurementMode mode,
+    bool finished, {
+    bool isAutoSnapEnabled = true,
+    SnapResult? activeSnapResult,
+    double vertexSnapTolerance = SpatialSnapEngine.defaultVertexTolerancePixels,
+    double edgeSnapTolerance = SpatialSnapEngine.defaultEdgeTolerancePixels,
+  }) {
     if (mode == MeasurementMode.distance) {
       final calc = GisCalculator.calculatePolylineDistance(newPoints);
       return MeasurementState(
@@ -104,6 +148,10 @@ class MeasurementState {
         totalDistanceMeters: calc.totalDistance,
         segmentDistances: calc.segmentDistances,
         isFinished: finished,
+        isAutoSnapEnabled: isAutoSnapEnabled,
+        activeSnapResult: activeSnapResult,
+        vertexSnapTolerance: vertexSnapTolerance,
+        edgeSnapTolerance: edgeSnapTolerance,
       );
     } else if (mode == MeasurementMode.area) {
       final calc = GisCalculator.calculatePolygonAreaAndPerimeter(newPoints);
@@ -114,8 +162,20 @@ class MeasurementState {
         areaSquareMeters: calc.areaSquareMeters,
         perimeterMeters: calc.perimeterMeters,
         isFinished: finished,
+        isAutoSnapEnabled: isAutoSnapEnabled,
+        activeSnapResult: activeSnapResult,
+        vertexSnapTolerance: vertexSnapTolerance,
+        edgeSnapTolerance: edgeSnapTolerance,
       );
     }
-    return MeasurementState(mode: mode, points: newPoints, isFinished: finished);
+    return MeasurementState(
+      mode: mode,
+      points: newPoints,
+      isFinished: finished,
+      isAutoSnapEnabled: isAutoSnapEnabled,
+      activeSnapResult: activeSnapResult,
+      vertexSnapTolerance: vertexSnapTolerance,
+      edgeSnapTolerance: edgeSnapTolerance,
+    );
   }
 }

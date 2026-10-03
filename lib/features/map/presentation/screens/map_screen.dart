@@ -425,9 +425,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   return;
                 }
                 if (polygonMarking.isActive) {
-                  ref.read(polygonMarkingProvider.notifier).addPoint(point);
+                  ref.read(polygonMarkingProvider.notifier).addPoint(
+                    point,
+                    camera: _mapController.camera,
+                    screenOffset: _mapController.camera.latLngToScreenOffset(point),
+                  );
                 } else if (measurementState.isActive) {
-                  ref.read(measurementProvider.notifier).addPoint(point);
+                  ref.read(measurementProvider.notifier).addPoint(
+                    point,
+                    camera: _mapController.camera,
+                    screenOffset: _mapController.camera.latLngToScreenOffset(point),
+                  );
                 } else {
                   // 1. Check if user tapped a native LineFeature
                   if (layerState.showLines && linesAsync.hasValue) {
@@ -502,6 +510,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   child: basemap.isOffline
                       ? (basemap.reader != null
                           ? TileLayer(
+                              key: ValueKey('basemap_offline_${basemap.activeMbtilesPath ?? 'default'}'),
                               tileProvider: FallbackTileProvider(
                                 sourceId: 'mbtiles_${basemap.activeMbtilesName ?? 'default'}',
                                 mbtilesReader: basemap.reader,
@@ -512,12 +521,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
                             )
                           : const SizedBox.shrink())
                       : TileLayer(
-                          tileProvider: FallbackTileProvider(
-                            sourceId: 'osm',
-                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                            userAgent: 'DigiMapper/1.0 (Offline Mobile GIS)',
-                          ),
-                          maxZoom: 22,
+                          key: ValueKey('basemap_online_${basemap.onlineSourceId}'),
+                          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.smash.upkeep',
+                          subdomains: const ['a', 'b', 'c', 'd'],
+                          maxZoom: (basemap.onlineMaxZoom ?? 20).toDouble(),
+                          minZoom: (basemap.onlineMinZoom ?? 0).toDouble(),
                         ),
                 ),
 
@@ -526,8 +535,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 Opacity(
                   opacity: layerState.hillshadeOpacity,
                   child: TileLayer(
-                    urlTemplate: 'https://tiles.wmflabs.org/hillshading/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.example.geotrack',
+                    tileProvider: FallbackTileProvider(
+                      sourceId: 'wmflabs_hillshade',
+                      urlTemplate: 'https://tiles.wmflabs.org/hillshading/{z}/{x}/{y}.png',
+                      userAgent: FallbackTileProvider.canonicalUserAgent,
+                    ),
                     tileBuilder: (context, tileWidget, tile) {
                       return ColorFiltered(
                         colorFilter: const ColorFilter.mode(Colors.black38, BlendMode.dstOut),
@@ -542,8 +554,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 Opacity(
                   opacity: layerState.contourOpacity,
                   child: TileLayer(
-                    urlTemplate: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.example.geotrack',
+                    tileProvider: FallbackTileProvider(
+                      sourceId: 'opentopomap_contours',
+                      urlTemplate: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
+                      userAgent: FallbackTileProvider.canonicalUserAgent,
+                    ),
                   ),
                 ),
 
@@ -1038,7 +1053,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                     if (renderBox != null) {
                                       final local = renderBox.globalToLocal(details.globalPosition);
                                       final latLng = _mapController.camera.screenOffsetToLatLng(local);
-                                      ref.read(polygonMarkingProvider.notifier).updateDraggingCheckpoint(latLng);
+                                      ref.read(polygonMarkingProvider.notifier).updateDraggingCheckpoint(
+                                        latLng,
+                                        camera: _mapController.camera,
+                                        screenOffset: local,
+                                      );
                                     }
                                   },
                                   onLongPressEnd: (details) {
@@ -1054,6 +1073,71 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       }(),
                   ],
                 ),
+
+                // Phase 27: Snapping visual feedback during checkpoint dragging
+                if (polygonMarking.isDragging && polygonMarking.activeSnapResult != null) ...[
+                  if (polygonMarking.activeSnapResult!.type == SnapTargetType.edge &&
+                      polygonMarking.activeSnapResult!.targetSegment != null)
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: [
+                            polygonMarking.activeSnapResult!.targetSegment!.$1,
+                            polygonMarking.activeSnapResult!.targetSegment!.$2,
+                          ],
+                          color: const Color(0xFFFF9100),
+                          strokeWidth: 4.5,
+                        ),
+                      ],
+                    ),
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: polygonMarking.activeSnapResult!.snappedPoint,
+                        width: 44,
+                        height: 44,
+                        child: IgnorePointer(
+                          child: Center(
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: (polygonMarking.activeSnapResult!.type == SnapTargetType.vertex
+                                        ? const Color(0xFF00E5FF)
+                                        : const Color(0xFFFF9100))
+                                    .withValues(alpha: 0.35),
+                                border: Border.all(
+                                  color: polygonMarking.activeSnapResult!.type == SnapTargetType.vertex
+                                      ? const Color(0xFF00E5FF)
+                                      : const Color(0xFFFF9100),
+                                  width: 2.5,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (polygonMarking.activeSnapResult!.type == SnapTargetType.vertex
+                                            ? const Color(0xFF00E5FF)
+                                            : const Color(0xFFFF9100))
+                                        .withValues(alpha: 0.8),
+                                    blurRadius: 10,
+                                    spreadRadius: 2,
+                                  ),
+                                ],
+                              ),
+                              child: Icon(
+                                polygonMarking.activeSnapResult!.type == SnapTargetType.vertex
+                                    ? Icons.center_focus_strong_rounded
+                                    : Icons.gps_fixed_rounded,
+                                color: Colors.white,
+                                size: 16,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
 
               // LAYER 9: Active Post-Save Geometry Editor Overlay (Phase 3B)
@@ -1292,102 +1376,114 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   onOpenMenu: () {
                     showModalBottomSheet(
                       context: context,
+                      isScrollControlled: true,
                       backgroundColor: const Color(0xFF101820),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                      ),
                       builder: (ctx) => SafeArea(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 36,
-                              height: 4,
-                              margin: const EdgeInsets.only(top: 8, bottom: 12),
-                              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: MediaQuery.of(context).size.height * 0.85,
+                          ),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 4,
+                                  margin: const EdgeInsets.only(top: 8, bottom: 12),
+                                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                                ),
+                                const Text(
+                                  'MENU PETA & ALAT',
+                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.8),
+                                ),
+                                const SizedBox(height: 8),
+                                ListTile(
+                                  leading: const Icon(Icons.layers_outlined, color: Colors.lightBlueAccent),
+                                  title: const Text('Kelola Layer & Basemap', style: TextStyle(color: Colors.white)),
+                                  subtitle: const Text('Katalog layer, basemap online/offline, dan kontur', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    final bounds = _mapController.camera.visibleBounds;
+                                    LayerManagerSheet.show(context, currentBounds: bounds);
+                                  },
+                                ),
+                                ListTile(
+                                  leading: const Icon(Icons.download_for_offline, color: Colors.tealAccent),
+                                  title: const Text('Unduh Peta Offline (MBTiles)', style: TextStyle(color: Colors.white)),
+                                  subtitle: const Text('Pilih area viewport & tingkat zoom untuk disimpan lokal', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    final bounds = _mapController.camera.visibleBounds;
+                                    OfflineMapDownloadDialog.show(context, bounds: bounds);
+                                  },
+                                ),
+                                ListTile(
+                                  leading: const Icon(Icons.near_me, color: Colors.cyanAccent),
+                                  title: const Text('Navigasi ke Koordinat', style: TextStyle(color: Colors.white)),
+                                  subtitle: const Text('Tentukan bearing kompas & jarak ke target koordinat', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    CoordinateNavigationDialog.show(context);
+                                  },
+                                ),
+                                ListTile(
+                                  leading: const Icon(Icons.folder_open, color: Colors.amberAccent),
+                                  title: const Text('Muat File Peta / Layer', style: TextStyle(color: Colors.white)),
+                                  subtitle: const Text('Impor MBTiles, GeoJSON, KML, KMZ, GeoPDF, Shapefile', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    _pickMap();
+                                  },
+                                ),
+                                ListTile(
+                                  leading: const Icon(Icons.bug_report, color: Colors.orangeAccent),
+                                  title: const Text('AI Tree Simulator (Uji Mode)', style: TextStyle(color: Colors.white)),
+                                  subtitle: const Text('Simulasi alur sensus pohon tanpa kamera fisik', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) {
+                                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                                            ref.read(treeMappingModeProvider.notifier).state = TreeMappingMode.fullSimulation;
+                                          });
+                                          return const TreeMappingSimulatorScreen();
+                                        },
+                                      ),
+                                    );
+                                  },
+                                ),
+                                ListTile(
+                                  leading: const Icon(Icons.psychology, color: Colors.purpleAccent),
+                                  title: const Text('Real AI + Simulated GPS (Uji Mode)', style: TextStyle(color: Colors.white)),
+                                  subtitle: const Text('Uji deteksi kamera nyata dengan simulasi pergerakan GPS', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) {
+                                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                                            ref.read(treeMappingModeProvider.notifier).state = TreeMappingMode.realAiSimulation;
+                                          });
+                                          return const TreeMappingSessionScreen();
+                                        },
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
                             ),
-                            const Text(
-                              'MENU PETA & ALAT',
-                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.8),
-                            ),
-                            const SizedBox(height: 8),
-                            ListTile(
-                              leading: const Icon(Icons.layers_outlined, color: Colors.lightBlueAccent),
-                              title: const Text('Kelola Layer & Basemap', style: TextStyle(color: Colors.white)),
-                              subtitle: const Text('Katalog layer, basemap online/offline, dan kontur', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                              onTap: () {
-                                Navigator.pop(ctx);
-                                final bounds = _mapController.camera.visibleBounds;
-                                LayerManagerSheet.show(context, currentBounds: bounds);
-                              },
-                            ),
-                            ListTile(
-                              leading: const Icon(Icons.download_for_offline, color: Colors.tealAccent),
-                              title: const Text('Unduh Peta Offline (MBTiles)', style: TextStyle(color: Colors.white)),
-                              subtitle: const Text('Pilih area viewport & tingkat zoom untuk disimpan lokal', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                              onTap: () {
-                                Navigator.pop(ctx);
-                                final bounds = _mapController.camera.visibleBounds;
-                                OfflineMapDownloadDialog.show(context, bounds: bounds);
-                              },
-                            ),
-                            ListTile(
-                              leading: const Icon(Icons.near_me, color: Colors.cyanAccent),
-                              title: const Text('Navigasi ke Koordinat', style: TextStyle(color: Colors.white)),
-                              subtitle: const Text('Tentukan bearing kompas & jarak ke target koordinat', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                              onTap: () {
-                                Navigator.pop(ctx);
-                                CoordinateNavigationDialog.show(context);
-                              },
-                            ),
-                            ListTile(
-                              leading: const Icon(Icons.folder_open, color: Colors.amberAccent),
-                              title: const Text('Muat File Peta / Layer', style: TextStyle(color: Colors.white)),
-                              subtitle: const Text('Impor MBTiles, GeoJSON, KML, KMZ, GeoPDF, Shapefile', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                              onTap: () {
-                                Navigator.pop(ctx);
-                                _pickMap();
-                              },
-                            ),
-                            ListTile(
-                              leading: const Icon(Icons.bug_report, color: Colors.orangeAccent),
-                              title: const Text('AI Tree Simulator (Uji Mode)', style: TextStyle(color: Colors.white)),
-                              subtitle: const Text('Simulasi alur sensus pohon tanpa kamera fisik', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                              onTap: () {
-                                Navigator.pop(ctx);
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) {
-                                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                                        ref.read(treeMappingModeProvider.notifier).state = TreeMappingMode.fullSimulation;
-                                      });
-                                      return const TreeMappingSimulatorScreen();
-                                    },
-                                  ),
-                                );
-                              },
-                            ),
-                            ListTile(
-                              leading: const Icon(Icons.psychology, color: Colors.purpleAccent),
-                              title: const Text('Real AI + Simulated GPS (Uji Mode)', style: TextStyle(color: Colors.white)),
-                              subtitle: const Text('Uji deteksi kamera nyata dengan simulasi pergerakan GPS', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                              onTap: () {
-                                Navigator.pop(ctx);
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) {
-                                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                                        ref.read(treeMappingModeProvider.notifier).state = TreeMappingMode.realAiSimulation;
-                                      });
-                                      return const TreeMappingSessionScreen();
-                                    },
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     );
+
                   },
                 ),
               ),

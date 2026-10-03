@@ -61,6 +61,17 @@ class MapDownloadService {
     );
     onProgress?.call(currentJob);
 
+    // 0. Pre-validate provider credentials and configuration
+    final configError = currentJob.source.validateConfiguration();
+    if (configError != null) {
+      currentJob = currentJob.copyWith(
+        status: DownloadStatus.failed,
+        errorMessage: configError,
+      );
+      onProgress?.call(currentJob);
+      return null;
+    }
+
     // 1. Calculate tile coordinates
     final tileCoords = TileMathService.calculateTileCoords(
       bounds: currentJob.bounds,
@@ -177,12 +188,16 @@ class MapDownloadService {
               if (data.isNotEmpty) {
                 tileBytes = data;
               }
-            } else if (response.statusCode == 404) {
-              // Tile simply doesn't exist on server (e.g. ocean / no data at high zoom)
+            } else if (response.statusCode == 401 || response.statusCode == 403 || response.statusCode == 404) {
+              // Tile blocked, unauthorized, or does not exist -> drain and do not retry
+              await response.drain<void>();
               break;
             } else if (response.statusCode == 429 || response.statusCode >= 500) {
-              // Rate limited or server error -> backoff retry
+              // Rate limited or server error -> drain and backoff retry
+              await response.drain<void>();
               await Future.delayed(Duration(milliseconds: 500 * attempt));
+            } else {
+              await response.drain<void>();
             }
           } catch (_) {
             if (attempt < maxRetries) {
@@ -234,6 +249,21 @@ class MapDownloadService {
       currentJob = currentJob.copyWith(
         status: DownloadStatus.cancelled,
         errorMessage: 'Proses unduhan dibatalkan oleh pengguna.',
+      );
+      onProgress?.call(currentJob);
+      if (_customHttpClient == null) client.close(force: true);
+      return null;
+    }
+
+    // Fail-fast: If 0 tiles were successfully downloaded, do NOT finalize or register an empty MBTiles package
+    if (downloadedCount == 0) {
+      await builder.cancelAndCleanup();
+      currentJob = currentJob.copyWith(
+        status: DownloadStatus.failed,
+        downloadedTiles: 0,
+        failedTiles: failedCount,
+        bytesWritten: 0,
+        errorMessage: 'Unduhan gagal: 0 tile berhasil diunduh. Periksa koneksi internet atau kredensial provider.',
       );
       onProgress?.call(currentJob);
       if (_customHttpClient == null) client.close(force: true);

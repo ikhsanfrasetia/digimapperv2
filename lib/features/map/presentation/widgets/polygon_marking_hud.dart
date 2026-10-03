@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../gis/domain/models/polygon_marking_state.dart';
@@ -46,7 +47,7 @@ class PolygonMarkingHud extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. Header Bar: Mode Label + Clear/Cancel Button
+              // 1. Header Bar: Mode Label + Snap Toggle + Clear/Cancel Button
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -72,19 +73,72 @@ class PolygonMarkingHud extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(22),
-                        onTap: () => notifier.cancel(),
-                        child: const Center(
-                          child: Icon(Icons.close, color: Colors.white, size: 22),
+                  Row(
+                    children: [
+                      // Phase 27: Auto-Snap Mode Toggle
+                      InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          notifier.toggleAutoSnap();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: markingState.isAutoSnapEnabled
+                                ? Colors.tealAccent.withValues(alpha: 0.2)
+                                : Colors.white10,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: markingState.isAutoSnapEnabled
+                                  ? Colors.tealAccent
+                                  : Colors.white24,
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                markingState.isAutoSnapEnabled
+                                    ? Icons.near_me_rounded
+                                    : Icons.near_me_disabled_rounded,
+                                size: 14,
+                                color: markingState.isAutoSnapEnabled
+                                    ? Colors.tealAccent
+                                    : Colors.white38,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                markingState.isAutoSnapEnabled ? 'SNAP ON' : 'MANUAL',
+                                style: TextStyle(
+                                  color: markingState.isAutoSnapEnabled
+                                      ? Colors.tealAccent
+                                      : Colors.white60,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 4),
+                      SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => notifier.cancel(),
+                            child: const Center(
+                              child: Icon(Icons.close, color: Colors.white, size: 20),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

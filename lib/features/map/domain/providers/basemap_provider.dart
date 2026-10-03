@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/basemap_state.dart';
 import '../models/offline_basemap_meta.dart';
+import '../models/tile_source_config.dart';
 import '../services/offline_basemap_registry.dart';
 import '../../data/mbtiles_reader.dart';
 import '../../data/tile_cache_manager.dart';
@@ -33,8 +34,11 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
 
   String get _sourceKey => 'basemap_source_type_$_projectId';
   String get _pathKey => 'basemap_mbtiles_path_$_projectId';
+  String get _onlineSourceKey => 'basemap_online_source_id_$_projectId';
   static const String _globalPathKey = 'basemap_mbtiles_path_global';
   static const String _globalSourceKey = 'basemap_source_type_global';
+  static const String _globalOnlineSourceKey = 'basemap_online_source_id_global';
+  static const String _maptilerApiKeyPrefKey = 'maptiler_api_key';
 
   Future<void> _init() async {
     try {
@@ -43,6 +47,22 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
       final savedSource = savedSourceStr == 'offlineMbtiles'
           ? BasemapSourceType.offlineMbtiles
           : (savedSourceStr == 'none' ? BasemapSourceType.none : BasemapSourceType.onlineOsm);
+
+      // Load MapTiler API key (dart-define or SharedPreferences)
+      const envKey = String.fromEnvironment('MAPTILER_API_KEY');
+      final savedApiKey = envKey.isNotEmpty
+          ? envKey
+          : prefs.getString(_maptilerApiKeyPrefKey);
+
+      // Load online source preference (defaults to osm)
+      final savedOnlineSourceId = prefs.getString(_onlineSourceKey) ??
+          prefs.getString(_globalOnlineSourceKey) ??
+          'osm';
+
+      final onlineSource = DownloadableTileSource.getSourceById(
+        savedOnlineSourceId,
+        apiKey: savedApiKey,
+      );
 
       final projectMaps = await OfflineBasemapRegistry.instance.loadByProject(_projectId);
 
@@ -84,6 +104,14 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
             projectOfflineMaps: projectMaps,
             cacheSizeBytes: cacheSize,
             cachedTileCount: cacheCount,
+            onlineSourceId: onlineSource.id,
+            onlineSourceName: onlineSource.name,
+            onlineUrlTemplate: onlineSource.urlTemplate,
+            onlineAttribution: onlineSource.attribution,
+            onlineMinZoom: onlineSource.minZoom,
+            onlineMaxZoom: onlineSource.maxZoom,
+            maptilerApiKey: savedApiKey,
+            isOnlineConfigured: onlineSource.isConfigured,
           );
           return;
         } catch (e) {
@@ -99,6 +127,14 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
         projectOfflineMaps: projectMaps,
         cacheSizeBytes: cacheSize,
         cachedTileCount: cacheCount,
+        onlineSourceId: onlineSource.id,
+        onlineSourceName: onlineSource.name,
+        onlineUrlTemplate: onlineSource.urlTemplate,
+        onlineAttribution: onlineSource.attribution,
+        onlineMinZoom: onlineSource.minZoom,
+        onlineMaxZoom: onlineSource.maxZoom,
+        maptilerApiKey: savedApiKey,
+        isOnlineConfigured: onlineSource.isConfigured,
       );
     } catch (e) {
       debugPrint('[BasemapNotifier] Error during initialization: $e');
@@ -111,6 +147,63 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
         );
       }
     }
+  }
+
+  /// Sets active online basemap source preset (e.g. 'maptiler_osm', 'maptiler_satellite', 'opentopomap').
+  Future<void> setOnlineSource(String sourceId) async {
+    final source = DownloadableTileSource.getSourceById(
+      sourceId,
+      apiKey: state.maptilerApiKey,
+    );
+
+    state = state.copyWith(
+      onlineSourceId: source.id,
+      onlineSourceName: source.name,
+      onlineUrlTemplate: source.urlTemplate,
+      onlineAttribution: source.attribution,
+      onlineMinZoom: source.minZoom,
+      onlineMaxZoom: source.maxZoom,
+      isOnlineConfigured: source.isConfigured,
+    );
+
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setString(_onlineSourceKey, source.id);
+      await prefs.setString(_globalOnlineSourceKey, source.id);
+    } catch (e) {
+      debugPrint('[BasemapNotifier] Error persisting online source: $e');
+    }
+  }
+
+  /// Configures and persists MapTiler API Key in local storage.
+  Future<void> setMaptilerApiKey(String apiKey) async {
+    final cleanKey = apiKey.trim();
+    try {
+      final prefs = await _getPrefs();
+      if (cleanKey.isEmpty) {
+        await prefs.remove(_maptilerApiKeyPrefKey);
+      } else {
+        await prefs.setString(_maptilerApiKeyPrefKey, cleanKey);
+      }
+
+      final activeSource = DownloadableTileSource.getSourceById(
+        state.onlineSourceId,
+        apiKey: cleanKey.isNotEmpty ? cleanKey : null,
+      );
+
+      state = state.copyWith(
+        maptilerApiKey: cleanKey.isNotEmpty ? cleanKey : null,
+        clearMaptilerApiKey: cleanKey.isEmpty,
+        isOnlineConfigured: activeSource.isConfigured,
+      );
+    } catch (e) {
+      debugPrint('[BasemapNotifier] Error saving MapTiler API key: $e');
+    }
+  }
+
+  /// Clears configured MapTiler API Key.
+  Future<void> clearMaptilerApiKey() async {
+    await setMaptilerApiKey('');
   }
 
   /// Refreshes disk tile cache metrics (size and count).

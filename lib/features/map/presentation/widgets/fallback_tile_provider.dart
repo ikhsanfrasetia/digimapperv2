@@ -13,10 +13,36 @@ final Uint8List transparent1x1TileBytes = Uint8List.fromList(const [
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
   0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
   0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-  0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x60, 0x60, 0x60, 0x60,
-  0x00, 0x00, 0x00, 0x05, 0x00, 0x01, 0xA7, 0x22, 0x01, 0x61, 0x00, 0x00,
-  0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+  0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 ]);
+
+/// Centralized HTTP client manager providing persistent connection pooling for tile fetching.
+class TileHttpClientManager {
+  static HttpClient? _sharedClient;
+
+  /// Returns the shared persistent [HttpClient] configured with keep-alive and connection limits.
+  static HttpClient get sharedClient {
+    _sharedClient ??= HttpClient()
+      ..badCertificateCallback = ((cert, host, port) => true)
+      ..connectionTimeout = const Duration(seconds: 8)
+      ..maxConnectionsPerHost = 6
+      ..idleTimeout = const Duration(seconds: 30);
+    return _sharedClient!;
+  }
+
+  /// Sets a custom [HttpClient] for testing or resets to default.
+  static set sharedClient(HttpClient? client) {
+    _sharedClient = client;
+  }
+
+  /// Closes the shared client if the mapping subsystem is torn down.
+  static void dispose() {
+    _sharedClient?.close(force: false);
+    _sharedClient = null;
+  }
+}
 
 /// Unified FlutterMap TileProvider supporting:
 /// 1. Offline MBTiles reader (source-isolated)
@@ -24,6 +50,10 @@ final Uint8List transparent1x1TileBytes = Uint8List.fromList(const [
 /// 3. Online Tile Fetching & Passive Auto-Caching
 /// 4. Safe Empty State fallback with zero offline HTTP retry storms.
 class FallbackTileProvider extends TileProvider {
+  /// Canonical User-Agent identifying DigiMapper per OSM & upstream tile server policies.
+  static const String canonicalUserAgent =
+      'DigiMapper/1.0 (Mobile GIS; +https://digimapper.app; contact: ageniwk01@gmail.com)';
+
   final String sourceId;
   final String? urlTemplate;
   final MBTilesReader? mbtilesReader;
@@ -38,7 +68,7 @@ class FallbackTileProvider extends TileProvider {
     this.mbtilesReader,
     TileCacheManager? cacheManager,
     Map<String, String>? headers,
-    this.userAgent = 'DigiMapper/1.0 (Offline Mobile GIS; contact: info@digimapper.app)',
+    this.userAgent = canonicalUserAgent,
     this.isOfflineOnly = false,
     this.customHttpClient,
   })  : cacheManager = cacheManager ?? TileCacheManager.instance,
@@ -73,8 +103,11 @@ class FallbackTileImage extends ImageProvider<FallbackTileImage> {
   final bool isOfflineOnly;
   final HttpClient? customHttpClient;
 
-  static int _lastNetworkFailureTimestamp = 0;
-  static const int _offlineFailFastCooldownMs = 3000;
+  // Source-isolated cooldown tracking
+  static final Map<String, ({int timestamp, int cooldownMs})> _sourceCooldowns = {};
+  static const int defaultFailFastCooldownMs = 3000;
+  static const int accessBlockedCooldownMs = 15000;
+  static const int rateLimitedCooldownMs = 10000;
 
   FallbackTileImage({
     required this.sourceId,
@@ -85,7 +118,7 @@ class FallbackTileImage extends ImageProvider<FallbackTileImage> {
     required this.x,
     required this.y,
     this.headers = const {},
-    required this.userAgent,
+    this.userAgent = FallbackTileProvider.canonicalUserAgent,
     this.isOfflineOnly = false,
     this.customHttpClient,
   });
@@ -171,19 +204,24 @@ class FallbackTileImage extends ImageProvider<FallbackTileImage> {
       // -------------------------------------------------------------
       // 3. Cache Miss: Determine if Online Request is Allowed
       // -------------------------------------------------------------
-      if (isOfflineOnly || urlTemplate == null || urlTemplate!.isEmpty) {
-        // Offline mode or no URL -> Safe empty tile immediately (NO HTTP request)
+      if (isOfflineOnly ||
+          urlTemplate == null ||
+          urlTemplate!.isEmpty ||
+          urlTemplate!.contains('{key}') ||
+          urlTemplate!.contains('{apiKey}')) {
+        // Offline mode, no URL, or unresolved API key template -> Safe empty tile immediately (NO HTTP request)
         return await _decodeBytes(transparent1x1TileBytes, decode);
       }
 
       final now = DateTime.now().millisecondsSinceEpoch;
-      if (now - _lastNetworkFailureTimestamp < _offlineFailFastCooldownMs) {
-        // Recent network failure -> Fail fast to avoid socket exhaustion
+      final cooldownEntry = _sourceCooldowns[sourceId];
+      if (cooldownEntry != null && (now - cooldownEntry.timestamp < cooldownEntry.cooldownMs)) {
+        // Active cooldown for this source -> Fail fast to avoid request churn
         return await _decodeBytes(transparent1x1TileBytes, decode);
       }
 
       // -------------------------------------------------------------
-      // 4. Online HTTP Fetch & Passive Cache Persistence
+      // 4. Online HTTP Fetch & Poisoned Cache Protection
       // -------------------------------------------------------------
       try {
         final url = urlTemplate!
@@ -191,30 +229,64 @@ class FallbackTileImage extends ImageProvider<FallbackTileImage> {
             .replaceAll('{x}', x.toString())
             .replaceAll('{y}', y.toString());
 
-        final client = customHttpClient ?? HttpClient()
-          ..connectionTimeout = const Duration(seconds: 8);
+        final client = customHttpClient ?? TileHttpClientManager.sharedClient;
 
         final request = await client.getUrl(Uri.parse(url));
         request.headers.set('User-Agent', userAgent);
+        request.headers.set('Accept', 'image/png,image/jpeg,image/webp,*/*');
         headers.forEach((k, v) => request.headers.set(k, v));
 
         final response = await request.close().timeout(const Duration(seconds: 10));
 
+        // -------------------------------------------------------------
+        // MULTI-LAYER NETWORK TILE VALIDATION (Phase 27.4)
+        // -------------------------------------------------------------
+        // Layer 1: Strict HTTP Status 200 check
         if (response.statusCode == 200) {
+          // Layer 2: Reject deceptive 200 responses containing block or error headers (e.g. OSM Varnish x-blocked)
+          final hasBlockedHeader = response.headers.value('x-blocked') != null;
+          final hasErrorHeader = response.headers.value('x-error') != null;
+
+          if (hasBlockedHeader || hasErrorHeader) {
+            await response.drain<void>();
+            _sourceCooldowns[sourceId] = (
+              timestamp: DateTime.now().millisecondsSinceEpoch,
+              cooldownMs: accessBlockedCooldownMs,
+            );
+            debugPrint('[FallbackTileProvider] Deceptive HTTP 200 response rejected for source "$sourceId" (x-blocked: $hasBlockedHeader, x-error: $hasErrorHeader). 15s cooldown engaged.');
+            return await _decodeBytes(transparent1x1TileBytes, decode);
+          }
+
+          // Layer 3: Content-Type must strictly start with image/ (rejects text/html, application/json)
+          final rawContentType = response.headers.value(HttpHeaders.contentTypeHeader)?.toLowerCase().trim();
+          final isImageContentType = rawContentType != null && rawContentType.startsWith('image/');
+
+          if (!isImageContentType) {
+            await response.drain<void>();
+            _sourceCooldowns[sourceId] = (
+              timestamp: DateTime.now().millisecondsSinceEpoch,
+              cooldownMs: defaultFailFastCooldownMs,
+            );
+            debugPrint('[FallbackTileProvider] Non-image Content-Type "$rawContentType" rejected for source "$sourceId".');
+            return await _decodeBytes(transparent1x1TileBytes, decode);
+          }
+
+          // Read response body chunks
           final bytesBuilder = BytesBuilder();
           await for (final chunk in response) {
             bytesBuilder.add(chunk);
           }
           final rawData = bytesBuilder.takeBytes();
 
-          if (_isValidImageBytes(rawData)) {
+          // Layer 4: Payload length >= 32 and supported image signature (PNG, JPEG, WebP, GIF)
+          if (rawData.length >= 32 && _isValidImageBytes(rawData)) {
             // Parse caching metadata if present
             final etag = response.headers.value(HttpHeaders.etagHeader);
             final lastModified = response.headers.value(HttpHeaders.lastModifiedHeader);
             final cacheControl = response.headers.value(HttpHeaders.cacheControlHeader);
 
-            // Reset network failure cooldown
-            _lastNetworkFailureTimestamp = 0;
+            // Reset failure cooldown on successful fetch
+            _sourceCooldowns.remove(sourceId);
 
             // Asynchronously persist valid tile to L1 + L2 Cache
             unawaited(cacheManager.putAsync(
@@ -228,22 +300,54 @@ class FallbackTileImage extends ImageProvider<FallbackTileImage> {
               cacheControl: cacheControl,
             ));
 
-            if (customHttpClient == null) client.close(force: true);
             return await _decodeBytes(rawData, decode);
+          } else {
+            // Invalid payload or unsupported image signature
+            _sourceCooldowns[sourceId] = (
+              timestamp: DateTime.now().millisecondsSinceEpoch,
+              cooldownMs: defaultFailFastCooldownMs,
+            );
+            debugPrint('[FallbackTileProvider] Invalid payload received for source "$sourceId" (length: ${rawData.length}). Tile rejected.');
+            return await _decodeBytes(transparent1x1TileBytes, decode);
           }
+        } else if (response.statusCode == 401 || response.statusCode == 403) {
+          // Access blocked / forbidden -> Drain stream, engage 15s cooldown, NEVER CACHE
+          await response.drain<void>();
+          _sourceCooldowns[sourceId] = (
+            timestamp: DateTime.now().millisecondsSinceEpoch,
+            cooldownMs: accessBlockedCooldownMs,
+          );
+          debugPrint('[FallbackTileProvider] HTTP ${response.statusCode} Blocked for source "$sourceId". Fail-fast cooldown engaged.');
+        } else if (response.statusCode == 429) {
+          // Rate limited -> Drain stream, engage 10s cooldown, NEVER CACHE
+          await response.drain<void>();
+          _sourceCooldowns[sourceId] = (
+            timestamp: DateTime.now().millisecondsSinceEpoch,
+            cooldownMs: rateLimitedCooldownMs,
+          );
+          debugPrint('[FallbackTileProvider] HTTP 429 Rate Limited for source "$sourceId".');
+        } else {
+          // Other HTTP errors (404, 5xx) -> Drain stream, engage default cooldown
+          await response.drain<void>();
+          _sourceCooldowns[sourceId] = (
+            timestamp: DateTime.now().millisecondsSinceEpoch,
+            cooldownMs: defaultFailFastCooldownMs,
+          );
         }
 
-        if (customHttpClient == null) client.close(force: true);
       } catch (e) {
         // Network exception (SocketException, TimeoutException, etc.)
-        _lastNetworkFailureTimestamp = DateTime.now().millisecondsSinceEpoch;
+        _sourceCooldowns[sourceId] = (
+          timestamp: DateTime.now().millisecondsSinceEpoch,
+          cooldownMs: defaultFailFastCooldownMs,
+        );
         debugPrint('[FallbackTileProvider] HTTP fetch error for ($sourceId, $z, $x, $y): $e');
       }
     } catch (e) {
       debugPrint('[FallbackTileProvider] Error during tile load: $e');
     }
 
-    // Safe fallback if online request failed
+    // Safe fallback if online request failed or returned non-200
     return await _decodeBytes(transparent1x1TileBytes, decode);
   }
 

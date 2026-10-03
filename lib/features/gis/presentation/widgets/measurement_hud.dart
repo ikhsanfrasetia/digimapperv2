@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/providers/gis_providers.dart';
 import '../../domain/models/measurement_state.dart';
@@ -56,9 +57,62 @@ class MeasurementHud extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  Text(
-                    '${state.pointCount} ${state.pointCount == 1 ? "point" : "points"}',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  Row(
+                    children: [
+                      // Phase 27: Auto-Snap Toggle Badge
+                      InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          notifier.toggleAutoSnap();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: state.isAutoSnapEnabled
+                                ? Colors.tealAccent.withValues(alpha: 0.2)
+                                : Colors.white10,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: state.isAutoSnapEnabled
+                                  ? Colors.tealAccent
+                                  : Colors.white24,
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                state.isAutoSnapEnabled
+                                    ? Icons.near_me_rounded
+                                    : Icons.near_me_disabled_rounded,
+                                size: 13,
+                                color: state.isAutoSnapEnabled
+                                    ? Colors.tealAccent
+                                    : Colors.white38,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                state.isAutoSnapEnabled ? 'SNAP' : 'MANUAL',
+                                style: TextStyle(
+                                  color: state.isAutoSnapEnabled
+                                      ? Colors.tealAccent
+                                      : Colors.white60,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${state.pointCount} ${state.pointCount == 1 ? "point" : "points"}',
+                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                    ],
                   ),
                 ],
               ),

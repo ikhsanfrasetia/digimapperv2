@@ -98,4 +98,55 @@ class PolygonValidator {
         q.latitude <= (p.latitude > r.latitude ? p.latitude : r.latitude) &&
         q.latitude >= (p.latitude < r.latitude ? p.latitude : r.latitude);
   }
+
+  /// Phase 27: Checks whether two polygons share at least one boundary segment or 2 coincident vertices.
+  static bool checkSharedBoundary(List<LatLng> polygonA, List<LatLng> polygonB, {double toleranceMeters = 0.5}) {
+    if (polygonA.length < 3 || polygonB.length < 3) return false;
+
+    int sharedVertexCount = 0;
+    for (final pA in polygonA) {
+      for (final pB in polygonB) {
+        if ((pA.latitude - pB.latitude).abs() < 0.00001 &&
+            (pA.longitude - pB.longitude).abs() < 0.00001) {
+          sharedVertexCount++;
+          break;
+        }
+      }
+    }
+
+    return sharedVertexCount >= 2;
+  }
+
+  /// Phase 27: Checks if two separate polygons intersect/overlap non-destructively.
+  /// Shared boundary edges (collinear and coincident) are allowed and not flagged as overlaps.
+  static bool checkOverlapBetweenPolygons(List<LatLng> polygonA, List<LatLng> polygonB) {
+    if (polygonA.length < 3 || polygonB.length < 3) return false;
+
+    final nA = polygonA.length;
+    final nB = polygonB.length;
+
+    for (int i = 0; i < nA; i++) {
+      final a1 = polygonA[i];
+      final a2 = polygonA[(i + 1) % nA];
+
+      for (int j = 0; j < nB; j++) {
+        final b1 = polygonB[j];
+        final b2 = polygonB[(j + 1) % nB];
+
+        // If segments are identical or reversed (shared boundary edge), not an overlap
+        final isExactSame = (a1 == b1 && a2 == b2) || (a1 == b2 && a2 == b1);
+        if (isExactSame) continue;
+
+        // If endpoints touch at a single vertex, not an edge-crossing overlap
+        final isVertexTouch = a1 == b1 || a1 == b2 || a2 == b1 || a2 == b2;
+        if (isVertexTouch) continue;
+
+        if (_doSegmentsIntersect(a1, a2, b1, b2)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
 }
