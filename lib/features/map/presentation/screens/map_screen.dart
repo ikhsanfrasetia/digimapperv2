@@ -29,9 +29,6 @@ import 'package:geotrack/features/navigation/domain/models/navigation_target.dar
 import 'package:geotrack/features/navigation/domain/providers/navigation_providers.dart';
 import 'package:geotrack/features/navigation/presentation/widgets/navigation_hud.dart';
 import 'package:geotrack/features/navigation/presentation/widgets/coordinate_navigation_dialog.dart';
-import 'package:geotrack/features/tree_mapping/presentation/screens/tree_mapping_session_screen.dart';
-import 'package:geotrack/features/tree_mapping/presentation/screens/tree_mapping_simulator_screen.dart';
-import 'package:geotrack/features/tree_mapping/presentation/providers/tree_mapping_providers.dart';
 import 'package:geotrack/features/gis/domain/models/polygon_marking_state.dart';
 import 'package:geotrack/features/gis/domain/providers/polygon_marking_provider.dart';
 import 'package:geotrack/features/gis/domain/providers/geometry_editor_provider.dart';
@@ -46,6 +43,8 @@ import 'package:geotrack/features/map/domain/providers/basemap_provider.dart';
 import 'package:geotrack/features/map/presentation/widgets/polygon_marking_hud.dart';
 import 'package:geotrack/features/map/presentation/widgets/layer_manager_sheet.dart';
 import 'package:geotrack/features/map/presentation/widgets/offline_map_download_dialog.dart';
+import 'package:geotrack/features/markers/domain/providers/location_picker_provider.dart';
+import 'package:geotrack/features/markers/presentation/widgets/location_picker_hud.dart';
 
 final mapReaderProvider = Provider<MBTilesReader?>((ref) {
   final basemap = ref.watch(basemapProvider);
@@ -351,6 +350,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final linesAsync = ref.watch(linesProvider);
     final areasAsync = ref.watch(areasProvider);
     final navSession = ref.watch(navigationSessionProvider);
+    final locationPicker = ref.watch(locationPickerProvider);
 
     // Reactively update map camera rotation & position and feed navigation engine
     ref.listen(currentLocationProvider, (previous, next) {
@@ -419,6 +419,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     : InteractiveFlag.all,
               ),
               onTap: (tapPosition, point) {
+                if (locationPicker.isActive) {
+                  ref.read(locationPickerProvider.notifier).setPoint(point);
+                  return;
+                }
                 if (polygonMarking.isDragging || geometryEditor.isDragging) return;
                 if (geometryEditor.isActive) {
                   ref.read(geometryEditorProvider.notifier).selectVertex(null);
@@ -751,6 +755,51 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       loading: () => const SizedBox.shrink(),
                       error: (e, s) => const SizedBox.shrink(),
                     ),
+
+              // Temporary Marker for Map Tap Location Picker (Phase: Enhance Waypoint Creation)
+              if (locationPicker.isActive && locationPicker.selectedPoint != null)
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: locationPicker.selectedPoint!,
+                      width: 52,
+                      height: 52,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.amberAccent.withValues(alpha: 0.3),
+                              border: Border.all(color: Colors.amberAccent, width: 2),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.amberAccent.withValues(alpha: 0.6),
+                                  blurRadius: 12,
+                                  spreadRadius: 2,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF101820),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.add_location_alt,
+                              color: Colors.amberAccent,
+                              size: 22,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
 
               // Field Markings Layer
               if (layerState.showFieldMarkings)
@@ -1439,44 +1488,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                     _pickMap();
                                   },
                                 ),
-                                ListTile(
-                                  leading: const Icon(Icons.bug_report, color: Colors.orangeAccent),
-                                  title: const Text('AI Tree Simulator (Uji Mode)', style: TextStyle(color: Colors.white)),
-                                  subtitle: const Text('Simulasi alur sensus pohon tanpa kamera fisik', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                                  onTap: () {
-                                    Navigator.pop(ctx);
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) {
-                                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                                            ref.read(treeMappingModeProvider.notifier).state = TreeMappingMode.fullSimulation;
-                                          });
-                                          return const TreeMappingSimulatorScreen();
-                                        },
-                                      ),
-                                    );
-                                  },
-                                ),
-                                ListTile(
-                                  leading: const Icon(Icons.psychology, color: Colors.purpleAccent),
-                                  title: const Text('Real AI + Simulated GPS (Uji Mode)', style: TextStyle(color: Colors.white)),
-                                  subtitle: const Text('Uji deteksi kamera nyata dengan simulasi pergerakan GPS', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                                  onTap: () {
-                                    Navigator.pop(ctx);
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) {
-                                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                                            ref.read(treeMappingModeProvider.notifier).state = TreeMappingMode.realAiSimulation;
-                                          });
-                                          return const TreeMappingSessionScreen();
-                                        },
-                                      ),
-                                    );
-                                  },
-                                ),
                               ],
                             ),
                           ),
@@ -1517,24 +1528,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       onSelectMode: _setOrientationMode,
                     ),
                     const SizedBox(height: 12),
-
-                    // AI Tree Camera Quick Access Button
-                    FloatingActionButton.small(
-                      heroTag: 'ai_cam_btn',
-                      backgroundColor: Colors.teal.shade800.withValues(alpha: 0.9),
-                      foregroundColor: Colors.tealAccent,
-                      tooltip: 'Open AI Tree Mapping',
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const TreeMappingSessionScreen(),
-                          ),
-                        );
-                      },
-                      child: const Icon(Icons.nature_people, size: 18),
-                    ),
-                    const SizedBox(height: 8),
 
                     // Quick Measure Button
                     FloatingActionButton.small(
@@ -1606,12 +1599,18 @@ class _MapScreenState extends ConsumerState<MapScreen>
           if (geometryEditor.isActive)
             const GeometryEditorToolbar(),
 
-          // 7. BOTTOM ACTION BAR (One-Hand Field GIS Controls)
+          // 7. BOTTOM OVERLAYS: LOCATION PICKER HUD + BOTTOM ACTION BAR
           if (!geometryEditor.isActive)
             Align(
               alignment: Alignment.bottomCenter,
-              child: MapBottomActionBar(
-                onLocate: _locateUser,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const LocationPickerHud(),
+                  MapBottomActionBar(
+                    onLocate: _locateUser,
+                  ),
+                ],
               ),
             ),
         ],

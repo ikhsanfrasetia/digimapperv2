@@ -32,6 +32,16 @@ class Waypoint {
 
   MarkerCategory get markerCategory => MarkerCategory.fromString(category);
 
+  List<Map<String, dynamic>> get photos {
+    final raw = customAttributes['photos'];
+    if (raw is List) {
+      return raw.whereType<Map<String, dynamic>>().toList();
+    }
+    return const [];
+  }
+
+  bool get hasPhotos => photos.isNotEmpty;
+
   bool get isValidCoordinate {
     return !latitude.isNaN &&
         !longitude.isNaN &&

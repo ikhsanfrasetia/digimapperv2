@@ -567,12 +567,33 @@ class TrackDatabase {
 
   Future<void> deleteWaypoint(int id) async {
     final db = await instance.database;
+    try {
+      final wp = await getWaypointById(id);
+      if (wp != null) {
+        _cleanupWaypointPhotos(wp);
+      }
+    } catch (_) {}
     await db.delete('waypoints', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> deleteWaypointScoped(int id, String projectId) async {
     final db = await instance.database;
+    try {
+      final wp = await getWaypointById(id, projectId: projectId);
+      if (wp != null) {
+        _cleanupWaypointPhotos(wp);
+      }
+    } catch (_) {}
     return await db.delete('waypoints', where: 'id = ? AND project_id = ?', whereArgs: [id, projectId]);
+  }
+
+  void _cleanupWaypointPhotos(Waypoint wp) {
+    for (final pItem in wp.photos) {
+      final filePath = pItem['file_path'] as String?;
+      final origPath = pItem['original_file_path'] as String?;
+      if (filePath != null) _deletePhysicalFile(filePath);
+      if (origPath != null) _deletePhysicalFile(origPath);
+    }
   }
 
   Future<List<Waypoint>> getAllWaypoints() async {

@@ -37,103 +37,108 @@ class MapBottomActionBar extends ConsumerWidget {
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        decoration: const BoxDecoration(
-          color: Color(0xFF101820),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          border: Border(top: BorderSide(color: Colors.tealAccent, width: 1.2)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+      builder: (ctx) => SafeArea(
+        child: Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85,
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          decoration: const BoxDecoration(
+            color: Color(0xFF101820),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            border: Border(top: BorderSide(color: Colors.tealAccent, width: 1.2)),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                  ),
                 ),
-              ),
-              const Text(
-                'PILIH MODE DIGITASI',
-                style: TextStyle(color: Colors.tealAccent, fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 0.8),
-              ),
-              const SizedBox(height: 12),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Colors.amber.withValues(alpha: 0.2), shape: BoxShape.circle),
-                  child: const Icon(Icons.add_location_alt, color: Colors.amberAccent, size: 20),
+                const Text(
+                  'PILIH MODE DIGITASI',
+                  style: TextStyle(color: Colors.tealAccent, fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 0.8),
                 ),
-                title: const Text('Digitasi Titik (Point)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('Ambil titik survei lokasi GPS atau koordinat waypoint', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _showAddPointActionSheet(context, ref);
-                },
-              ),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Colors.blue.withValues(alpha: 0.2), shape: BoxShape.circle),
-                  child: const Icon(Icons.show_chart, color: Colors.lightBlueAccent, size: 20),
-                ),
-                title: const Text('Digitasi Garis (Line / Jalan / Parit)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('Gambar polyline multi-titik dan simpan ke layer garis', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ref.read(measurementProvider.notifier).startMode(MeasurementMode.distance);
-                },
-              ),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Colors.teal.withValues(alpha: 0.2), shape: BoxShape.circle),
-                  child: const Icon(Icons.polyline, color: Colors.tealAccent, size: 20),
-                ),
-                title: const Text('Digitasi Area / Poligon (Batas Plot / Blok)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text('Gambar poligon START-CP-END dengan hitung luas realtime', style: TextStyle(color: Colors.white60, fontSize: 11)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ref.read(polygonMarkingProvider.notifier).startMarking();
-                },
-              ),
-              if (isPlantationInfraAvailable)
+                const SizedBox(height: 12),
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: Colors.orange.withValues(alpha: 0.2), shape: BoxShape.circle),
-                    child: const Icon(Icons.agriculture, color: Colors.orangeAccent, size: 20),
+                    decoration: BoxDecoration(color: Colors.amber.withValues(alpha: 0.2), shape: BoxShape.circle),
+                    child: const Icon(Icons.add_location_alt, color: Colors.amberAccent, size: 20),
                   ),
-                  title: const Text('Infrastruktur Perkebunan', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                  subtitle: const Text('Preset Jalan Utama, Koleksi, Parit, Jembatan, Gorong-gorong, TPB', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                  title: const Text('Digitasi Titik (Point)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: const Text('Ambil titik survei lokasi GPS atau koordinat waypoint', style: TextStyle(color: Colors.white60, fontSize: 11)),
                   onTap: () {
                     Navigator.pop(ctx);
-                    PlantationPresetPickerSheet.show(
-                      context,
-                      onPresetSelected: (preset) {
-                        if (preset.isLine) {
-                          ref.read(measurementProvider.notifier).startMode(MeasurementMode.distance);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Mode Digitasi ${preset.label} Aktif. Gambar titik garis pada peta.'),
-                              backgroundColor: preset.color,
-                              behavior: SnackBarBehavior.floating,
-                              duration: const Duration(seconds: 3),
-                            ),
-                          );
-                        } else {
-                          _showAddPointActionSheet(context, ref);
-                        }
-                      },
-                    );
+                    _showAddPointActionSheet(context, ref);
                   },
                 ),
-            ],
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(color: Colors.blue.withValues(alpha: 0.2), shape: BoxShape.circle),
+                    child: const Icon(Icons.show_chart, color: Colors.lightBlueAccent, size: 20),
+                  ),
+                  title: const Text('Digitasi Garis (Line / Jalan / Parit)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: const Text('Gambar polyline multi-titik dan simpan ke layer garis', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    ref.read(measurementProvider.notifier).startMode(MeasurementMode.distance);
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(color: Colors.teal.withValues(alpha: 0.2), shape: BoxShape.circle),
+                    child: const Icon(Icons.polyline, color: Colors.tealAccent, size: 20),
+                  ),
+                  title: const Text('Digitasi Area / Poligon (Batas Plot / Blok)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: const Text('Gambar poligon START-CP-END dengan hitung luas realtime', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    ref.read(polygonMarkingProvider.notifier).startMarking();
+                  },
+                ),
+                if (isPlantationInfraAvailable)
+                  ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: Colors.orange.withValues(alpha: 0.2), shape: BoxShape.circle),
+                      child: const Icon(Icons.agriculture, color: Colors.orangeAccent, size: 20),
+                    ),
+                    title: const Text('Infrastruktur Perkebunan', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                    subtitle: const Text('Preset Jalan Utama, Koleksi, Parit, Jembatan, Gorong-gorong, TPB', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      PlantationPresetPickerSheet.show(
+                        context,
+                        onPresetSelected: (preset) {
+                          if (preset.isLine) {
+                            ref.read(measurementProvider.notifier).startMode(MeasurementMode.distance);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Mode Digitasi ${preset.label} Aktif. Gambar titik garis pada peta.'),
+                                backgroundColor: preset.color,
+                                behavior: SnackBarBehavior.floating,
+                                duration: const Duration(seconds: 3),
+                              ),
+                            );
+                          } else {
+                            _showAddPointActionSheet(context, ref);
+                          }
+                        },
+                      );
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
       ),

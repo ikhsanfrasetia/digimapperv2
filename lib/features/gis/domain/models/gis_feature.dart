@@ -68,11 +68,41 @@ class PointGisFeature implements GisFeature {
 
   PointGisFeature.fromWaypoint(
     Waypoint waypoint, {
+    List<FieldMarkingPhoto>? photos,
     Map<String, dynamic>? customAttributes,
   })  : _waypoint = waypoint,
         _fieldMarking = null,
-        photos = const [],
+        photos = photos ?? _extractPhotosFromWaypoint(waypoint),
         _customAttributes = customAttributes ?? {};
+
+  static List<FieldMarkingPhoto> _extractPhotosFromWaypoint(Waypoint waypoint) {
+    final rawPhotos = waypoint.customAttributes['photos'];
+    if (rawPhotos is List) {
+      final list = <FieldMarkingPhoto>[];
+      for (final item in rawPhotos) {
+        if (item is Map) {
+          try {
+            list.add(FieldMarkingPhoto(
+              id: item['id'] as int?,
+              markingId: waypoint.id ?? 0,
+              filePath: item['file_path'] as String? ?? '',
+              originalFilePath: item['original_file_path'] as String?,
+              createdAt: item['created_at'] != null ? DateTime.parse(item['created_at']) : waypoint.createdAt,
+              latitude: (item['latitude'] as num?)?.toDouble() ?? waypoint.latitude,
+              longitude: (item['longitude'] as num?)?.toDouble() ?? waypoint.longitude,
+              altitude: (item['altitude'] as num?)?.toDouble() ?? waypoint.altitude,
+              accuracy: (item['accuracy'] as num?)?.toDouble() ?? waypoint.accuracy,
+              heading: (item['heading'] as num?)?.toDouble(),
+              speed: (item['speed'] as num?)?.toDouble(),
+              hasTimestampOverlay: (item['has_timestamp_overlay'] as int? ?? 1) == 1,
+            ));
+          } catch (_) {}
+        }
+      }
+      return list;
+    }
+    return const [];
+  }
 
   PointGisFeature.fromFieldMarking(
     FieldMarking fieldMarking, {

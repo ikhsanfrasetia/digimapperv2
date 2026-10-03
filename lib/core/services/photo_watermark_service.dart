@@ -227,4 +227,66 @@ class PhotoWatermarkService {
       hasTimestampOverlay: hasOverlay,
     );
   }
+
+  /// Processes a captured photo file for a Waypoint, storing to waypoint-specific storage
+  /// and returning a serializable metadata map for `Waypoint.customAttributes['photos']`.
+  static Future<Map<String, dynamic>> processAndSaveWaypointPhoto({
+    required File sourceFile,
+    required int waypointId,
+    required double latitude,
+    required double longitude,
+    double? altitude,
+    double? accuracy,
+    double? heading,
+    double? speed,
+    required DateTime timestamp,
+  }) async {
+    final waypointDir = await StorageService.getPhotosDirectoryForWaypoint(waypointId);
+    final timestampMillis = timestamp.millisecondsSinceEpoch;
+    
+    final originalFileName = 'orig_$timestampMillis.jpg';
+    final overlayFileName = 'photo_$timestampMillis.png';
+
+    final originalPath = p.join(waypointDir, originalFileName);
+    final overlayPath = p.join(waypointDir, overlayFileName);
+
+    // 1. Copy original file to app storage archive
+    await sourceFile.copy(originalPath);
+
+    // 2. Read bytes and apply overlay
+    final rawBytes = await sourceFile.readAsBytes();
+    Uint8List processedBytes;
+    bool hasOverlay = true;
+
+    try {
+      processedBytes = await applyWatermarkToBytes(
+        imageBytes: rawBytes,
+        timestamp: timestamp,
+        latitude: latitude,
+        longitude: longitude,
+        altitude: altitude,
+        accuracy: accuracy,
+      );
+    } catch (e) {
+      processedBytes = rawBytes;
+      hasOverlay = false;
+    }
+
+    // 3. Save watermarked photo
+    final overlayFile = File(overlayPath);
+    await overlayFile.writeAsBytes(processedBytes);
+
+    return {
+      'file_path': overlayPath,
+      'original_file_path': originalPath,
+      'created_at': timestamp.toIso8601String(),
+      'latitude': latitude,
+      'longitude': longitude,
+      'altitude': altitude,
+      'accuracy': accuracy,
+      'heading': heading,
+      'speed': speed,
+      'has_timestamp_overlay': hasOverlay ? 1 : 0,
+    };
+  }
 }

@@ -3,11 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../map/presentation/screens/map_screen.dart';
+import 'package:geotrack/features/markers/domain/providers/location_picker_provider.dart';
 import 'quick_mark_dialog.dart';
 import 'waypoint_dialog.dart';
 
 /// Consolidated 4-in-1 Action Sheet for creating Point GIS features (+ TITIK).
-class PointCreatorSheet extends StatelessWidget {
+class PointCreatorSheet extends ConsumerWidget {
   final Position? currentPosition;
   final LatLng? mapCenter;
   final VoidCallback? onSelectFromMap;
@@ -42,7 +43,7 @@ class PointCreatorSheet extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       decoration: const BoxDecoration(
@@ -191,25 +192,21 @@ class PointCreatorSheet extends StatelessWidget {
             ),
             const SizedBox(height: 8),
 
-            // Option 4: Titik dari Peta
+            // Option 4: Titik dari Peta (Tap Map Picker)
             _buildOptionCard(
               context: context,
               icon: Icons.touch_app,
               iconColor: Colors.lightBlueAccent,
               bgColor: Colors.blue.withValues(alpha: 0.15),
-              title: '4. Titik dari Peta',
-              subtitle: 'Tempatkan titik survei langsung pada posisi tengah peta',
+              title: '4. Titik dari Peta (Pilih di Peta)',
+              subtitle: 'Pilih dan tentukan posisi titik langsung dengan tap pada peta',
               onTap: () {
                 Navigator.pop(context);
-                final effectiveLat = mapCenter?.latitude ?? currentPosition?.latitude ?? 0.0;
-                final effectiveLon = mapCenter?.longitude ?? currentPosition?.longitude ?? 0.0;
-                WaypointDialog.show(
-                  context,
-                  latitude: effectiveLat,
-                  longitude: effectiveLon,
-                  altitude: currentPosition?.altitude,
-                  accuracy: currentPosition?.accuracy,
-                );
+                if (onSelectFromMap != null) {
+                  onSelectFromMap!();
+                } else {
+                  ref.read(locationPickerProvider.notifier).startPicking();
+                }
               },
             ),
           ],

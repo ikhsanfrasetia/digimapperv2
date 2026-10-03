@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:geotrack/features/markers/domain/models/waypoint.dart';
 import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/features/markers/presentation/widgets/waypoint_dialog.dart';
+import 'package:geotrack/features/markers/presentation/widgets/photo_viewer_dialog.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
 import 'package:geotrack/features/navigation/domain/models/navigation_target.dart';
 import 'package:geotrack/features/navigation/domain/providers/navigation_providers.dart';
@@ -184,6 +186,49 @@ class WaypointDetailSheet extends ConsumerWidget {
                 ),
               ],
             ),
+            if (waypoint.photos.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text(
+                'FOTO LAPANGAN (${waypoint.photos.length})',
+                style: const TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 76,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: waypoint.photos.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (ctx, i) {
+                    final photo = waypoint.photos[i];
+                    final filePath = photo['file_path'] as String?;
+                    final file = filePath != null ? File(filePath) : null;
+                    final exists = file != null && file.existsSync();
+
+                    return GestureDetector(
+                      onTap: () {
+                        if (filePath != null) {
+                          PhotoViewerDialog.show(context, localFilePath: filePath);
+                        }
+                      },
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          width: 76,
+                          height: 76,
+                          color: Colors.black26,
+                          child: exists
+                              ? Image.file(file, fit: BoxFit.cover)
+                              : const Center(
+                                  child: Icon(Icons.broken_image, size: 24, color: Colors.grey),
+                                ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,

@@ -58,6 +58,16 @@ class StorageService {
     return path;
   }
 
+  static Future<String> getPhotosDirectoryForWaypoint(int waypointId) async {
+    final root = await getPhotosDirectory();
+    final path = p.join(root, 'waypoint_$waypointId');
+    final dir = Directory(path);
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return path;
+  }
+
   /// Creates an isolated temporary directory in system temp that can be deleted after use.
   static Future<Directory> createTempDirectory([String prefix = 'digimapper_temp_']) async {
     return await Directory.systemTemp.createTemp(prefix);

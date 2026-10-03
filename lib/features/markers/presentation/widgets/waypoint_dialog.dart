@@ -1,8 +1,12 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:geotrack/core/services/photo_watermark_service.dart';
 import 'package:geotrack/features/markers/domain/models/waypoint.dart';
 import 'package:geotrack/features/markers/domain/models/marker_category.dart';
 import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
+import 'package:geotrack/features/markers/presentation/widgets/photo_viewer_dialog.dart';
 import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
 
@@ -32,6 +36,7 @@ class WaypointDialog extends ConsumerStatefulWidget {
   }) {
     return showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => WaypointDialog(
         initialLat: latitude,
         initialLng: longitude,
@@ -53,18 +58,33 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
   late TextEditingController _lngController;
   late MarkerCategory _selectedCategory;
   bool _isSaving = false;
+  bool _showManualCoordinates = false;
+
+  final List<File> _capturedPhotos = [];
+  List<Map<String, dynamic>> _existingPhotos = [];
+  final ImagePicker _picker = ImagePicker();
 
   @override
   void initState() {
     super.initState();
     final existing = widget.existingWaypoint;
-    _nameController = TextEditingController(text: existing?.name ?? 'WP_${DateTime.now().millisecondsSinceEpoch % 10000}');
+    _nameController = TextEditingController(
+      text: existing?.name ?? 'WP_${DateTime.now().millisecondsSinceEpoch % 10000}',
+    );
     _descController = TextEditingController(text: existing?.description ?? '');
-    _latController = TextEditingController(text: (existing?.latitude ?? widget.initialLat).toStringAsFixed(6));
-    _lngController = TextEditingController(text: (existing?.longitude ?? widget.initialLng).toStringAsFixed(6));
+    _latController = TextEditingController(
+      text: (existing?.latitude ?? widget.initialLat).toStringAsFixed(6),
+    );
+    _lngController = TextEditingController(
+      text: (existing?.longitude ?? widget.initialLng).toStringAsFixed(6),
+    );
     _selectedCategory = existing != null
         ? MarkerCategory.fromString(existing.category)
         : MarkerCategory.other;
+
+    if (existing != null) {
+      _existingPhotos = List<Map<String, dynamic>>.from(existing.photos);
+    }
   }
 
   @override
@@ -76,21 +96,75 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
     super.dispose();
   }
 
+  Future<void> _takePhoto({ImageSource source = ImageSource.camera}) async {
+    try {
+      final pickedFile = await _picker.pickImage(
+        source: source,
+        imageQuality: 90,
+        maxWidth: 2400,
+        maxHeight: 2400,
+      );
+      if (pickedFile != null) {
+        setState(() {
+          _capturedPhotos.add(File(pickedFile.path));
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Kamera / Galeri tidak dapat diakses: $e'),
+            backgroundColor: Colors.orange[800],
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _save() async {
     final lat = double.tryParse(_latController.text.trim());
     final lng = double.tryParse(_lngController.text.trim());
 
     if (lat == null || lng == null || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid latitude (-90..90) or longitude (-180..180)')),
+        const SnackBar(content: Text('Nilai Latitude (-90..90) atau Longitude (-180..180) tidak valid')),
       );
       return;
     }
 
     final name = _nameController.text.trim().isEmpty ? 'Waypoint' : _nameController.text.trim();
     final desc = _descController.text.trim().isEmpty ? null : _descController.text.trim();
+    final now = DateTime.now();
 
     setState(() => _isSaving = true);
+
+    // Process newly captured photos
+    final processedNewPhotos = <Map<String, dynamic>>[];
+    for (final photoFile in _capturedPhotos) {
+      try {
+        final photoMeta = await PhotoWatermarkService.processAndSaveWaypointPhoto(
+          sourceFile: photoFile,
+          waypointId: widget.existingWaypoint?.id ?? now.millisecondsSinceEpoch,
+          latitude: lat,
+          longitude: lng,
+          altitude: widget.initialAlt,
+          accuracy: widget.initialAccuracy,
+          timestamp: now,
+        );
+        processedNewPhotos.add(photoMeta);
+      } catch (e) {
+        debugPrint('Error saving photo for waypoint: $e');
+      }
+    }
+
+    final allPhotos = [..._existingPhotos, ...processedNewPhotos];
+    final customAttrs = Map<String, dynamic>.from(widget.existingWaypoint?.customAttributes ?? {});
+    if (allPhotos.isNotEmpty) {
+      customAttrs['photos'] = allPhotos;
+    } else {
+      customAttrs.remove('photos');
+    }
 
     if (widget.existingWaypoint != null) {
       final updated = widget.existingWaypoint!.copyWith(
@@ -99,7 +173,8 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
         category: _selectedCategory.label,
         latitude: lat,
         longitude: lng,
-        updatedAt: DateTime.now(),
+        updatedAt: now,
+        customAttributes: customAttrs,
       );
       await TrackDatabase.instance.updateWaypoint(updated);
     } else {
@@ -113,7 +188,8 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
         longitude: lng,
         altitude: widget.initialAlt,
         accuracy: widget.initialAccuracy,
-        createdAt: DateTime.now(),
+        createdAt: now,
+        customAttributes: customAttrs,
       );
       await TrackDatabase.instance.insertWaypoint(waypoint);
     }
@@ -122,10 +198,15 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
 
     if (mounted) {
       Navigator.pop(context);
+      final totalPhotos = allPhotos.length;
+      final photoCountText = totalPhotos > 0
+          ? ' dengan $totalPhotos foto'
+          : '';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Waypoint "$name" saved'),
-          backgroundColor: Colors.green[800],
+          content: Text('Waypoint "$name" berhasil disimpan$photoCountText'),
+          backgroundColor: const Color(0xFF2E7D32),
+          behavior: SnackBarBehavior.floating,
         ),
       );
     }
@@ -133,94 +214,415 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.existingWaypoint != null ? 'Edit Waypoint' : 'Create Waypoint'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    final isEditing = widget.existingWaypoint != null;
+    final latVal = double.tryParse(_latController.text) ?? widget.initialLat;
+    final lngVal = double.tryParse(_lngController.text) ?? widget.initialLng;
+
+    return SafeArea(
+      child: AlertDialog(
+        backgroundColor: const Color(0xFF101820),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Colors.amberAccent, width: 1.2),
+        ),
+        title: Row(
           children: [
-            TextField(
-              controller: _nameController,
-              decoration: const InputDecoration(
-                labelText: 'Waypoint Name',
-                border: OutlineInputBorder(),
-                isDense: true,
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.2),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isEditing ? Icons.edit_location_alt : Icons.add_location_alt,
+                color: Colors.amberAccent,
+                size: 20,
               ),
             ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<MarkerCategory>(
-              initialValue: _selectedCategory,
-              decoration: const InputDecoration(
-                labelText: 'Category',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              items: MarkerCategory.values.map((cat) {
-                return DropdownMenuItem(
-                  value: cat,
-                  child: Row(
-                    children: [
-                      Icon(cat.icon, color: cat.color, size: 18),
-                      const SizedBox(width: 8),
-                      Text(cat.label),
-                    ],
-                  ),
-                );
-              }).toList(),
-              onChanged: (cat) {
-                if (cat != null) setState(() => _selectedCategory = cat);
-              },
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _latController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Latitude',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                isEditing ? 'Edit Waypoint' : 'Buat Waypoint',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _lngController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Longitude',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _descController,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Description (Optional)',
-                border: OutlineInputBorder(),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
         ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Coordinate Summary Badge
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E2832),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.location_on, size: 16, color: Colors.tealAccent),
+                        SizedBox(width: 6),
+                        Text(
+                          'LOKASI TERPILIH',
+                          style: TextStyle(
+                            color: Colors.tealAccent,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${latVal.toStringAsFixed(6)}, ${lngVal.toStringAsFixed(6)}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (widget.initialAlt != null || widget.initialAccuracy != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '${widget.initialAlt != null ? 'Elevasi: ${widget.initialAlt!.toStringAsFixed(1)}m' : ''} ${widget.initialAccuracy != null ? '• Akurasi: ±${widget.initialAccuracy!.toStringAsFixed(1)}m' : ''}',
+                        style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Waypoint Name
+              TextField(
+                controller: _nameController,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: 'Nama Waypoint / Titik',
+                  labelStyle: TextStyle(color: Colors.white70),
+                  border: OutlineInputBorder(),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: Colors.amberAccent, width: 1.5),
+                  ),
+                  isDense: true,
+                  prefixIcon: Icon(Icons.label, size: 18, color: Colors.amberAccent),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Category Dropdown
+              DropdownButtonFormField<MarkerCategory>(
+                initialValue: _selectedCategory,
+                dropdownColor: const Color(0xFF1E2832),
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: 'Kategori',
+                  labelStyle: TextStyle(color: Colors.white70),
+                  border: OutlineInputBorder(),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: Colors.amberAccent, width: 1.5),
+                  ),
+                  isDense: true,
+                  prefixIcon: Icon(Icons.category, size: 18, color: Colors.tealAccent),
+                ),
+                items: MarkerCategory.values.map((cat) {
+                  return DropdownMenuItem(
+                    value: cat,
+                    child: Row(
+                      children: [
+                        Icon(cat.icon, color: cat.color, size: 18),
+                        const SizedBox(width: 8),
+                        Text(cat.label, style: const TextStyle(color: Colors.white)),
+                      ],
+                    ),
+                  );
+                }).toList(),
+                onChanged: (cat) {
+                  if (cat != null) setState(() => _selectedCategory = cat);
+                },
+              ),
+              const SizedBox(height: 12),
+
+              // Description
+              TextField(
+                controller: _descController,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Deskripsi / Catatan Lapangan (Opsional)',
+                  labelStyle: TextStyle(color: Colors.white70),
+                  border: OutlineInputBorder(),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: Colors.amberAccent, width: 1.5),
+                  ),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // PHOTOS SECTION
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'FOTO (${_existingPhotos.length + _capturedPhotos.length})',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white70,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: _isSaving ? null : () => _takePhoto(source: ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt, size: 16),
+                        label: const Text('CAMERA', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: Colors.tealAccent,
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      TextButton.icon(
+                        onPressed: _isSaving ? null : () => _takePhoto(source: ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library, size: 16),
+                        label: const Text('GALLERY', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: Colors.lightBlueAccent,
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              if (_existingPhotos.isNotEmpty || _capturedPhotos.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 76,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      // 1. Existing Saved Photos
+                      ..._existingPhotos.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final photoData = entry.value;
+                        final filePath = photoData['file_path'] as String?;
+                        final file = filePath != null ? File(filePath) : null;
+                        final exists = file != null && file.existsSync();
+
+                        return Container(
+                          width: 76,
+                          margin: const EdgeInsets.only(right: 8),
+                          child: Stack(
+                            children: [
+                              GestureDetector(
+                                onTap: () {
+                                  if (filePath != null) {
+                                    PhotoViewerDialog.show(
+                                      context,
+                                      localFilePath: filePath,
+                                    );
+                                  }
+                                },
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Container(
+                                    width: 76,
+                                    height: 76,
+                                    color: const Color(0xFF141F2C),
+                                    child: exists
+                                        ? Image.file(file, fit: BoxFit.cover)
+                                        : const Center(
+                                            child: Icon(Icons.broken_image, size: 24, color: Colors.grey),
+                                          ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                top: 2,
+                                right: 2,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    setState(() {
+                                      _existingPhotos.removeAt(idx);
+                                    });
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(2),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.black87,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(Icons.close, size: 14, color: Colors.redAccent),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                      // 2. Newly Captured Photos
+                      ..._capturedPhotos.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final file = entry.value;
+
+                        return Container(
+                          width: 76,
+                          margin: const EdgeInsets.only(right: 8),
+                          child: Stack(
+                            children: [
+                              GestureDetector(
+                                onTap: () {
+                                  PhotoViewerDialog.show(
+                                    context,
+                                    localFilePath: file.path,
+                                  );
+                                },
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Container(
+                                    width: 76,
+                                    height: 76,
+                                    color: const Color(0xFF141F2C),
+                                    child: Image.file(file, fit: BoxFit.cover),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                top: 2,
+                                right: 2,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    setState(() {
+                                      _capturedPhotos.removeAt(idx);
+                                    });
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(2),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.black87,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(Icons.close, size: 14, color: Colors.redAccent),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+
+              // Optional Manual Coordinate Toggle
+              InkWell(
+                onTap: () => setState(() => _showManualCoordinates = !_showManualCoordinates),
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _showManualCoordinates ? Icons.expand_less : Icons.expand_more,
+                        size: 16,
+                        color: Colors.white54,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          _showManualCoordinates ? 'Sembunyikan Input Koordinat Manual' : 'Koreksi Koordinat Manual (Opsional)',
+                          style: const TextStyle(color: Colors.white54, fontSize: 11),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              if (_showManualCoordinates) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _latController,
+                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Latitude',
+                          labelStyle: TextStyle(color: Colors.white70),
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _lngController,
+                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Longitude',
+                          labelStyle: TextStyle(color: Colors.white70),
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('BATAL', style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2E7D32),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: _isSaving ? null : _save,
+            child: _isSaving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Text('SIMPAN', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: _isSaving ? null : _save,
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }

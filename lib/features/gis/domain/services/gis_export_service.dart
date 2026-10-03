@@ -66,6 +66,16 @@ class GisExportService {
       }
     }
 
+    final waypointPhotosMap = <int, List<FieldMarkingPhoto>>{};
+    for (final w in waypoints) {
+      if (w.id != null) {
+        final feat = PointGisFeature.fromWaypoint(w);
+        if (feat.photos.isNotEmpty) {
+          waypointPhotosMap[w.id!] = feat.photos;
+        }
+      }
+    }
+
     return await _generateExportFile(
       projectId: projectId,
       projectName: projectName ?? 'Project_$projectId',
@@ -78,6 +88,7 @@ class GisExportService {
       tracks: tracks,
       trackPointsMap: trackPointsMap,
       photosMap: photosMap,
+      waypointPhotosMap: waypointPhotosMap,
     );
   }
 
@@ -94,11 +105,16 @@ class GisExportService {
     final lines = <LineFeature>[];
     final polygons = <PolygonFeature>[];
     final photosMap = <int, List<FieldMarkingPhoto>>{};
+    final waypointPhotosMap = <int, List<FieldMarkingPhoto>>{};
 
     for (final feat in features) {
       if (feat is PointGisFeature) {
         if (feat.isWaypoint && feat.underlyingWaypoint != null) {
-          waypoints.add(feat.underlyingWaypoint!);
+          final w = feat.underlyingWaypoint!;
+          waypoints.add(w);
+          if (feat.photos.isNotEmpty && w.id != null) {
+            waypointPhotosMap[w.id!] = feat.photos;
+          }
         } else if (feat.underlyingFieldMarking != null) {
           final m = feat.underlyingFieldMarking!;
           markings.add(m);
@@ -127,6 +143,7 @@ class GisExportService {
       tracks: const [],
       trackPointsMap: const {},
       photosMap: photosMap,
+      waypointPhotosMap: waypointPhotosMap,
     );
   }
 
@@ -143,6 +160,7 @@ class GisExportService {
     required List<Track> tracks,
     required Map<int, List<TrackPoint>> trackPointsMap,
     required Map<int, List<FieldMarkingPhoto>> photosMap,
+    Map<int, List<FieldMarkingPhoto>> waypointPhotosMap = const {},
   }) async {
     final exportDir = await StorageService.getExportsDirectory();
     final safeProject = projectName.replaceAll(RegExp(r'[^\w\-]'), '_');
@@ -177,6 +195,7 @@ class GisExportService {
           tracks: tracks,
           trackPointsMap: trackPointsMap,
           photosMap: photosMap,
+          waypointPhotosMap: waypointPhotosMap,
           projectName: projectName,
           isKmz: false,
         );
@@ -192,6 +211,7 @@ class GisExportService {
           tracks: tracks,
           trackPointsMap: trackPointsMap,
           photosMap: photosMap,
+          waypointPhotosMap: waypointPhotosMap,
           projectName: projectName,
           isKmz: true,
         );
@@ -200,17 +220,23 @@ class GisExportService {
         final kmlBytes = utf8.encode(kmlContent);
         archive.addFile(ArchiveFile('doc.kml', kmlBytes.length, kmlBytes));
 
-        // Add original photos into images/ folder in KMZ archive
+        // Add original photos into images/ folder in KMZ archive (both field markings and waypoints)
         final addedPhotoPaths = <String>{};
-        for (final entry in photosMap.entries) {
-          for (final photo in entry.value) {
-            final f = File(photo.filePath);
-            if (f.existsSync() && !addedPhotoPaths.contains(photo.filePath)) {
-              addedPhotoPaths.add(photo.filePath);
-              final photoBytes = await f.readAsBytes();
-              final photoName = p.basename(photo.filePath);
-              archive.addFile(ArchiveFile('images/$photoName', photoBytes.length, photoBytes));
-            }
+        final allPhotos = <FieldMarkingPhoto>[];
+        for (final list in photosMap.values) {
+          allPhotos.addAll(list);
+        }
+        for (final list in waypointPhotosMap.values) {
+          allPhotos.addAll(list);
+        }
+
+        for (final photo in allPhotos) {
+          final f = File(photo.filePath);
+          if (f.existsSync() && !addedPhotoPaths.contains(photo.filePath)) {
+            addedPhotoPaths.add(photo.filePath);
+            final photoBytes = await f.readAsBytes();
+            final photoName = p.basename(photo.filePath);
+            archive.addFile(ArchiveFile('images/$photoName', photoBytes.length, photoBytes));
           }
         }
 
@@ -238,7 +264,7 @@ class GisExportService {
       case GisExportFormat.shapefile:
         final allGisFeatures = <GisFeature>[];
         for (final w in waypoints) {
-          allGisFeatures.add(PointGisFeature.fromWaypoint(w));
+          allGisFeatures.add(PointGisFeature.fromWaypoint(w, photos: waypointPhotosMap[w.id ?? 0] ?? const []));
         }
         for (final m in fieldMarkings) {
           allGisFeatures.add(PointGisFeature.fromFieldMarking(m, photos: photosMap[m.id ?? 0] ?? const []));
@@ -258,7 +284,7 @@ class GisExportService {
       case GisExportFormat.geopackage:
         final allGisFeatures = <GisFeature>[];
         for (final w in waypoints) {
-          allGisFeatures.add(PointGisFeature.fromWaypoint(w));
+          allGisFeatures.add(PointGisFeature.fromWaypoint(w, photos: waypointPhotosMap[w.id ?? 0] ?? const []));
         }
         for (final m in fieldMarkings) {
           allGisFeatures.add(PointGisFeature.fromFieldMarking(m, photos: photosMap[m.id ?? 0] ?? const []));
@@ -400,6 +426,7 @@ class GisExportService {
     List<Track> tracks = const [],
     Map<int, List<TrackPoint>> trackPointsMap = const {},
     Map<int, List<FieldMarkingPhoto>> photosMap = const {},
+    Map<int, List<FieldMarkingPhoto>> waypointPhotosMap = const {},
     String? projectName,
     bool isKmz = false,
   }) {
@@ -439,10 +466,32 @@ class GisExportService {
       buffer.writeln('    <Folder>');
       buffer.writeln('      <name>Titik Waypoint</name>');
       for (final wp in waypoints) {
+        final photos = wp.id != null ? (waypointPhotosMap[wp.id!] ?? (photosMap[wp.id!] ?? [])) : <FieldMarkingPhoto>[];
+        final descBuf = StringBuffer();
+        if (wp.description != null && wp.description!.isNotEmpty) {
+          descBuf.writeln('<p>${_escapeXml(wp.description!)}</p>');
+        }
+        if (photos.isNotEmpty) {
+          descBuf.writeln('<div>');
+          for (final pItem in photos) {
+            final photoName = p.basename(pItem.filePath);
+            if (isKmz) {
+              descBuf.writeln('<p><img src="images/$photoName" width="300"/><br/><small>${_escapeXml(photoName)}</small></p>');
+            } else {
+              descBuf.writeln('<p>[Foto: ${_escapeXml(photoName)}]</p>');
+            }
+          }
+          descBuf.writeln('</div>');
+        }
+
         buffer.writeln('      <Placemark>');
         buffer.writeln('        <name>${_escapeXml(wp.name)}</name>');
         buffer.writeln('        <styleUrl>#waypointStyle</styleUrl>');
-        buffer.writeln('        <description>${_escapeXml(wp.description ?? "")}</description>');
+        if (photos.isNotEmpty || (wp.description != null && wp.description!.isNotEmpty)) {
+          buffer.writeln('        <description><![CDATA[${descBuf.toString()}]]></description>');
+        } else {
+          buffer.writeln('        <description></description>');
+        }
         _writeKmlExtendedData(buffer, {
           'Category': wp.category,
           if (wp.altitude != null) 'Altitude': '${wp.altitude} m',
