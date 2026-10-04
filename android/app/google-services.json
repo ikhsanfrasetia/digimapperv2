@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "10295536747",
+    "project_id": "digimapper-15f39",
+    "storage_bucket": "digimapper-15f39.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:10295536747:android:c29931b9518c79342f952e",
+        "android_client_info": {
+          "package_name": "com.ichsan.geotrack"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAWfXVbdnIgHHI08UrlVB9dLBPzcpyb5Yo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

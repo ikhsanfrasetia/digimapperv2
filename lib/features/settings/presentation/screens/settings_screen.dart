@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/providers/settings_provider.dart';
 import '../../../map/domain/providers/basemap_provider.dart';
-import '../../../tree_mapping/presentation/screens/tree_mapping_history_screen.dart';
-import '../../../tree_mapping/presentation/screens/tree_mapping_session_screen.dart';
-
+import '../../../auth/domain/providers/auth_providers.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -22,54 +20,6 @@ class SettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          const _SectionHeader(title: 'SENSUS POHON (AI TREE MAPPING)'),
-          ListTile(
-            leading: const Icon(Icons.park, color: Colors.tealAccent),
-            title: const Text('Mulai Sensus Pokok (Kamera)', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-            subtitle: const Text('Sensus baris otomatis dengan deteksi AI visual', style: TextStyle(color: Colors.white60, fontSize: 11)),
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey, size: 18),
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const TreeMappingSessionScreen(),
-                ),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.history, color: Colors.tealAccent),
-            title: const Text('Riwayat Sesi Sensus (Peta & Data)', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-            subtitle: const Text('Lihat hasil sensus dan sebaran pohon dari database lokal', style: TextStyle(color: Colors.white60, fontSize: 11)),
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey, size: 18),
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const TreeMappingHistoryScreen(),
-                ),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.radar, color: Colors.tealAccent),
-            title: const Text('Radius Deteksi Pokok Maksimum', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-            subtitle: Text(
-              '${settings.maxTreeCountingDistanceMeters.toStringAsFixed(1)} meter\nPokok di luar radius tidak menjadi kandidat perhitungan.',
-              style: const TextStyle(color: Colors.white60, fontSize: 11),
-            ),
-            isThreeLine: true,
-            trailing: const Icon(Icons.edit, size: 16, color: Colors.tealAccent),
-            onTap: () => _showEditDialog(
-              context,
-              ref,
-              'Radius Deteksi Pokok (meter)',
-              settings.maxTreeCountingDistanceMeters,
-              (val) => ref
-                  .read(settingsProvider.notifier)
-                  .setMaxTreeCountingDistance(val),
-              isDouble: true,
-            ),
-          ),
-          const Divider(color: Colors.white12, height: 24),
           const _SectionHeader(title: 'PELACAKAN & AKURASI GNSS'),
           ListTile(
             leading: const Icon(Icons.gps_fixed, color: Colors.amberAccent),
@@ -126,6 +76,90 @@ class SettingsScreen extends ConsumerWidget {
             ),
             trailing: const Icon(Icons.delete_sweep, color: Colors.orangeAccent, size: 18),
             onTap: () => _confirmClearCache(context, ref),
+          ),
+          const Divider(color: Colors.white12, height: 24),
+          const _SectionHeader(title: 'AKUN & LISENSI DIGIMAPPER'),
+          Consumer(
+            builder: (context, ref, _) {
+              final authUser = ref.watch(authStateProvider).value;
+              final license = ref.watch(currentLicenseProvider).value;
+              final installId = ref.watch(installationIdProvider).value;
+
+              final email = authUser?.email ?? 'Tidak terhubung';
+              final isVerified = authUser?.emailVerified ?? false;
+
+              String licenseText = 'Belum Ada Lisensi Aktif';
+              Color licenseColor = Colors.orangeAccent;
+              if (license != null && license.isValid) {
+                licenseText = 'TRIAL (AKTIF — ${license.remainingDays} Hari Tersisa)';
+                licenseColor = const Color(0xFF10B981);
+              }
+
+              final maskedDevId = (installId != null && installId.length > 8)
+                  ? 'dev_${installId.substring(0, 8)}...'
+                  : 'dev_unknown';
+
+              return Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.account_circle_outlined, color: Colors.tealAccent),
+                    title: Text(email, style: const TextStyle(color: Colors.white, fontSize: 13.5)),
+                    subtitle: Text(
+                      isVerified ? 'Email Terverifikasi' : 'Email Belum Terverifikasi',
+                      style: TextStyle(
+                        color: isVerified ? const Color(0xFF10B981) : Colors.amberAccent,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.verified_user_outlined, color: Colors.tealAccent),
+                    title: const Text('Status Lisensi', style: TextStyle(color: Colors.white, fontSize: 13.5)),
+                    subtitle: Text(
+                      licenseText,
+                      style: TextStyle(color: licenseColor, fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.phonelink_setup_outlined, color: Colors.tealAccent),
+                    title: const Text('Identitas Perangkat (ID)', style: TextStyle(color: Colors.white, fontSize: 13.5)),
+                    subtitle: Text(
+                      maskedDevId,
+                      style: const TextStyle(color: Colors.white60, fontSize: 11, fontFamily: 'monospace'),
+                    ),
+                  ),
+                  if (authUser != null)
+                    ListTile(
+                      leading: const Icon(Icons.logout, color: Color(0xFFEF4444)),
+                      title: const Text('Keluar dari Akun (Logout)', style: TextStyle(color: Color(0xFFEF4444), fontSize: 13.5, fontWeight: FontWeight.w600)),
+                      onTap: () async {
+                        final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            backgroundColor: const Color(0xFF1E293B),
+                            title: const Text('Konfirmasi Keluar', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                            content: const Text('Apakah Anda yakin ingin keluar dari akun DigiMapper?', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13)),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(ctx).pop(false),
+                                child: const Text('Batal', style: TextStyle(color: Color(0xFF94A3B8))),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.of(ctx).pop(true),
+                                child: const Text('Keluar', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
+                              ),
+                            ],
+                          ),
+                        );
+
+                        if (confirm == true) {
+                          await ref.read(authRepositoryProvider).signOut();
+                        }
+                      },
+                    ),
+                ],
+              );
+            },
           ),
           const Divider(color: Colors.white12, height: 24),
           const _SectionHeader(title: 'TENTANG APLIKASI'),

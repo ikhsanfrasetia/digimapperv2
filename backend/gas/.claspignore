@@ -1,0 +1,11 @@
+# Ignore all test and doc files
+**/**
+!appsscript.json
+!Config.gs
+!FirestoreAuth.gs
+!FirestoreClient.gs
+!PollerService.gs
+!EmailService.gs
+!WebApp.gs
+!MigrateLicenseSeats.gs
+!ReviewPage.html

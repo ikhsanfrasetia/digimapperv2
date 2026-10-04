@@ -1,0 +1,151 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // HELPER FUNCTIONS
+    // =========================================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isAuthenticated() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidUuidV4(str) {
+      return str is string && str.matches('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+    }
+
+    function isValidDeviceInfo(dev) {
+      return dev is map
+        && dev.keys().hasOnly(['deviceModel', 'osVersion', 'appVersion', 'installationId'])
+        && dev.deviceModel is string
+        && dev.osVersion is string
+        && dev.appVersion is string
+        && isValidUuidV4(dev.installationId);
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function getUserCustomerId() {
+      return isAuthenticated() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? getUserData().customerId
+        : null;
+    }
+
+    function isMemberOfCustomer(customerId) {
+      return customerId != null && getUserCustomerId() == customerId;
+    }
+
+    // =========================================================================
+    // 1. USERS COLLECTION (users/{userId})
+    // =========================================================================
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'userId', 'email', 'displayName', 'contactPhone', 'role',
+          'customerId', 'activeLicenseId', 'createdAt'
+        ])
+        && request.resource.data.userId == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == 'USER'
+        && request.resource.data.customerId == null
+        && request.resource.data.activeLicenseId == null
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'contactPhone']);
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 2. CUSTOMERS COLLECTION (customers/{customerId})
+    // =========================================================================
+    match /customers/{customerId} {
+      allow read: if isMemberOfCustomer(customerId);
+      allow create, update, delete: if false; // Mutasi eksklusif via Backend GAS
+    }
+
+    // =========================================================================
+    // 3. TRIAL REQUESTS COLLECTION (trial_requests/{requestId})
+    // =========================================================================
+    match /trial_requests/{requestId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+
+      allow create: if isEmailVerified()
+        && request.resource.data.keys().hasOnly([
+          'requestId', 'userId', 'contactEmail', 'customerName', 'estateName',
+          'contactPerson', 'contactPhone', 'purpose', 'requestedDurationDays',
+          'requestedAt', 'deviceInfo', 'status', 'notificationStatus',
+          'notificationAttemptCount', 'notificationTokenId', 'customerId', 'licenseId'
+        ])
+        && request.resource.data.requestId == requestId
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.contactEmail == request.auth.token.email
+        && request.resource.data.status == 'PENDING_APPROVAL'
+        && request.resource.data.notificationStatus == 'PENDING'
+        && request.resource.data.notificationAttemptCount == 0
+        && request.resource.data.notificationTokenId == null
+        && request.resource.data.customerId == null
+        && request.resource.data.licenseId == null
+        && request.resource.data.requestedDurationDays is int
+        && request.resource.data.requestedDurationDays >= 1
+        && request.resource.data.requestedDurationDays <= 90
+        && request.resource.data.requestedAt is timestamp
+        && request.resource.data.requestedAt == request.time
+        && isValidDeviceInfo(request.resource.data.deviceInfo);
+
+      allow update, delete: if false; // Transisi status eksklusif via Backend GAS
+    }
+
+    // =========================================================================
+    // 4. LICENSES COLLECTION (licenses/{licenseId})
+    // PM Decision: Option A — Strict User Isolation
+    // =========================================================================
+    match /licenses/{licenseId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create, update, delete: if false; // Mutasi eksklusif via Backend GAS
+    }
+
+    // =========================================================================
+    // 5. DEVICES COLLECTION (devices/{deviceId})
+    // PM Decision: Option A — Strict User Isolation
+    // =========================================================================
+    match /devices/{deviceId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create, update, delete: if false; // Mutasi eksklusif via Backend GAS
+    }
+
+    // =========================================================================
+    // 6. APPROVAL TOKENS (approval_tokens/{tokenId}) — PRIVATE BACKEND
+    // =========================================================================
+    match /approval_tokens/{tokenId} {
+      allow read, write: if false; // 100% TERLARANG BAGI SELURUH KLIEN MOBILE
+    }
+
+    // =========================================================================
+    // 7. APPROVAL LOGS (approval_logs/{logId}) — PRIVATE AUDIT TRAIL
+    // =========================================================================
+    match /approval_logs/{logId} {
+      allow read, write: if false; // 100% TERLARANG BAGI SELURUH KLIEN MOBILE
+    }
+
+    // =========================================================================
+    // 8. GLOBAL DEFAULT DENY (Wildcard Catch-All)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

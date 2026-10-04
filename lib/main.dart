@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/services/firebase_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/map/presentation/screens/map_screen.dart';
 import 'features/data_hub/presentation/screens/data_hub_screen.dart';
 import 'features/gnss/presentation/screens/gnss_dashboard_screen.dart';
 import 'features/settings/presentation/screens/settings_screen.dart';
+import 'features/auth/domain/services/device_identity_service.dart';
 import 'features/splash/presentation/screens/splash_screen.dart';
 import 'features/tracking/domain/services/background_tracking_service.dart';
 import 'package:geolocator/geolocator.dart';
@@ -14,7 +16,9 @@ final navigationTabIndexProvider = StateProvider<int>((ref) => 0);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await FirebaseService.initialize();
   await BackgroundTrackingService.initialize();
+  await DeviceIdentityService.initialize();
   runApp(const ProviderScope(child: DigiMapperApp()));
 }
 

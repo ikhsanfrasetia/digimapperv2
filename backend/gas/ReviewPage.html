@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>DigiMapper — Admin Review Portal</title>
+  <style>
+    :root {
+      --bg-main: #0B0F19;
+      --bg-card: #151D2E;
+      --bg-input: #1E293B;
+      --border-color: #334155;
+      --text-main: #F8FAFC;
+      --text-muted: #94A3B8;
+      --primary: #10B981;
+      --primary-hover: #059669;
+      --danger: #EF4444;
+      --danger-hover: #DC2626;
+      --warning: #F59E0B;
+      --info: #3B82F6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { background-color: var(--bg-main); color: var(--text-main); padding: 24px 16px; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; }
+    .container { width: 100%; max-width: 720px; background: var(--bg-card); border-radius: 16px; border: 1px solid var(--border-color); overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5); }
+    .header { background: #0F172A; padding: 24px 28px; border-bottom: 3px solid var(--primary); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .header-title h1 { font-size: 20px; font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px; }
+    .header-title p { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+    .badge { display: inline-block; background: rgba(16, 185, 129, 0.15); color: var(--primary); border: 1px solid rgba(16, 185, 129, 0.3); font-size: 11px; font-weight: 700; padding: 6px 12px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px; }
+    
+    .content { padding: 28px; }
+    .section { margin-bottom: 24px; }
+    .section-title { font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; gap: 6px; }
+    
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+    
+    .field-card { background: var(--bg-input); padding: 12px 14px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.05); }
+    .field-label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; }
+    .field-val { font-size: 13.5px; font-weight: 600; color: #FFFFFF; word-break: break-word; }
+    
+    .purpose-box { background: var(--bg-input); border-left: 3px solid var(--info); padding: 14px; border-radius: 0 8px 8px 0; font-size: 13px; color: #CBD5E1; line-height: 1.5; font-style: italic; }
+    
+    .form-group { margin-bottom: 16px; }
+    .form-label { display: block; font-size: 12px; font-weight: 600; color: #E2E8F0; margin-bottom: 6px; }
+    .form-control { width: 100%; padding: 10px 14px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 8px; color: #FFFFFF; font-size: 14px; transition: border-color 0.2s; }
+    .form-control:focus { outline: none; border-color: var(--primary); }
+    
+    .radio-group { display: flex; gap: 12px; margin-top: 6px; flex-wrap: wrap; }
+    .radio-label { display: flex; align-items: center; gap: 8px; background: var(--bg-input); padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border-color); cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.2s; }
+    .radio-label:hover { border-color: var(--primary); }
+    .radio-label input[type="radio"] { accent-color: var(--primary); }
+    
+    .action-row { display: flex; gap: 12px; margin-top: 28px; }
+    .btn { flex: 1; padding: 14px 20px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; border: none; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .btn-primary { background: var(--primary); color: #FFFFFF; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-danger { background: var(--danger); color: #FFFFFF; }
+    .btn-danger:hover { background: var(--danger-hover); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    
+    /* Modal styles */
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.75); backdrop-filter: blur(4px); z-index: 100; justify-content: center; align-items: center; padding: 16px; }
+    .modal-overlay.active { display: flex; }
+    .modal-card { background: var(--bg-card); width: 100%; max-width: 480px; border-radius: 16px; border: 1px solid var(--border-color); padding: 24px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5); }
+    .modal-header { font-size: 16px; font-weight: 700; color: #FFFFFF; margin-bottom: 12px; }
+    .modal-desc { font-size: 13px; color: var(--text-muted); margin-bottom: 18px; line-height: 1.4; }
+    
+    .status-msg { margin-top: 16px; padding: 12px; border-radius: 8px; font-size: 13px; display: none; }
+    .status-msg.error { display: block; background: rgba(239, 68, 68, 0.15); border: 1px solid var(--danger); color: #FCA5A5; }
+    .status-msg.success { display: block; background: rgba(16, 185, 129, 0.15); border: 1px solid var(--primary); color: #6EE7B7; }
+    
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container" id="mainContainer">
+    <div class="header">
+      <div class="header-title">
+        <h1>🌿 DigiMapper License Review</h1>
+        <p>Portal Verifikasi &amp; Penerbitan Lisensi Mobile GIS</p>
+      </div>
+      <span class="badge">Menunggu Keputusan</span>
+    </div>
+
+    <div class="content">
+      <!-- Section 1: Data Pemohon -->
+      <div class="section">
+        <div class="section-title">📋 Informasi Permohonan &amp; Perusahaan</div>
+        <div class="grid-2">
+          <div class="field-card">
+            <div class="field-label">ID Permohonan</div>
+            <div class="field-val"><?= requestId ?></div>
+          </div>
+          <div class="field-card">
+            <div class="field-label">Nama Perusahaan / Customer</div>
+            <div class="field-val"><?= customerName ?></div>
+          </div>
+          <div class="field-card">
+            <div class="field-label">Estate / Lokasi</div>
+            <div class="field-val"><?= estateName ?></div>
+          </div>
+          <div class="field-card">
+            <div class="field-label">Nama Kontak</div>
+            <div class="field-val"><?= contactPerson ?></div>
+          </div>
+          <div class="field-card">
+            <div class="field-label">Email Pemohon</div>
+            <div class="field-val"><?= contactEmail ?></div>
+          </div>
+          <div class="field-card">
+            <div class="field-label">No. Telepon / WA</div>
+            <div class="field-val"><?= contactPhone ?></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 2: Data Perangkat -->
+      <div class="section">
+        <div class="section-title">📱 Perangkat &amp; Aplikasi</div>
+        <div class="grid-2">
+          <div class="field-card">
+            <div class="field-label">Model Perangkat</div>
+            <div class="field-val"><?= deviceModel ?></div>
+          </div>
+          <div class="field-card">
+            <div class="field-label">Sistem Operasi</div>
+            <div class="field-val"><?= osVersion ?></div>
+          </div>
+          <div class="field-card">
+            <div class="field-label">Versi DigiMapper</div>
+            <div class="field-val"><?= appVersion ?></div>
+          </div>
+          <div class="field-card">
+            <div class="field-label">Waktu Pengajuan</div>
+            <div class="field-val"><?= requestedAt ?></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 3: Tujuan Penggunaan -->
+      <div class="section">
+        <div class="section-title">🎯 Tujuan Penggunaan</div>
+        <div class="purpose-box"><?= purpose ?></div>
+      </div>
+
+      <!-- Section 4: Konfigurasi Lisensi -->
+      <div class="section">
+        <div class="section-title">⚙️ Konfigurasi Provisioning Lisensi</div>
+        
+        <div class="form-group">
+          <label class="form-label">Binding Customer:</label>
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" name="customerMode" value="NEW" checked onchange="toggleCustomerMode()">
+              Customer Baru (Auto-generate ID)
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="customerMode" value="EXISTING" onchange="toggleCustomerMode()">
+              Hubungkan ke Customer ID Eksisting
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group hidden" id="existingCustomerField">
+          <label class="form-label" for="existingCustomerId">Masukkan Customer ID Eksisting:</label>
+          <input type="text" id="existingCustomerId" class="form-control" placeholder="Contoh: cust_4f92a10b8c">
+          <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Backend akan memvalidasi keberadaan dokumen customer sebelum mengikat lisensi.</p>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Durasi Lisensi Trial:</label>
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" name="durationDays" value="14" onchange="toggleDurationCustom()">
+              14 Hari
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="durationDays" value="30" checked onchange="toggleDurationCustom()">
+              30 Hari (Default)
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="durationDays" value="60" onchange="toggleDurationCustom()">
+              60 Hari
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="durationDays" value="CUSTOM" onchange="toggleDurationCustom()">
+              Kustom
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group hidden" id="customDurationField">
+          <label class="form-label" for="customDurationInput">Durasi Kustom (Hari, 1-90):</label>
+          <input type="number" id="customDurationInput" class="form-control" min="1" max="90" value="30">
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="action-row">
+        <button type="button" class="btn btn-danger" onclick="openConfirmationModal('REJECT')">
+          ❌ Tolak Permohonan
+        </button>
+        <button type="button" class="btn btn-primary" onclick="openConfirmationModal('APPROVE')">
+          ✅ Setujui &amp; Terbitkan Lisensi
+        </button>
+      </div>
+
+      <div id="pageError" class="status-msg"></div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div class="modal-overlay" id="confirmModal">
+    <div class="modal-card">
+      <div class="modal-header" id="modalTitle">Konfirmasi Otorisasi Admin</div>
+      <div class="modal-desc" id="modalDesc">Masukkan Admin Passkey untuk memverifikasi tindakan ini.</div>
+
+      <div class="form-group hidden" id="rejectionReasonGroup">
+        <label class="form-label" for="rejectionReason">Alasan Penolakan (Wajib):</label>
+        <textarea id="rejectionReason" class="form-control" rows="3" placeholder="Masukkan alasan penolakan untuk arsip audit..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="adminPasskey">Admin Passkey:</label>
+        <input type="password" id="adminPasskey" class="form-control" placeholder="••••••••••••••••" autocomplete="off">
+      </div>
+
+      <div id="modalError" class="status-msg"></div>
+
+      <div class="action-row" style="margin-top: 18px;">
+        <button type="button" class="btn" style="background: var(--bg-input); color: #FFFFFF;" onclick="closeConfirmationModal()" id="btnCancel">
+          Batal
+        </button>
+        <button type="button" class="btn btn-primary" id="btnConfirmAction" onclick="submitDecision()">
+          Konfirmasi
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Session Variables -->
+  <input type="hidden" id="rawToken" value="<?= token ?>">
+  <input type="hidden" id="rawNonce" value="<?= nonce ?>">
+  <input type="hidden" id="rawRequestId" value="<?= requestId ?>">
+
+  <script>
+    let currentAction = 'APPROVE';
+
+    function toggleCustomerMode() {
+      const mode = document.querySelector('input[name="customerMode"]:checked').value;
+      const field = document.getElementById('existingCustomerField');
+      if (mode === 'EXISTING') {
+        field.classList.remove('hidden');
+      } else {
+        field.classList.add('hidden');
+      }
+    }
+
+    function toggleDurationCustom() {
+      const val = document.querySelector('input[name="durationDays"]:checked').value;
+      const field = document.getElementById('customDurationField');
+      if (val === 'CUSTOM') {
+        field.classList.remove('hidden');
+      } else {
+        field.classList.add('hidden');
+      }
+    }
+
+    function openConfirmationModal(action) {
+      currentAction = action;
+      const modal = document.getElementById('confirmModal');
+      const title = document.getElementById('modalTitle');
+      const desc = document.getElementById('modalDesc');
+      const rejGroup = document.getElementById('rejectionReasonGroup');
+      const btnConfirm = document.getElementById('btnConfirmAction');
+      const errBox = document.getElementById('modalError');
+      errBox.classList.remove('error', 'success');
+      errBox.style.display = 'none';
+
+      if (action === 'APPROVE') {
+        title.innerText = '✅ Konfirmasi Persetujuan Lisensi';
+        desc.innerText = 'Tindakan ini akan membuat Customer Record, License Record (Status: ACTIVE), Device Binding, dan mengikat entitas user secara atomik.';
+        rejGroup.classList.add('hidden');
+        btnConfirm.className = 'btn btn-primary';
+        btnConfirm.innerText = 'Setujui & Terbitkan';
+      } else {
+        title.innerText = '❌ Konfirmasi Penolakan Permohonan';
+        desc.innerText = 'Tindakan ini akan menandai permohonan sebagai REJECTED dan mengarsipkan alasan penolakan dalam audit log.';
+        rejGroup.classList.remove('hidden');
+        btnConfirm.className = 'btn btn-danger';
+        btnConfirm.innerText = 'Konfirmasi Tolak';
+      }
+
+      modal.classList.add('active');
+      document.getElementById('adminPasskey').value = '';
+      document.getElementById('adminPasskey').focus();
+    }
+
+    function closeConfirmationModal() {
+      document.getElementById('confirmModal').classList.remove('active');
+    }
+
+    function submitDecision() {
+      const passkey = document.getElementById('adminPasskey').value;
+      const errBox = document.getElementById('modalError');
+      errBox.classList.remove('error', 'success');
+      errBox.style.display = 'none';
+
+      if (!passkey || passkey.trim() === '') {
+        errBox.innerText = 'Admin passkey wajib diisi.';
+        errBox.classList.add('error');
+        errBox.style.display = 'block';
+        return;
+      }
+
+      let rejectionReason = '';
+      if (currentAction === 'REJECT') {
+        rejectionReason = document.getElementById('rejectionReason').value.trim();
+        if (!rejectionReason) {
+          errBox.innerText = 'Alasan penolakan wajib diisi.';
+          errBox.classList.add('error');
+          errBox.style.display = 'block';
+          return;
+        }
+      }
+
+      let customerMode = 'NEW';
+      let existingCustomerId = '';
+      let durationDays = 30;
+
+      if (currentAction === 'APPROVE') {
+        customerMode = document.querySelector('input[name="customerMode"]:checked').value;
+        if (customerMode === 'EXISTING') {
+          existingCustomerId = document.getElementById('existingCustomerId').value.trim();
+          if (!existingCustomerId) {
+            errBox.innerText = 'Customer ID eksisting wajib diisi.';
+            errBox.classList.add('error');
+            errBox.style.display = 'block';
+            return;
+          }
+        }
+
+        const durChoice = document.querySelector('input[name="durationDays"]:checked').value;
+        if (durChoice === 'CUSTOM') {
+          const customVal = document.getElementById('customDurationInput').value;
+          durationDays = Number(customVal);
+        } else {
+          durationDays = Number(durChoice);
+        }
+
+        if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 90) {
+          errBox.innerText = 'Durasi lisensi harus berupa bilangan bulat antara 1 hingga 90 hari.';
+          errBox.classList.add('error');
+          errBox.style.display = 'block';
+          return;
+        }
+      }
+
+      const payload = {
+        token: document.getElementById('rawToken').value,
+        nonce: document.getElementById('rawNonce').value,
+        requestId: document.getElementById('rawRequestId').value,
+        action: currentAction,
+        passkey: passkey,
+        customerMode: customerMode,
+        existingCustomerId: existingCustomerId,
+        durationDays: durationDays,
+        rejectionReason: rejectionReason
+      };
+
+      const btnConfirm = document.getElementById('btnConfirmAction');
+      const btnCancel = document.getElementById('btnCancel');
+      btnConfirm.disabled = true;
+      btnCancel.disabled = true;
+      btnConfirm.innerText = 'Memproses Transaksi...';
+
+      google.script.run
+        .withSuccessHandler(function(response) {
+          const data = typeof response === 'string' ? JSON.parse(response) : response;
+          if (data && data.success) {
+            closeConfirmationModal();
+            const container = document.getElementById('mainContainer');
+            const title = currentAction === 'APPROVE' ? 'Lisensi Berhasil Diterbitkan!' : 'Permohonan Ditolak';
+            const badgeClass = currentAction === 'APPROVE' ? 'style="color:#10B981;"' : 'style="color:#EF4444;"';
+            
+            let detailsHtml = '';
+            if (currentAction === 'APPROVE') {
+              detailsHtml = `
+                <div style="background: var(--bg-input); padding: 16px; border-radius: 8px; margin: 20px 0; text-align: left;">
+                  <p><strong>License ID:</strong> ${data.licenseId || '-'}</p>
+                  <p><strong>Customer ID:</strong> ${data.customerId || '-'}</p>
+                  <p><strong>License Key:</strong> <code>${data.licenseKey || '-'}</code></p>
+                  <p><strong>Status:</strong> <span ${badgeClass}>ACTIVE</span></p>
+                  <p><strong>Masa Berlaku:</strong> ${data.durationDays} Hari (s.d. ${data.expiresAt || '-'})</p>
+                </div>
+              `;
+            } else {
+              detailsHtml = `
+                <div style="background: var(--bg-input); padding: 16px; border-radius: 8px; margin: 20px 0; text-align: left;">
+                  <p><strong>Request ID:</strong> ${data.requestId || '-'}</p>
+                  <p><strong>Status:</strong> <span ${badgeClass}>REJECTED</span></p>
+                  <p><strong>Alasan:</strong> ${data.rejectionReason || '-'}</p>
+                </div>
+              `;
+            }
+
+            container.innerHTML = `
+              <div style="padding: 40px 24px; text-align: center;">
+                <h2 style="color: #FFFFFF; margin-bottom: 12px;">${title}</h2>
+                <p style="color: var(--text-muted); font-size: 14px;">${data.message || 'Transaksi telah berhasil dicatat secara atomik di database Firestore.'}</p>
+                ${detailsHtml}
+                <p style="font-size: 12px; color: var(--text-muted); margin-top: 24px;">Halaman ini dapat ditutup dengan aman.</p>
+              </div>
+            `;
+          } else {
+            btnConfirm.disabled = false;
+            btnCancel.disabled = false;
+            btnConfirm.innerText = currentAction === 'APPROVE' ? 'Setujui & Terbitkan' : 'Konfirmasi Tolak';
+            errBox.innerText = (data && data.error) || 'Terjadi kesalahan pemrosesan.';
+            errBox.classList.add('error');
+            errBox.style.display = 'block';
+          }
+        })
+        .withFailureHandler(function(err) {
+          btnConfirm.disabled = false;
+          btnCancel.disabled = false;
+          btnConfirm.innerText = currentAction === 'APPROVE' ? 'Setujui & Terbitkan' : 'Konfirmasi Tolak';
+          errBox.innerText = 'Gagal memproses ke server: ' + (err.message || err);
+          errBox.classList.add('error');
+          errBox.style.display = 'block';
+        })
+        .processReviewAction(payload);
+    }
+  </script>
+</body>
+</html>

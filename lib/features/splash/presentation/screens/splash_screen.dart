@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../main.dart';
+import '../../../auth/presentation/screens/app_gate_screen.dart';
 
 /// Plantation Field GIS Animated Splash Screen for DigiMapper.
 /// Features high-resolution oil palm plantation background,
@@ -75,11 +75,11 @@ class _DigiMapperSplashScreenState extends ConsumerState<DigiMapperSplashScreen>
 
     if (!mounted) return;
 
-    // Smooth fade transition to MainScreen
+    // Smooth fade transition to AppGateScreen
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 250),
-        pageBuilder: (context, animation, secondaryAnimation) => const MainScreen(),
+        pageBuilder: (context, animation, secondaryAnimation) => const AppGateScreen(),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(
             opacity: animation,

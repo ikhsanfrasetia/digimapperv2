@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'helpers/test_db_helper.dart';
 
 import 'package:geotrack/features/map/data/persistent_tile_cache_store.dart';
@@ -163,9 +164,11 @@ void main() {
 
   setUpAll(() {
     TestDbHelper.initTestSqflite();
+    SharedPreferences.setMockInitialValues({});
   });
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     tempDir = await Directory.systemTemp.createTemp('digimapper_tile_hardening_test_');
     testStore = PersistentTileCacheStore(
       customDirectoryPath: tempDir.path,
