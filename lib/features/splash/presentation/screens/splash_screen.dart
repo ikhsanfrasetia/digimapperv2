@@ -111,10 +111,13 @@ class _DigiMapperSplashScreenState extends ConsumerState<DigiMapperSplashScreen>
           children: [
             // 1. High-Resolution Plantation Field Background
             Image.asset(
-              'assets/branding/digimapper_splash_background.jpg',
+              'assets/branding/digimapper_splash_background.png',
               fit: BoxFit.cover,
               width: double.infinity,
               height: double.infinity,
+              errorBuilder: (context, error, stackTrace) => Container(
+                color: const Color(0xFF116834),
+              ),
             ),
 
             // 2. Foreground Branding & Content Area
