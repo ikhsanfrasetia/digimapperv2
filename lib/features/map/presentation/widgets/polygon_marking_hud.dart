@@ -31,16 +31,16 @@ class PolygonMarkingHud extends ConsumerWidget {
           margin: const EdgeInsets.only(top: 60, left: 12, right: 12),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xEE0A121D),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: markingState.validationError != null
-                  ? Colors.redAccent
-                  : Colors.tealAccent.withValues(alpha: 0.6),
-              width: 1.5,
+                  ? const Color(0xFFEF4444)
+                  : const Color(0xFFE2E8F0),
+              width: 1.0,
             ),
             boxShadow: const [
-              BoxShadow(color: Colors.black87, blurRadius: 10, offset: Offset(0, 4)),
+              BoxShadow(color: Color(0x180F172A), blurRadius: 16, offset: Offset(0, 4)),
             ],
           ),
           child: Column(
@@ -55,20 +55,20 @@ class PolygonMarkingHud extends ConsumerWidget {
                     children: [
                       Container(
                         padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: Colors.teal.withValues(alpha: 0.3),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFECFDF5),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.edit_location_alt, color: Colors.tealAccent, size: 16),
+                        child: const Icon(Icons.edit_location_alt, color: Color(0xFF10B981), size: 16),
                       ),
                       const SizedBox(width: 8),
                       const Text(
                         'POLYGON MARKING MODE',
                         style: TextStyle(
-                          color: Colors.tealAccent,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          letterSpacing: 0.8,
+                          color: Color(0xFF0F172A),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                          letterSpacing: 0.5,
                         ),
                       ),
                     ],
@@ -86,13 +86,13 @@ class PolygonMarkingHud extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
                             color: markingState.isAutoSnapEnabled
-                                ? Colors.tealAccent.withValues(alpha: 0.2)
-                                : Colors.white10,
+                                ? const Color(0xFFECFDF5)
+                                : const Color(0xFFF1F5F9),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: markingState.isAutoSnapEnabled
-                                  ? Colors.tealAccent
-                                  : Colors.white24,
+                                  ? const Color(0xFF10B981)
+                                  : const Color(0xFFCBD5E1),
                               width: 1,
                             ),
                           ),
@@ -103,18 +103,18 @@ class PolygonMarkingHud extends ConsumerWidget {
                                 markingState.isAutoSnapEnabled
                                     ? Icons.near_me_rounded
                                     : Icons.near_me_disabled_rounded,
-                                size: 14,
+                                size: 13,
                                 color: markingState.isAutoSnapEnabled
-                                    ? Colors.tealAccent
-                                    : Colors.white38,
+                                    ? const Color(0xFF059669)
+                                    : const Color(0xFF64748B),
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 markingState.isAutoSnapEnabled ? 'SNAP ON' : 'MANUAL',
                                 style: TextStyle(
                                   color: markingState.isAutoSnapEnabled
-                                      ? Colors.tealAccent
-                                      : Colors.white60,
+                                      ? const Color(0xFF059669)
+                                      : const Color(0xFF64748B),
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -125,15 +125,15 @@ class PolygonMarkingHud extends ConsumerWidget {
                       ),
                       const SizedBox(width: 4),
                       SizedBox(
-                        width: 36,
-                        height: 36,
+                        width: 32,
+                        height: 32,
                         child: Material(
                           color: Colors.transparent,
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(18),
+                            borderRadius: BorderRadius.circular(16),
                             onTap: () => notifier.cancel(),
                             child: const Center(
-                              child: Icon(Icons.close, color: Colors.white, size: 20),
+                              child: Icon(Icons.close, color: Color(0xFF64748B), size: 18),
                             ),
                           ),
                         ),
@@ -149,17 +149,18 @@ class PolygonMarkingHud extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF141F2C),
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _metricCol('TITIK', '${markingState.pointCount}', Colors.white),
-                    Container(height: 20, width: 1, color: Colors.white24),
-                    _metricCol('LUAS AREA', markingState.formattedAreaHa, Colors.tealAccent),
-                    Container(height: 20, width: 1, color: Colors.white24),
-                    _metricCol('KELILING', markingState.formattedPerimeter, Colors.amberAccent),
+                    _metricCol('TITIK', '${markingState.pointCount}', const Color(0xFF0F172A)),
+                    Container(height: 20, width: 1, color: const Color(0xFFE2E8F0)),
+                    _metricCol('LUAS AREA', markingState.formattedAreaHa, const Color(0xFF059669)),
+                    Container(height: 20, width: 1, color: const Color(0xFFE2E8F0)),
+                    _metricCol('KELILING', markingState.formattedPerimeter, const Color(0xFFD97706)),
                   ],
                 ),
               ),
@@ -170,18 +171,18 @@ class PolygonMarkingHud extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.redAccent.withValues(alpha: 0.2),
+                    color: const Color(0xFFFEF2F2),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.redAccent, width: 0.8),
+                    border: Border.all(color: const Color(0xFFEF4444), width: 0.8),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 14),
+                      const Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 14),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           markingState.validationError!,
-                          style: const TextStyle(color: Colors.redAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                          style: const TextStyle(color: Color(0xFFEF4444), fontSize: 10, fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
@@ -219,10 +220,12 @@ class PolygonMarkingHud extends ConsumerWidget {
                       }
                     },
                     icon: const Icon(Icons.my_location, size: 14),
-                    label: const Text('Mark GPS', style: TextStyle(fontSize: 11)),
+                    label: const Text('Mark GPS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E88E5),
+                      backgroundColor: const Color(0xFF0284C7),
                       foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     ),
                   ),
@@ -232,10 +235,11 @@ class PolygonMarkingHud extends ConsumerWidget {
                     OutlinedButton.icon(
                       onPressed: () => notifier.undoPoint(),
                       icon: const Icon(Icons.undo, size: 14),
-                      label: const Text('Undo', style: TextStyle(fontSize: 11)),
+                      label: const Text('Undo', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.amberAccent,
-                        side: const BorderSide(color: Colors.amberAccent),
+                        foregroundColor: const Color(0xFF475569),
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       ),
                     ),
@@ -248,17 +252,19 @@ class PolygonMarkingHud extends ConsumerWidget {
                         if (!ok && ref.read(polygonMarkingProvider).validationError != null) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              backgroundColor: Colors.redAccent,
+                              backgroundColor: const Color(0xFFEF4444),
                               content: Text(ref.read(polygonMarkingProvider).validationError!),
                             ),
                           );
                         }
                       },
                       icon: const Icon(Icons.done_all, size: 14),
-                      label: const Text('End Polygon', style: TextStyle(fontSize: 11)),
+                      label: const Text('End Polygon', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.teal,
+                        backgroundColor: const Color(0xFF0D9488),
                         foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       ),
                     ),
@@ -276,8 +282,10 @@ class PolygonMarkingHud extends ConsumerWidget {
                       icon: const Icon(Icons.save, size: 14),
                       label: const Text('SIMPAN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF00E676),
-                        foregroundColor: Colors.black87,
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                       ),
                     ),
@@ -286,7 +294,7 @@ class PolygonMarkingHud extends ConsumerWidget {
                   if (markingState.pointCount > 0)
                     TextButton(
                       onPressed: () => notifier.clearAll(),
-                      child: const Text('Clear', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                      child: const Text('Clear', style: TextStyle(color: Color(0xFFEF4444), fontSize: 11, fontWeight: FontWeight.w600)),
                     ),
                 ],
               ),
@@ -301,7 +309,7 @@ class PolygonMarkingHud extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 8, fontWeight: FontWeight.bold)),
+        Text(label, style: const TextStyle(color: Color(0xFF64748B), fontSize: 8.5, fontWeight: FontWeight.bold)),
         const SizedBox(height: 1),
         Text(value, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
       ],
@@ -325,7 +333,7 @@ class PolygonMarkingHud extends ConsumerWidget {
     return Text(
       text,
       textAlign: TextAlign.center,
-      style: const TextStyle(color: Colors.white70, fontSize: 10),
+      style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5, fontWeight: FontWeight.w500),
     );
   }
 }

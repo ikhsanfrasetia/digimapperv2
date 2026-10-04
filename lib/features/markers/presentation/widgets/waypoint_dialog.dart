@@ -114,7 +114,7 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Kamera / Galeri tidak dapat diakses: $e'),
-            backgroundColor: Colors.orange[800],
+            backgroundColor: const Color(0xFFEF4444),
             duration: const Duration(seconds: 3),
           ),
         );
@@ -128,7 +128,10 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
 
     if (lat == null || lng == null || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nilai Latitude (-90..90) atau Longitude (-180..180) tidak valid')),
+        const SnackBar(
+          content: Text('Nilai Latitude (-90..90) atau Longitude (-180..180) tidak valid'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
       );
       return;
     }
@@ -205,7 +208,7 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Waypoint "$name" berhasil disimpan$photoCountText'),
-          backgroundColor: const Color(0xFF2E7D32),
+          backgroundColor: const Color(0xFF059669),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -220,24 +223,27 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
 
     return SafeArea(
       child: AlertDialog(
-        backgroundColor: const Color(0xFF101820),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Colors.amberAccent, width: 1.2),
+          borderRadius: BorderRadius.circular(16),
         ),
+        titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+        contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: Colors.amber.withValues(alpha: 0.2),
+              decoration: const BoxDecoration(
+                color: Color(0xFFECFDF5),
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                isEditing ? Icons.edit_location_alt : Icons.add_location_alt,
-                color: Colors.amberAccent,
-                size: 20,
+                isEditing ? Icons.edit_location_alt_rounded : Icons.add_location_alt_rounded,
+                color: const Color(0xFF10B981),
+                size: 18,
               ),
             ),
             const SizedBox(width: 10),
@@ -245,8 +251,8 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
               child: Text(
                 isEditing ? 'Edit Waypoint' : 'Buat Waypoint',
                 style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A),
+                  fontWeight: FontWeight.w700,
                   fontSize: 16,
                 ),
                 overflow: TextOverflow.ellipsis,
@@ -263,22 +269,22 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E2832),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white12),
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Row(
                       children: [
-                        Icon(Icons.location_on, size: 16, color: Colors.tealAccent),
+                        Icon(Icons.location_on_rounded, size: 15, color: Color(0xFF10B981)),
                         SizedBox(width: 6),
                         Text(
                           'LOKASI TERPILIH',
                           style: TextStyle(
-                            color: Colors.tealAccent,
-                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF10B981),
+                            fontWeight: FontWeight.w700,
                             fontSize: 11,
                             letterSpacing: 0.5,
                           ),
@@ -289,17 +295,21 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                     Text(
                       '${latVal.toStringAsFixed(6)}, ${lngVal.toStringAsFixed(6)}',
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
+                        color: Color(0xFF0F172A),
+                        fontSize: 13.5,
                         fontFamily: 'monospace',
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     if (widget.initialAlt != null || widget.initialAccuracy != null) ...[
                       const SizedBox(height: 4),
                       Text(
                         '${widget.initialAlt != null ? 'Elevasi: ${widget.initialAlt!.toStringAsFixed(1)}m' : ''} ${widget.initialAccuracy != null ? '• Akurasi: ±${widget.initialAccuracy!.toStringAsFixed(1)}m' : ''}',
-                        style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+                        style: const TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ],
                   ],
@@ -310,16 +320,31 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
               // Waypoint Name
               TextField(
                 controller: _nameController,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-                decoration: const InputDecoration(
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                decoration: InputDecoration(
                   labelText: 'Nama Waypoint / Titik',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  border: OutlineInputBorder(),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
                   focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: Colors.amberAccent, width: 1.5),
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
                   ),
                   isDense: true,
-                  prefixIcon: Icon(Icons.label, size: 18, color: Colors.amberAccent),
+                  prefixIcon: const Icon(Icons.label_outline_rounded, size: 18, color: Color(0xFF64748B)),
                 ),
               ),
               const SizedBox(height: 12),
@@ -327,17 +352,32 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
               // Category Dropdown
               DropdownButtonFormField<MarkerCategory>(
                 initialValue: _selectedCategory,
-                dropdownColor: const Color(0xFF1E2832),
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-                decoration: const InputDecoration(
+                dropdownColor: Colors.white,
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                decoration: InputDecoration(
                   labelText: 'Kategori',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  border: OutlineInputBorder(),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
                   focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: Colors.amberAccent, width: 1.5),
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
                   ),
                   isDense: true,
-                  prefixIcon: Icon(Icons.category, size: 18, color: Colors.tealAccent),
+                  prefixIcon: const Icon(Icons.category_outlined, size: 18, color: Color(0xFF64748B)),
                 ),
                 items: MarkerCategory.values.map((cat) {
                   return DropdownMenuItem(
@@ -346,7 +386,10 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                       children: [
                         Icon(cat.icon, color: cat.color, size: 18),
                         const SizedBox(width: 8),
-                        Text(cat.label, style: const TextStyle(color: Colors.white)),
+                        Text(
+                          cat.label,
+                          style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5),
+                        ),
                       ],
                     ),
                   );
@@ -360,19 +403,36 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
               // Description
               TextField(
                 controller: _descController,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
                 maxLines: 2,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Deskripsi / Catatan Lapangan (Opsional)',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  border: OutlineInputBorder(),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  hintText: 'Tambahkan catatan opsional...',
+                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
                   focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: Colors.amberAccent, width: 1.5),
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
                   ),
                   isDense: true,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
 
               // PHOTOS SECTION
               Row(
@@ -381,32 +441,32 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                   Text(
                     'FOTO (${_existingPhotos.length + _capturedPhotos.length})',
                     style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white70,
-                      letterSpacing: 0.5,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF64748B),
+                      letterSpacing: 0.3,
                     ),
                   ),
                   Row(
                     children: [
                       TextButton.icon(
                         onPressed: _isSaving ? null : () => _takePhoto(source: ImageSource.camera),
-                        icon: const Icon(Icons.camera_alt, size: 16),
-                        label: const Text('CAMERA', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                        icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                        label: const Text('CAMERA', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
-                          foregroundColor: Colors.tealAccent,
+                          foregroundColor: const Color(0xFF059669),
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         ),
                       ),
                       const SizedBox(width: 4),
                       TextButton.icon(
                         onPressed: _isSaving ? null : () => _takePhoto(source: ImageSource.gallery),
-                        icon: const Icon(Icons.photo_library, size: 16),
-                        label: const Text('GALLERY', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                        icon: const Icon(Icons.photo_library_outlined, size: 16),
+                        label: const Text('GALLERY', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
-                          foregroundColor: Colors.lightBlueAccent,
+                          foregroundColor: const Color(0xFF0284C7),
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         ),
                       ),
@@ -448,11 +508,15 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                                   child: Container(
                                     width: 76,
                                     height: 76,
-                                    color: const Color(0xFF141F2C),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    ),
                                     child: exists
                                         ? Image.file(file, fit: BoxFit.cover)
                                         : const Center(
-                                            child: Icon(Icons.broken_image, size: 24, color: Colors.grey),
+                                            child: Icon(Icons.broken_image_outlined, size: 24, color: Color(0xFF94A3B8)),
                                           ),
                                   ),
                                 ),
@@ -469,10 +533,10 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                                   child: Container(
                                     padding: const EdgeInsets.all(2),
                                     decoration: const BoxDecoration(
-                                      color: Colors.black87,
+                                      color: Color(0xFFEF4444),
                                       shape: BoxShape.circle,
                                     ),
-                                    child: const Icon(Icons.close, size: 14, color: Colors.redAccent),
+                                    child: const Icon(Icons.close, size: 12, color: Colors.white),
                                   ),
                                 ),
                               ),
@@ -502,7 +566,11 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                                   child: Container(
                                     width: 76,
                                     height: 76,
-                                    color: const Color(0xFF141F2C),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    ),
                                     child: Image.file(file, fit: BoxFit.cover),
                                   ),
                                 ),
@@ -519,10 +587,10 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                                   child: Container(
                                     padding: const EdgeInsets.all(2),
                                     decoration: const BoxDecoration(
-                                      color: Colors.black87,
+                                      color: Color(0xFFEF4444),
                                       shape: BoxShape.circle,
                                     ),
-                                    child: const Icon(Icons.close, size: 14, color: Colors.redAccent),
+                                    child: const Icon(Icons.close, size: 12, color: Colors.white),
                                   ),
                                 ),
                               ),
@@ -547,13 +615,17 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                       Icon(
                         _showManualCoordinates ? Icons.expand_less : Icons.expand_more,
                         size: 16,
-                        color: Colors.white54,
+                        color: const Color(0xFF64748B),
                       ),
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
                           _showManualCoordinates ? 'Sembunyikan Input Koordinat Manual' : 'Koreksi Koordinat Manual (Opsional)',
-                          style: const TextStyle(color: Colors.white54, fontSize: 11),
+                          style: const TextStyle(
+                            color: Color(0xFF64748B),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                          ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -569,12 +641,31 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                     Expanded(
                       child: TextField(
                         controller: _latController,
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        style: const TextStyle(
+                          color: Color(0xFF0F172A),
+                          fontSize: 12.5,
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w500,
+                        ),
                         keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Latitude',
-                          labelStyle: TextStyle(color: Colors.white70),
-                          border: OutlineInputBorder(),
+                          labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                          filled: true,
+                          fillColor: const Color(0xFFF8FAFC),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                          ),
                           isDense: true,
                         ),
                         onChanged: (_) => setState(() {}),
@@ -584,12 +675,31 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                     Expanded(
                       child: TextField(
                         controller: _lngController,
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        style: const TextStyle(
+                          color: Color(0xFF0F172A),
+                          fontSize: 12.5,
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w500,
+                        ),
                         keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Longitude',
-                          labelStyle: TextStyle(color: Colors.white70),
-                          border: OutlineInputBorder(),
+                          labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                          filled: true,
+                          fillColor: const Color(0xFFF8FAFC),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                          ),
                           isDense: true,
                         ),
                         onChanged: (_) => setState(() {}),
@@ -604,13 +714,21 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('BATAL', style: TextStyle(color: Colors.white54)),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFF64748B),
+            ),
+            child: const Text(
+              'Batal',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2E7D32),
+              backgroundColor: const Color(0xFF10B981),
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: _isSaving ? null : _save,
             child: _isSaving
@@ -619,7 +737,10 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                   )
-                : const Text('SIMPAN', style: TextStyle(fontWeight: FontWeight.bold)),
+                : const Text(
+                    'Simpan',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
           ),
         ],
       ),

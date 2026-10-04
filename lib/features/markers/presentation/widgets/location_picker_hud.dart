@@ -22,13 +22,13 @@ class LocationPickerHud extends ConsumerWidget {
           margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: const Color(0xFF101820).withValues(alpha: 0.96),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.amberAccent, width: 1.2),
+            border: Border.all(color: const Color(0xFFE2E8F0), width: 1.0),
             boxShadow: const [
               BoxShadow(
-                color: Colors.black87,
-                blurRadius: 12,
+                color: Color(0x180F172A),
+                blurRadius: 14,
                 offset: Offset(0, 4),
               ),
             ],
@@ -42,13 +42,13 @@ class LocationPickerHud extends ConsumerWidget {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.withValues(alpha: 0.2),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEFF6FF),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.touch_app,
-                      color: Colors.amberAccent,
+                      color: Color(0xFF2563EB),
                       size: 16,
                     ),
                   ),
@@ -60,10 +60,10 @@ class LocationPickerHud extends ConsumerWidget {
                         const Text(
                           'MODE PILIH LOKASI TITIK',
                           style: TextStyle(
-                            color: Colors.amberAccent,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11.5,
-                            letterSpacing: 0.6,
+                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                            letterSpacing: 0.5,
                           ),
                         ),
                         Text(
@@ -71,8 +71,9 @@ class LocationPickerHud extends ConsumerWidget {
                               ? 'Tap pada peta untuk memindahkan posisi titik'
                               : 'Tap pada peta untuk menentukan posisi titik survei',
                           style: const TextStyle(
-                            color: Colors.white70,
+                            color: Color(0xFF64748B),
                             fontSize: 10.5,
+                            fontWeight: FontWeight.w400,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -88,10 +89,10 @@ class LocationPickerHud extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E2832),
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: point != null ? Colors.tealAccent.withValues(alpha: 0.6) : Colors.white12,
+                    color: point != null ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
                     width: 1,
                   ),
                 ),
@@ -100,7 +101,7 @@ class LocationPickerHud extends ConsumerWidget {
                     Icon(
                       point != null ? Icons.check_circle : Icons.gps_not_fixed,
                       size: 14,
-                      color: point != null ? Colors.tealAccent : Colors.grey,
+                      color: point != null ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -109,10 +110,10 @@ class LocationPickerHud extends ConsumerWidget {
                             ? '${point.latitude.toStringAsFixed(6)}, ${point.longitude.toStringAsFixed(6)}'
                             : 'Belum ada lokasi dipilih (Tap Peta)',
                         style: TextStyle(
-                          color: point != null ? Colors.white : Colors.grey,
+                          color: point != null ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
                           fontSize: 11.5,
                           fontFamily: 'monospace',
-                          fontWeight: point != null ? FontWeight.bold : FontWeight.normal,
+                          fontWeight: point != null ? FontWeight.w700 : FontWeight.normal,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -133,8 +134,8 @@ class LocationPickerHud extends ConsumerWidget {
                       height: 38,
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white70,
-                          side: const BorderSide(color: Colors.white24),
+                          foregroundColor: const Color(0xFF64748B),
+                          side: const BorderSide(color: Color(0xFFCBD5E1)),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                         ),
@@ -158,11 +159,11 @@ class LocationPickerHud extends ConsumerWidget {
                       height: 38,
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: point != null ? const Color(0xFF2E7D32) : Colors.grey[800],
-                          foregroundColor: Colors.white,
+                          backgroundColor: point != null ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+                          foregroundColor: point != null ? Colors.white : const Color(0xFF94A3B8),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           padding: const EdgeInsets.symmetric(horizontal: 6),
-                          elevation: point != null ? 2 : 0,
+                          elevation: 0,
                         ),
                         icon: const Icon(Icons.check, size: 16),
                         label: const FittedBox(

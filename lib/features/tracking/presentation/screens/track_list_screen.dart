@@ -18,6 +18,14 @@ final tracksProvider = FutureProvider.autoDispose<List<Track>>((ref) async {
 class TrackListScreen extends ConsumerWidget {
   const TrackListScreen({super.key});
 
+  static const Color _surfaceCard = Colors.white;
+  static const Color _textPrimary = Color(0xFF0F172A);
+  static const Color _textSecondary = Color(0xFF64748B);
+  static const Color _borderSlate = Color(0xFFE2E8F0);
+  static const Color _primaryEmerald = Color(0xFF10B981);
+  static const Color _darkEmerald = Color(0xFF047857);
+  static const Color _dangerRed = Color(0xFFEF4444);
+
   String _formatDuration(Duration d) {
     String twoDigits(int n) => n.toString().padLeft(2, "0");
     String twoDigitMinutes = twoDigits(d.inMinutes.remainder(60));
@@ -31,131 +39,182 @@ class TrackListScreen extends ConsumerWidget {
 
     return tracksAsync.when(
       data: (tracks) => tracks.isEmpty
-            ? const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.route_outlined, size: 64, color: Colors.grey),
-                    SizedBox(height: 16),
-                    Text('No tracks recorded yet', style: TextStyle(color: Colors.grey)),
-                  ],
-                ),
-              )
-            : ListView.builder(
-                padding: const EdgeInsets.all(12),
-                itemCount: tracks.length,
-                itemBuilder: (context, index) {
-                  final track = tracks[index];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      title: Text(track.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: 4),
-                          Text(DateFormat('MMM dd, yyyy • HH:mm').format(track.startTime)),
-                          const SizedBox(height: 4),
-                          Row(
+          ? const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.route_outlined, size: 48, color: Color(0xFF94A3B8)),
+                  SizedBox(height: 12),
+                  Text(
+                    'Belum ada jejak track tersimpan',
+                    style: TextStyle(color: _textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Mulai rekaman rute dari menu Peta untuk menyimpan jejak.',
+                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                  ),
+                ],
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              itemCount: tracks.length,
+              itemBuilder: (context, index) {
+                final track = tracks[index];
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: _surfaceCard,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _borderSlate),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x04000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    leading: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: _primaryEmerald.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: _primaryEmerald.withValues(alpha: 0.25)),
+                      ),
+                      child: const Icon(Icons.route, color: _primaryEmerald, size: 18),
+                    ),
+                    title: Text(
+                      track.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: _textPrimary),
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 3),
+                        Text(
+                          DateFormat('dd MMM yyyy • HH:mm').format(track.startTime),
+                          style: const TextStyle(fontSize: 10.5, color: _textSecondary),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(Icons.straighten, size: 13, color: _darkEmerald),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${(track.distance / 1000).toStringAsFixed(2)} km',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: _darkEmerald,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            const Icon(Icons.timer_outlined, size: 13, color: _textSecondary),
+                            const SizedBox(width: 4),
+                            Text(
+                              _formatDuration(track.duration),
+                              style: const TextStyle(fontSize: 11, color: _textSecondary),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    trailing: PopupMenuButton<String>(
+                      icon: const Icon(Icons.more_vert, color: _textSecondary, size: 20),
+                      color: Colors.white,
+                      elevation: 4,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      onSelected: (value) async {
+                        if (value == 'view_on_map') {
+                          final points = await TrackDatabase.instance.getPointsForTrack(track.id!);
+                          final trackWithPoints = Track(
+                            id: track.id,
+                            name: track.name,
+                            startTime: track.startTime,
+                            endTime: track.endTime,
+                            distance: track.distance,
+                            duration: track.duration,
+                            points: points,
+                          );
+                          ref.read(selectedTrackProvider.notifier).state = trackWithPoints;
+                          ref.read(navigationTabIndexProvider.notifier).state = 0; // Switch to Map
+                        } else if (value == 'export_gpx' || value == 'export_kml' || value == 'export_kmz') {
+                          final points = await TrackDatabase.instance.getPointsForTrack(track.id!);
+                          final file = value == 'export_gpx'
+                              ? await GPXExporter.export(track, points)
+                              : await KMLExporter.export(track, points, isKmz: value == 'export_kmz');
+                          await Share.shareXFiles([XFile(file.path)], text: 'Exported track: ${track.name}');
+                        } else if (value == 'delete') {
+                          final activeProjectId = ref.read(activeProjectIdProvider);
+                          await TrackDatabase.instance.deleteTrackScoped(track.id!, activeProjectId);
+                          ref.invalidate(tracksProvider);
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'view_on_map',
+                          child: Row(
                             children: [
-                              const Icon(Icons.straighten, size: 14, color: Colors.grey),
-                              const SizedBox(width: 4),
-                              Text('${(track.distance / 1000).toStringAsFixed(2)} km'),
-                              const SizedBox(width: 16),
-                              const Icon(Icons.timer_outlined, size: 14, color: Colors.grey),
-                              const SizedBox(width: 4),
-                              Text(_formatDuration(track.duration)),
+                              Icon(Icons.map_outlined, size: 18, color: _primaryEmerald),
+                              SizedBox(width: 8),
+                              Text('Lihat di Peta', style: TextStyle(fontSize: 12.5, color: _textPrimary)),
                             ],
                           ),
-                        ],
-                      ),
-                      trailing: PopupMenuButton<String>(
-                        onSelected: (value) async {
-                          if (value == 'view_on_map') {
-                            final points = await TrackDatabase.instance.getPointsForTrack(track.id!);
-                            final trackWithPoints = Track(
-                              id: track.id,
-                              name: track.name,
-                              startTime: track.startTime,
-                              endTime: track.endTime,
-                              distance: track.distance,
-                              duration: track.duration,
-                              points: points,
-                            );
-                            ref.read(selectedTrackProvider.notifier).state = trackWithPoints;
-                            ref.read(navigationTabIndexProvider.notifier).state = 0; // Switch to Map
-                          } else if (value == 'export_gpx' || value == 'export_kml' || value == 'export_kmz') {
-                            final points = await TrackDatabase.instance.getPointsForTrack(track.id!);
-                            final file = value == 'export_gpx' 
-                                ? await GPXExporter.export(track, points)
-                                : await KMLExporter.export(track, points, isKmz: value == 'export_kmz');
-                            await Share.shareXFiles([XFile(file.path)], text: 'Exported track: ${track.name}');
-                          } else if (value == 'delete') {
-                            final activeProjectId = ref.read(activeProjectIdProvider);
-                            await TrackDatabase.instance.deleteTrackScoped(track.id!, activeProjectId);
-                            ref.invalidate(tracksProvider);
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            value: 'view_on_map',
-                            child: Row(
-                              children: [
-                                Icon(Icons.map_outlined, size: 20, color: Colors.blue),
-                                SizedBox(width: 8),
-                                Text('View on Map', style: TextStyle(color: Colors.blue)),
-                              ],
-                            ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'export_gpx',
+                          child: Row(
+                            children: [
+                              Icon(Icons.share_outlined, size: 18, color: _textSecondary),
+                              SizedBox(width: 8),
+                              Text('Ekspor GPX', style: TextStyle(fontSize: 12.5, color: _textPrimary)),
+                            ],
                           ),
-                          const PopupMenuItem(
-                            value: 'export_gpx',
-                            child: Row(
-                              children: [
-                                Icon(Icons.share_outlined, size: 20),
-                                SizedBox(width: 8),
-                                Text('Export GPX'),
-                              ],
-                            ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'export_kml',
+                          child: Row(
+                            children: [
+                              Icon(Icons.file_download_outlined, size: 18, color: _textSecondary),
+                              SizedBox(width: 8),
+                              Text('Ekspor KML', style: TextStyle(fontSize: 12.5, color: _textPrimary)),
+                            ],
                           ),
-                          const PopupMenuItem(
-                            value: 'export_kml',
-                            child: Row(
-                              children: [
-                                Icon(Icons.map_outlined, size: 20),
-                                SizedBox(width: 8),
-                                Text('Export KML'),
-                              ],
-                            ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'export_kmz',
+                          child: Row(
+                            children: [
+                              Icon(Icons.archive_outlined, size: 18, color: _textSecondary),
+                              SizedBox(width: 8),
+                              Text('Ekspor KMZ', style: TextStyle(fontSize: 12.5, color: _textPrimary)),
+                            ],
                           ),
-                          const PopupMenuItem(
-                            value: 'export_kmz',
-                            child: Row(
-                              children: [
-                                Icon(Icons.archive_outlined, size: 20),
-                                SizedBox(width: 8),
-                                Text('Export KMZ'),
-                              ],
-                            ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Icon(Icons.delete_outline, size: 18, color: _dangerRed),
+                              SizedBox(width: 8),
+                              Text('Hapus Jejak', style: TextStyle(fontSize: 12.5, color: _dangerRed)),
+                            ],
                           ),
-                          const PopupMenuItem(
-                            value: 'delete',
-                            child: Row(
-                              children: [
-                                Icon(Icons.delete_outline, size: 20, color: Colors.red),
-                                SizedBox(width: 8),
-                                Text('Delete', style: TextStyle(color: Colors.red)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  );
-                },
-              ),
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, s) => Center(child: Text('Error: $e')),
-      );
+                  ),
+                );
+              },
+            ),
+      loading: () => const Center(child: CircularProgressIndicator(color: _primaryEmerald)),
+      error: (e, s) => Center(child: Text('Error: $e', style: const TextStyle(color: _dangerRed))),
+    );
   }
 }

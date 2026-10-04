@@ -47,14 +47,14 @@ class PointCreatorSheet extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       decoration: const BoxDecoration(
-        color: Color(0xFF101820),
+        color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        border: Border(top: BorderSide(color: Colors.amberAccent, width: 1.2)),
+        border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1.0)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black54,
-            blurRadius: 10,
-            offset: Offset(0, -3),
+            color: Color(0x1A0F172A),
+            blurRadius: 16,
+            offset: Offset(0, -4),
           ),
         ],
       ),
@@ -71,7 +71,7 @@ class PointCreatorSheet extends ConsumerWidget {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: const Color(0xFFCBD5E1),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -83,21 +83,21 @@ class PointCreatorSheet extends ConsumerWidget {
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.add_location_alt, color: Colors.amberAccent, size: 20),
+                    Icon(Icons.add_location_alt, color: Color(0xFF0F172A), size: 20),
                     SizedBox(width: 8),
                     Text(
                       'TAMBAH TITIK SURVEI (+ TITIK)',
                       style: TextStyle(
-                        color: Colors.amberAccent,
-                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF0F172A),
+                        fontWeight: FontWeight.w700,
                         fontSize: 14,
-                        letterSpacing: 0.8,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ],
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white60, size: 20),
+                  icon: const Icon(Icons.close, color: Color(0xFF64748B), size: 20),
                   onPressed: () => Navigator.pop(context),
                   visualDensity: VisualDensity.compact,
                 ),
@@ -109,8 +109,8 @@ class PointCreatorSheet extends ConsumerWidget {
             _buildOptionCard(
               context: context,
               icon: Icons.my_location,
-              iconColor: Colors.amberAccent,
-              bgColor: Colors.amber.withValues(alpha: 0.15),
+              iconColor: const Color(0xFF059669),
+              bgColor: const Color(0xFFDCFCE7),
               title: '1. Titik GPS Cepat',
               subtitle: currentPosition != null
                   ? 'Akurasi GPS: ±${currentPosition!.accuracy.toStringAsFixed(1)}m'
@@ -131,7 +131,7 @@ class PointCreatorSheet extends ConsumerWidget {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('Menunggu sinyal GPS fix... Harap pastikan GPS aktif.'),
-                      backgroundColor: Colors.orangeAccent,
+                      backgroundColor: Color(0xFFF59E0B),
                     ),
                   );
                 }
@@ -143,8 +143,8 @@ class PointCreatorSheet extends ConsumerWidget {
             _buildOptionCard(
               context: context,
               icon: Icons.edit_location_alt,
-              iconColor: Colors.greenAccent,
-              bgColor: Colors.green.withValues(alpha: 0.15),
+              iconColor: const Color(0xFF0D9488),
+              bgColor: const Color(0xFFCCFBF1),
               title: '2. Titik Koordinat Manual',
               subtitle: 'Input nilai Latitude & Longitude / UTM secara presisi',
               onTap: () {
@@ -164,8 +164,8 @@ class PointCreatorSheet extends ConsumerWidget {
             _buildOptionCard(
               context: context,
               icon: Icons.camera_alt,
-              iconColor: Colors.tealAccent,
-              bgColor: Colors.teal.withValues(alpha: 0.15),
+              iconColor: const Color(0xFF0284C7),
+              bgColor: const Color(0xFFE0F2FE),
               title: '3. Titik + Foto Lapangan',
               subtitle: 'Ambil titik GPS & lampirkan foto ber-watermark otomatis',
               onTap: () {
@@ -184,7 +184,7 @@ class PointCreatorSheet extends ConsumerWidget {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('Menunggu sinyal GPS untuk foto geotagged...'),
-                      backgroundColor: Colors.teal,
+                      backgroundColor: Color(0xFF0284C7),
                     ),
                   );
                 }
@@ -196,8 +196,8 @@ class PointCreatorSheet extends ConsumerWidget {
             _buildOptionCard(
               context: context,
               icon: Icons.touch_app,
-              iconColor: Colors.lightBlueAccent,
-              bgColor: Colors.blue.withValues(alpha: 0.15),
+              iconColor: const Color(0xFF2563EB),
+              bgColor: const Color(0xFFEFF6FF),
               title: '4. Titik dari Peta (Pilih di Peta)',
               subtitle: 'Pilih dan tentukan posisi titik langsung dengan tap pada peta',
               onTap: () {
@@ -229,14 +229,21 @@ class PointCreatorSheet extends ConsumerWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        splashColor: iconColor.withValues(alpha: 0.2),
-        highlightColor: iconColor.withValues(alpha: 0.1),
+        splashColor: iconColor.withValues(alpha: 0.12),
+        highlightColor: iconColor.withValues(alpha: 0.06),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E2832),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white12),
+            border: Border.all(color: const Color(0xFFE2E8F0), width: 1.0),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x060F172A),
+                blurRadius: 4,
+                offset: Offset(0, 1),
+              ),
+            ],
           ),
           child: Row(
             children: [
@@ -246,7 +253,7 @@ class PointCreatorSheet extends ConsumerWidget {
                   color: bgColor,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, color: iconColor, size: 22),
+                child: Icon(icon, color: iconColor, size: 20),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -256,8 +263,8 @@ class PointCreatorSheet extends ConsumerWidget {
                     Text(
                       title,
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF0F172A),
+                        fontWeight: FontWeight.w700,
                         fontSize: 13.5,
                       ),
                     ),
@@ -265,14 +272,15 @@ class PointCreatorSheet extends ConsumerWidget {
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 11,
+                        color: Color(0xFF64748B),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: Colors.white38, size: 20),
+              const Icon(Icons.chevron_right, color: Color(0xFF94A3B8), size: 20),
             ],
           ),
         ),

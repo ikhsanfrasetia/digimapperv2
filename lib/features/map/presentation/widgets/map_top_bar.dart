@@ -62,13 +62,13 @@ class MapTopBar extends ConsumerWidget {
               child: Row(
                 mainAxisSize: isExpanded ? MainAxisSize.max : MainAxisSize.min,
                 children: [
-                  const Icon(Icons.folder_shared_outlined, color: Colors.tealAccent, size: 16),
+                  const Icon(Icons.folder_shared_outlined, color: Color(0xFF10B981), size: 16),
                   const SizedBox(width: 5),
                   Flexible(
                     child: Text(
                       activeProject?.name ?? 'Proyek',
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: Color(0xFF0F172A),
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
@@ -77,7 +77,7 @@ class MapTopBar extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 2),
-                  const Icon(Icons.arrow_drop_down, color: Colors.tealAccent, size: 18),
+                  const Icon(Icons.arrow_drop_down, color: Color(0xFF64748B), size: 18),
                 ],
               ),
             ),
@@ -108,13 +108,13 @@ class MapTopBar extends ConsumerWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: isTracking
-                          ? Colors.greenAccent
-                          : (isPaused ? Colors.amberAccent : Colors.lightBlueAccent),
+                          ? const Color(0xFF10B981)
+                          : (isPaused ? const Color(0xFFF59E0B) : const Color(0xFF3B82F6)),
                       boxShadow: [
                         BoxShadow(
                           color: isTracking
-                              ? Colors.greenAccent.withValues(alpha: 0.8)
-                              : Colors.lightBlueAccent.withValues(alpha: 0.5),
+                              ? const Color(0xFF10B981).withValues(alpha: 0.5)
+                              : const Color(0xFF3B82F6).withValues(alpha: 0.4),
                           blurRadius: 4,
                         ),
                       ],
@@ -125,7 +125,7 @@ class MapTopBar extends ConsumerWidget {
                     Text(
                       satRatioText,
                       style: const TextStyle(
-                        color: Colors.tealAccent,
+                        color: Color(0xFF0F172A),
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                       ),
@@ -135,7 +135,7 @@ class MapTopBar extends ConsumerWidget {
                   Text(
                     accuracy > 0 ? '±${accuracy.toStringAsFixed(1)}m' : 'GNSS',
                     style: const TextStyle(
-                      color: Colors.white70,
+                      color: Color(0xFF64748B),
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -143,15 +143,16 @@ class MapTopBar extends ConsumerWidget {
                   if (isTracking && modeBadge.isNotEmpty) ...[
                     const SizedBox(width: 4),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                       decoration: BoxDecoration(
-                        color: Colors.white10,
+                        color: const Color(0xFFECFDF5),
                         borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: const Color(0xFFA7F3D0), width: 0.8),
                       ),
-                      child: Text(
+                      child: const Text(
                         modeBadge,
-                        style: const TextStyle(
-                          color: Colors.tealAccent,
+                        style: TextStyle(
+                          color: Color(0xFF065F46),
                           fontSize: 8,
                           fontWeight: FontWeight.bold,
                         ),
@@ -174,7 +175,7 @@ class MapTopBar extends ConsumerWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.copy, size: 11, color: Colors.tealAccent),
+                  const Icon(Icons.copy, size: 11, color: Color(0xFF10B981)),
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
@@ -182,7 +183,7 @@ class MapTopBar extends ConsumerWidget {
                           ? '${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}'
                           : 'No GPS',
                       style: TextStyle(
-                        color: lat != null && lon != null ? Colors.white : Colors.white54,
+                        color: lat != null && lon != null ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         fontFamily: 'monospace',
@@ -208,7 +209,7 @@ class MapTopBar extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
-                icon: const Icon(Icons.folder_open, size: 18, color: Colors.white70),
+                icon: const Icon(Icons.folder_open, size: 18, color: Color(0xFF475569)),
                 tooltip: 'Buka Layer / Vektor',
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
@@ -216,7 +217,7 @@ class MapTopBar extends ConsumerWidget {
                 onPressed: onPickMap,
               ),
               IconButton(
-                icon: const Icon(Icons.more_vert, size: 18, color: Colors.white70),
+                icon: const Icon(Icons.more_vert, size: 18, color: Color(0xFF475569)),
                 tooltip: 'Menu Peta',
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
@@ -228,14 +229,14 @@ class MapTopBar extends ConsumerWidget {
         }
 
         return Container(
-          padding: EdgeInsets.symmetric(horizontal: isNarrow ? 8 : 10, vertical: isNarrow ? 4 : 4),
+          padding: EdgeInsets.symmetric(horizontal: isNarrow ? 8 : 10, vertical: isNarrow ? 5 : 5),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.88),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white12),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
             boxShadow: const [
               BoxShadow(
-                color: Colors.black45,
+                color: Color(0x12000000),
                 blurRadius: 8,
                 offset: Offset(0, 2),
               ),
@@ -252,13 +253,13 @@ class MapTopBar extends ConsumerWidget {
                         buildActionButtons(),
                       ],
                     ),
-                    const Divider(height: 6, thickness: 0.5, color: Colors.white12),
+                    const Divider(height: 8, thickness: 0.8, color: Color(0xFFE2E8F0)),
                     // Tier 2: GNSS Pill | Coordinate Pill
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         buildGnssPill(),
-                        Container(width: 1, height: 14, color: Colors.white24),
+                        Container(width: 1, height: 14, color: const Color(0xFFE2E8F0)),
                         buildCoordinatePill(isFlexible: true),
                       ],
                     ),
@@ -269,11 +270,11 @@ class MapTopBar extends ConsumerWidget {
                   children: [
                     buildProjectSelector(),
                     const SizedBox(width: 6),
-                    Container(width: 1, height: 18, color: Colors.white24),
+                    Container(width: 1, height: 18, color: const Color(0xFFE2E8F0)),
                     const SizedBox(width: 6),
                     buildGnssPill(),
                     const SizedBox(width: 4),
-                    Container(width: 1, height: 18, color: Colors.white24),
+                    Container(width: 1, height: 18, color: const Color(0xFFE2E8F0)),
                     const SizedBox(width: 4),
                     buildCoordinatePill(),
                     const SizedBox(width: 4),

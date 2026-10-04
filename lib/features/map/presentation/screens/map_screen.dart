@@ -254,6 +254,23 @@ class _MapScreenState extends ConsumerState<MapScreen>
     );
   }
 
+  double _calculateSidebarTopOffset({
+    required bool isPolygonMarking,
+    required bool isMeasuring,
+    required bool isNavigating,
+    required bool isGeometryEditing,
+    required bool isLocationPicking,
+    required bool isNarrow,
+  }) {
+    // Explicit priority order for operational HUD overlays
+    if (isPolygonMarking) return 280;
+    if (isMeasuring) return 220;
+    if (isNavigating) return 220;
+    if (isGeometryEditing) return 170;
+    if (isLocationPicking) return 145;
+    return isNarrow ? 112 : 76;
+  }
+
   Future<void> _pickMap() async {
     final result = await FilePicker.pickFiles(type: FileType.any);
 
@@ -1491,14 +1508,20 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     showModalBottomSheet(
                       context: context,
                       isScrollControlled: true,
-                      backgroundColor: const Color(0xFF101820),
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                      ),
+                      backgroundColor: Colors.transparent,
                       builder: (ctx) => SafeArea(
-                        child: ConstrainedBox(
+                        child: Container(
                           constraints: BoxConstraints(
                             maxHeight: MediaQuery.of(context).size.height * 0.85,
+                          ),
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                            border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1.0)),
+                            boxShadow: [
+                              BoxShadow(color: Color(0x18000000), blurRadius: 16, offset: Offset(0, -4)),
+                            ],
                           ),
                           child: SingleChildScrollView(
                             child: Column(
@@ -1507,18 +1530,22 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                 Container(
                                   width: 36,
                                   height: 4,
-                                  margin: const EdgeInsets.only(top: 8, bottom: 12),
-                                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  decoration: BoxDecoration(color: const Color(0xFFCBD5E1), borderRadius: BorderRadius.circular(2)),
                                 ),
                                 const Text(
                                   'MENU PETA & ALAT',
-                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.8),
+                                  style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.8),
                                 ),
                                 const SizedBox(height: 8),
                                 ListTile(
-                                  leading: const Icon(Icons.layers_outlined, color: Colors.lightBlueAccent),
-                                  title: const Text('Kelola Layer & Basemap', style: TextStyle(color: Colors.white)),
-                                  subtitle: const Text('Katalog layer, basemap online/offline, dan kontur', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                                  leading: Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(color: const Color(0xFFE0F2FE), shape: BoxShape.circle),
+                                    child: const Icon(Icons.layers_outlined, color: Color(0xFF0284C7), size: 20),
+                                  ),
+                                  title: const Text('Kelola Layer & Basemap', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 13.5)),
+                                  subtitle: const Text('Katalog layer, basemap online/offline, dan kontur', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                                   onTap: () {
                                     Navigator.pop(ctx);
                                     final bounds = _mapController.camera.visibleBounds;
@@ -1526,9 +1553,13 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                   },
                                 ),
                                 ListTile(
-                                  leading: const Icon(Icons.download_for_offline, color: Colors.tealAccent),
-                                  title: const Text('Unduh Peta Offline (MBTiles)', style: TextStyle(color: Colors.white)),
-                                  subtitle: const Text('Pilih area viewport & tingkat zoom untuk disimpan lokal', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                                  leading: Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(color: const Color(0xFFECFDF5), shape: BoxShape.circle),
+                                    child: const Icon(Icons.download_for_offline, color: Color(0xFF10B981), size: 20),
+                                  ),
+                                  title: const Text('Unduh Peta Offline (MBTiles)', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 13.5)),
+                                  subtitle: const Text('Pilih area viewport & tingkat zoom untuk disimpan lokal', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                                   onTap: () {
                                     Navigator.pop(ctx);
                                     final bounds = _mapController.camera.visibleBounds;
@@ -1536,18 +1567,26 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                   },
                                 ),
                                 ListTile(
-                                  leading: const Icon(Icons.near_me, color: Colors.cyanAccent),
-                                  title: const Text('Navigasi ke Koordinat', style: TextStyle(color: Colors.white)),
-                                  subtitle: const Text('Tentukan bearing kompas & jarak ke target koordinat', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                                  leading: Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(color: const Color(0xFFEFF6FF), shape: BoxShape.circle),
+                                    child: const Icon(Icons.near_me, color: Color(0xFF3B82F6), size: 20),
+                                  ),
+                                  title: const Text('Navigasi ke Koordinat', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 13.5)),
+                                  subtitle: const Text('Tentukan bearing kompas & jarak ke target koordinat', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                                   onTap: () {
                                     Navigator.pop(ctx);
                                     CoordinateNavigationDialog.show(context);
                                   },
                                 ),
                                 ListTile(
-                                  leading: const Icon(Icons.folder_open, color: Colors.amberAccent),
-                                  title: const Text('Muat File Peta / Layer', style: TextStyle(color: Colors.white)),
-                                  subtitle: const Text('Impor MBTiles, GeoJSON, KML, KMZ, GeoPDF, Shapefile', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                                  leading: Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(color: const Color(0xFFFEF3C7), shape: BoxShape.circle),
+                                    child: const Icon(Icons.folder_open, color: Color(0xFFD97706), size: 20),
+                                  ),
+                                  title: const Text('Muat File Peta / Layer', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 13.5)),
+                                  subtitle: const Text('Impor MBTiles, GeoJSON, KML, KMZ, GeoPDF, Shapefile', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                                   onTap: () {
                                     Navigator.pop(ctx);
                                     _pickMap();
@@ -1559,7 +1598,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         ),
                       ),
                     );
-
                   },
                 ),
               ),
@@ -1581,7 +1619,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
               alignment: Alignment.topRight,
               child: Padding(
                 padding: EdgeInsets.only(
-                  top: polygonMarking.isActive ? 290 : (measurementState.isActive ? 220 : 70),
+                  top: _calculateSidebarTopOffset(
+                    isPolygonMarking: polygonMarking.isActive,
+                    isMeasuring: measurementState.isActive,
+                    isNavigating: navSession.isActive,
+                    isGeometryEditing: geometryEditor.isActive,
+                    isLocationPicking: locationPicker.isActive,
+                    isNarrow: MediaQuery.of(context).size.width < 540,
+                  ),
                   right: 12,
                 ),
                 child: Column(
@@ -1597,8 +1642,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     // Quick Measure Button
                     FloatingActionButton.small(
                       heroTag: 'measure_btn',
-                      backgroundColor: measurementState.isActive ? Colors.tealAccent : Colors.black.withValues(alpha: 0.8),
-                      foregroundColor: measurementState.isActive ? Colors.black : Colors.white,
+                      backgroundColor: measurementState.isActive ? const Color(0xFF10B981) : Colors.white,
+                      foregroundColor: measurementState.isActive ? Colors.white : const Color(0xFF475569),
+                      elevation: 2,
+                      shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
                       tooltip: 'Toggle Measurement Mode',
                       onPressed: () {
                         if (measurementState.isActive) {
@@ -1614,8 +1661,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     // Zoom In
                     FloatingActionButton.small(
                       heroTag: 'zoom_in',
-                      backgroundColor: Colors.black.withValues(alpha: 0.8),
-                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF475569),
+                      elevation: 2,
+                      shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
                       onPressed: () => _mapController.move(
                         _mapController.camera.center,
                         _mapController.camera.zoom + 1,
@@ -1627,8 +1676,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     // Zoom Out
                     FloatingActionButton.small(
                       heroTag: 'zoom_out',
-                      backgroundColor: Colors.black.withValues(alpha: 0.8),
-                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF475569),
+                      elevation: 2,
+                      shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
                       onPressed: () => _mapController.move(
                         _mapController.camera.center,
                         _mapController.camera.zoom - 1,
@@ -1640,16 +1691,18 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       const SizedBox(height: 12),
                       FloatingActionButton.small(
                         heroTag: 'clear_view',
-                        backgroundColor: Colors.orange[800],
+                        backgroundColor: const Color(0xFFEF4444),
                         foregroundColor: Colors.white,
+                        elevation: 2,
                         onPressed: () => ref.read(selectedTrackProvider.notifier).state = null,
                         child: const Icon(Icons.close),
                       ),
                       const SizedBox(height: 8),
                       FloatingActionButton.small(
                         heroTag: 'fit_bounds',
-                        backgroundColor: Colors.orange[800],
+                        backgroundColor: const Color(0xFF10B981),
                         foregroundColor: Colors.white,
+                        elevation: 2,
                         onPressed: () => _fitTrackBounds(viewedTrack.points),
                         child: const Icon(Icons.zoom_out_map),
                       ),
@@ -1859,22 +1912,22 @@ class _MapScreenState extends ConsumerState<MapScreen>
     );
   }
 
-  Widget _buildFeatureLabelChip(String text, {Color borderColor = Colors.tealAccent}) {
+  Widget _buildFeatureLabelChip(String text, {Color borderColor = const Color(0xFF10B981)}) {
     return IgnorePointer(
       child: Center(
         child: Container(
           constraints: const BoxConstraints(maxWidth: 110),
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           decoration: BoxDecoration(
-            color: const Color(0xEE101820),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(4),
             border: Border.all(
-              color: borderColor.withValues(alpha: 0.85),
-              width: 1.0,
+              color: borderColor,
+              width: 1.2,
             ),
             boxShadow: const [
               BoxShadow(
-                color: Colors.black87,
+                color: Color(0x18000000),
                 blurRadius: 3,
                 offset: Offset(0, 1),
               ),
@@ -1886,10 +1939,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
+              color: Color(0xFF0F172A),
+              fontWeight: FontWeight.bold,
               fontSize: 9.5,
-              letterSpacing: 0.3,
+              letterSpacing: 0.2,
             ),
           ),
         ),

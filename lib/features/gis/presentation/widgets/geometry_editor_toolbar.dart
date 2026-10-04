@@ -20,27 +20,27 @@ class GeometryEditorToolbar extends ConsumerWidget {
         children: [
           // 1. TOP FLOATING HUD
           Positioned(
-            top: 70,
-            left: 16,
-            right: 16,
+            top: 60,
+            left: 12,
+            right: 12,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Main HUD Card
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF101820).withValues(alpha: 0.92),
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: hasError ? Colors.redAccent : Colors.tealAccent,
-                      width: 1.5,
+                      color: hasError ? const Color(0xFFEF4444) : const Color(0xFFE2E8F0),
+                      width: 1,
                     ),
-                    boxShadow: const [
+                    boxShadow: [
                       BoxShadow(
-                        color: Colors.black54,
-                        blurRadius: 8,
-                        offset: Offset(0, 3),
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
                       ),
                     ],
                   ),
@@ -49,12 +49,12 @@ class GeometryEditorToolbar extends ConsumerWidget {
                       Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: (hasError ? Colors.redAccent : Colors.tealAccent).withValues(alpha: 0.2),
+                          color: (hasError ? const Color(0xFFEF4444) : const Color(0xFF10B981)).withValues(alpha: 0.12),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
                           editor.isLine ? Icons.timeline_rounded : Icons.crop_square_rounded,
-                          color: hasError ? Colors.redAccent : Colors.tealAccent,
+                          color: hasError ? const Color(0xFFEF4444) : const Color(0xFF10B981),
                           size: 18,
                         ),
                       ),
@@ -67,9 +67,9 @@ class GeometryEditorToolbar extends ConsumerWidget {
                             Text(
                               editor.featureName,
                               style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
+                                color: Color(0xFF0F172A),
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -78,9 +78,9 @@ class GeometryEditorToolbar extends ConsumerWidget {
                             Text(
                               '$metricLabel • ${editor.vertexCount} Titik Vertex',
                               style: TextStyle(
-                                color: hasError ? Colors.redAccent.shade100 : Colors.tealAccent,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                                color: hasError ? const Color(0xFFEF4444) : const Color(0xFF64748B),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ],
@@ -90,16 +90,16 @@ class GeometryEditorToolbar extends ConsumerWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: Colors.amber.withValues(alpha: 0.2),
+                          color: const Color(0xFFFEF3C7),
                           borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Colors.amberAccent, width: 1),
+                          border: Border.all(color: const Color(0xFFFDE68A), width: 1),
                         ),
                         child: const Text(
                           'EDIT GEOMETRI',
                           style: TextStyle(
-                            color: Colors.amberAccent,
+                            color: Color(0xFFB45309),
                             fontSize: 10,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                             letterSpacing: 0.5,
                           ),
                         ),
@@ -112,21 +112,21 @@ class GeometryEditorToolbar extends ConsumerWidget {
                 if (hasError) ...[
                   const SizedBox(height: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                     decoration: BoxDecoration(
-                      color: Colors.red.shade900.withValues(alpha: 0.95),
+                      color: const Color(0xFFFEF2F2),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.redAccent, width: 1),
+                      border: Border.all(color: const Color(0xFFFECACA), width: 1),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 16),
+                        const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 16),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             editor.validationError!,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: Color(0xFF991B1B),
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -142,96 +142,82 @@ class GeometryEditorToolbar extends ConsumerWidget {
 
           // 2. BOTTOM FLOATING ACTION CONTROLS
           Positioned(
-            bottom: 24,
-            left: 16,
-            right: 16,
+            bottom: 16,
+            left: 12,
+            right: 12,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFF101820).withValues(alpha: 0.95),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white12),
-                boxShadow: const [
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+                boxShadow: [
                   BoxShadow(
-                    color: Colors.black87,
+                    color: Colors.black.withValues(alpha: 0.1),
                     blurRadius: 12,
-                    offset: Offset(0, 4),
+                    offset: const Offset(0, 4),
                   ),
                 ],
               ),
               child: Row(
                 children: [
                   // Cancel button
-                  IconButton(
-                    onPressed: () => _confirmCancel(context, ref),
-                    icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                  _buildCompactIconButton(
+                    onTap: () => _confirmCancel(context, ref),
+                    icon: Icons.close_rounded,
+                    iconColor: const Color(0xFF475569),
+                    bgColor: const Color(0xFFF1F5F9),
                     tooltip: 'Batal',
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.08),
-                    ),
                   ),
                   const SizedBox(width: 6),
 
                   // Snap Toggle button
-                  IconButton(
-                    onPressed: () {
+                  _buildCompactIconButton(
+                    onTap: () {
                       HapticFeedback.lightImpact();
                       ref.read(geometryEditorProvider.notifier).toggleSnapping();
                     },
-                    icon: Icon(
-                      editor.isSnappingEnabled ? Icons.near_me_rounded : Icons.near_me_disabled_rounded,
-                      size: 20,
-                    ),
-                    color: editor.isSnappingEnabled ? Colors.tealAccent : Colors.white38,
+                    icon: editor.isSnappingEnabled ? Icons.near_me_rounded : Icons.near_me_disabled_rounded,
+                    iconColor: editor.isSnappingEnabled ? const Color(0xFF059669) : const Color(0xFF94A3B8),
+                    bgColor: editor.isSnappingEnabled ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
                     tooltip: editor.isSnappingEnabled ? 'Snapping: AKTIF' : 'Snapping: NONAKTIF',
-                    style: IconButton.styleFrom(
-                      backgroundColor: editor.isSnappingEnabled
-                          ? Colors.tealAccent.withValues(alpha: 0.18)
-                          : Colors.white.withValues(alpha: 0.08),
-                    ),
                   ),
                   const SizedBox(width: 6),
 
                   // Undo button
-                  IconButton(
-                    onPressed: editor.canUndo
+                  _buildCompactIconButton(
+                    onTap: editor.canUndo
                         ? () {
                             HapticFeedback.lightImpact();
                             ref.read(geometryEditorProvider.notifier).undo();
                           }
                         : null,
-                    icon: const Icon(Icons.undo_rounded),
-                    color: Colors.tealAccent,
-                    disabledColor: Colors.white24,
+                    icon: Icons.undo_rounded,
+                    iconColor: editor.canUndo ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
+                    bgColor: editor.canUndo ? const Color(0xFFF1F5F9) : const Color(0xFFF8FAFC),
                     tooltip: 'Undo',
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.08),
-                    ),
                   ),
                   const SizedBox(width: 6),
 
                   // Redo button
-                  IconButton(
-                    onPressed: editor.canRedo
+                  _buildCompactIconButton(
+                    onTap: editor.canRedo
                         ? () {
                             HapticFeedback.lightImpact();
                             ref.read(geometryEditorProvider.notifier).redo();
                           }
                         : null,
-                    icon: const Icon(Icons.redo_rounded),
-                    color: Colors.tealAccent,
-                    disabledColor: Colors.white24,
+                    icon: Icons.redo_rounded,
+                    iconColor: editor.canRedo ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
+                    bgColor: editor.canRedo ? const Color(0xFFF1F5F9) : const Color(0xFFF8FAFC),
                     tooltip: 'Redo',
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.08),
-                    ),
                   ),
-                  const SizedBox(width: 6),
 
                   // Delete selected vertex button (if a vertex is selected)
                   if (editor.selectedVertexIndex != null) ...[
-                    IconButton(
-                      onPressed: () {
+                    const SizedBox(width: 6),
+                    _buildCompactIconButton(
+                      onTap: () {
                         HapticFeedback.mediumImpact();
                         final deleted = ref.read(geometryEditorProvider.notifier).deleteVertex();
                         if (!deleted) {
@@ -242,19 +228,17 @@ class GeometryEditorToolbar extends ConsumerWidget {
                                     ? 'Garis membutuhkan minimal 2 titik.'
                                     : 'Polygon membutuhkan minimal 3 titik.',
                               ),
-                              backgroundColor: Colors.redAccent,
+                              backgroundColor: const Color(0xFFEF4444),
                               duration: const Duration(seconds: 2),
                             ),
                           );
                         }
                       },
-                      icon: const Icon(Icons.delete_sweep_rounded, color: Colors.redAccent),
+                      icon: Icons.delete_outline_rounded,
+                      iconColor: const Color(0xFFEF4444),
+                      bgColor: const Color(0xFFFEE2E2),
                       tooltip: 'Hapus Titik Terpilih',
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.red.withValues(alpha: 0.15),
-                      ),
                     ),
-                    const SizedBox(width: 6),
                   ],
 
                   const Spacer(),
@@ -270,7 +254,7 @@ class GeometryEditorToolbar extends ConsumerWidget {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text('Geometri fitur berhasil diperbarui.'),
-                                    backgroundColor: Color(0xFF2E7D32),
+                                    backgroundColor: Color(0xFF059669),
                                     duration: Duration(seconds: 2),
                                   ),
                                 );
@@ -278,7 +262,7 @@ class GeometryEditorToolbar extends ConsumerWidget {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(editor.validationError ?? 'Gagal menyimpan geometri.'),
-                                    backgroundColor: Colors.redAccent,
+                                    backgroundColor: const Color(0xFFEF4444),
                                   ),
                                 );
                               }
@@ -287,23 +271,24 @@ class GeometryEditorToolbar extends ConsumerWidget {
                         : null,
                     icon: editor.isSaving
                         ? const SizedBox(
-                            width: 16,
-                            height: 16,
+                            width: 14,
+                            height: 14,
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
-                        : const Icon(Icons.check_circle_outline_rounded, size: 18),
+                        : const Icon(Icons.check_rounded, size: 16),
                     label: Text(
                       editor.isSaving ? 'MENYIMPAN...' : 'SIMPAN',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.tealAccent.shade700,
+                      backgroundColor: const Color(0xFF10B981),
                       foregroundColor: Colors.white,
-                      disabledBackgroundColor: Colors.grey.shade800,
-                      disabledForegroundColor: Colors.white30,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      elevation: 3,
+                      disabledBackgroundColor: const Color(0xFFE2E8F0),
+                      disabledForegroundColor: const Color(0xFF94A3B8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      minimumSize: const Size(0, 36),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      elevation: 0,
                     ),
                   ),
                 ],
@@ -311,6 +296,37 @@ class GeometryEditorToolbar extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildCompactIconButton({
+    required VoidCallback? onTap,
+    required IconData icon,
+    required Color iconColor,
+    required Color bgColor,
+    required String tooltip,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Material(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Center(
+              child: Icon(
+                icon,
+                color: iconColor,
+                size: 18,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -325,21 +341,49 @@ class GeometryEditorToolbar extends ConsumerWidget {
     final discard = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101820),
-        title: const Text('Batalkan Perubahan?', style: TextStyle(color: Colors.white)),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Batalkan Perubahan?',
+          style: TextStyle(
+            color: Color(0xFF0F172A),
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
+          ),
+        ),
         content: const Text(
           'Perubahan geometri yang belum disimpan akan dibuang dan kembali ke bentuk semula.',
-          style: TextStyle(color: Colors.white70),
+          style: TextStyle(
+            color: Color(0xFF64748B),
+            fontSize: 13,
+            height: 1.4,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('LANJUTKAN EDIT'),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFF64748B),
+            ),
+            child: const Text(
+              'LANJUTKAN EDIT',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+            ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('BUANG PERUBAHAN'),
+            child: const Text(
+              'BUANG PERUBAHAN',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+            ),
           ),
         ],
       ),

@@ -219,12 +219,12 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
       lastDate: DateTime(2100),
       builder: (ctx, child) {
         return Theme(
-          data: ThemeData.dark().copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: Colors.tealAccent,
-              onPrimary: Colors.black,
-              surface: Color(0xFF1A2634),
-              onSurface: Colors.white,
+          data: ThemeData.light().copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: Color(0xFF10B981),
+              onPrimary: Colors.white,
+              surface: Colors.white,
+              onSurface: Color(0xFF0F172A),
             ),
           ),
           child: child!,
@@ -243,10 +243,10 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: const Color(0xFF101820),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Colors.tealAccent, width: 1.2),
       ),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Container(
@@ -265,10 +265,10 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.tealAccent.withValues(alpha: 0.15),
+                    color: const Color(0xFFECFDF5),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.edit_note_rounded, color: Colors.tealAccent, size: 22),
+                  child: const Icon(Icons.edit_note_rounded, color: Color(0xFF10B981), size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -278,16 +278,16 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
                       const Text(
                         'EDIT ATRIBUT DINAMIS',
                         style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0F172A),
+                          fontWeight: FontWeight.w700,
                           fontSize: 16,
-                          letterSpacing: 0.5,
+                          letterSpacing: 0.3,
                         ),
                       ),
                       Text(
                         widget.feature.name,
-                        style: TextStyle(
-                          color: Colors.grey[400],
+                        style: const TextStyle(
+                          color: Color(0xFF64748B),
                           fontSize: 12,
                         ),
                         maxLines: 1,
@@ -297,26 +297,26 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white54, size: 20),
+                  icon: const Icon(Icons.close, color: Color(0xFF64748B), size: 20),
                   onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            const Divider(color: Colors.white12, height: 1),
+            const Divider(color: Color(0xFFE2E8F0), height: 1),
             const SizedBox(height: 12),
 
             if (_generalError != null) ...[
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.red.withValues(alpha: 0.15),
+                  color: const Color(0xFFFEF2F2),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
+                  border: Border.all(color: const Color(0xFFFECACA)),
                 ),
                 child: Text(
                   _generalError!,
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                  style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12, fontWeight: FontWeight.w500),
                 ),
               ),
               const SizedBox(height: 10),
@@ -329,20 +329,22 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.playlist_add_rounded, size: 48, color: Colors.grey[600]),
+                          const Icon(Icons.playlist_add_rounded, size: 48, color: Color(0xFF94A3B8)),
                           const SizedBox(height: 8),
-                          Text(
+                          const Text(
                             'Belum ada atribut kustom pada fitur ini.',
-                            style: TextStyle(color: Colors.grey[400], fontSize: 13),
+                            style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
                           ),
                           const SizedBox(height: 12),
                           ElevatedButton.icon(
                             onPressed: _addNewRow,
                             icon: const Icon(Icons.add, size: 16),
-                            label: const Text('Tambah Atribut Pertama'),
+                            label: const Text('Tambah Atribut Pertama', style: TextStyle(fontWeight: FontWeight.w700)),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.tealAccent.shade700,
+                              backgroundColor: const Color(0xFF10B981),
                               foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
                           ),
                         ],
@@ -360,7 +362,7 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
             ),
 
             const SizedBox(height: 14),
-            const Divider(color: Colors.white12, height: 1),
+            const Divider(color: Color(0xFFE2E8F0), height: 1),
             const SizedBox(height: 14),
 
             // Footer Actions
@@ -370,35 +372,37 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
                   OutlinedButton.icon(
                     onPressed: _isSaving ? null : _addNewRow,
                     icon: const Icon(Icons.add, size: 16),
-                    label: const Text('+ Atribut'),
+                    label: const Text('+ Atribut', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.tealAccent,
-                      side: const BorderSide(color: Colors.tealAccent),
+                      foregroundColor: const Color(0xFF10B981),
+                      side: const BorderSide(color: Color(0xFF10B981)),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                   ),
                 const Spacer(),
                 TextButton(
                   onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
-                  style: TextButton.styleFrom(foregroundColor: Colors.white70),
-                  child: const Text('BATAL'),
+                  style: TextButton.styleFrom(foregroundColor: const Color(0xFF64748B)),
+                  child: const Text('Batal', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                 ),
                 const SizedBox(width: 8),
                 ElevatedButton(
                   onPressed: _isSaving ? null : _handleSave,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.tealAccent.shade700,
+                    backgroundColor: const Color(0xFF10B981),
                     foregroundColor: Colors.white,
+                    elevation: 0,
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                   child: _isSaving
                       ? const SizedBox(
-                          width: 18,
-                          height: 18,
+                          width: 16,
+                          height: 16,
                           child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                         )
-                      : const Text('SIMPAN', style: TextStyle(fontWeight: FontWeight.bold)),
+                      : const Text('Simpan', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                 ),
               ],
             ),
@@ -412,12 +416,12 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF16222F),
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: (row.keyError != null || row.valueError != null)
-              ? Colors.redAccent.withValues(alpha: 0.6)
-              : Colors.white12,
+              ? const Color(0xFFEF4444)
+              : const Color(0xFFE2E8F0),
         ),
       ),
       child: Column(
@@ -431,19 +435,26 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
                 flex: 3,
                 child: TextField(
                   controller: row.keyController,
-                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13, fontWeight: FontWeight.w600),
                   decoration: InputDecoration(
                     isDense: true,
                     labelText: 'Nama Atribut',
-                    labelStyle: TextStyle(color: Colors.grey[400], fontSize: 11),
+                    labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                     errorText: row.keyError,
                     errorMaxLines: 2,
                     filled: true,
-                    fillColor: Colors.black26,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(6),
-                      borderSide: const BorderSide(color: Colors.tealAccent),
+                      borderSide: const BorderSide(color: Color(0xFF10B981)),
                     ),
                   ),
                   onChanged: (_) {
@@ -461,17 +472,17 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(
-                    color: Colors.black26,
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.white24),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<AttributeType>(
                       value: row.type,
                       isExpanded: true,
-                      dropdownColor: const Color(0xFF16222F),
-                      icon: const Icon(Icons.arrow_drop_down, color: Colors.tealAccent, size: 18),
-                      style: const TextStyle(color: Colors.tealAccent, fontSize: 12),
+                      dropdownColor: Colors.white,
+                      icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF64748B), size: 18),
+                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 12, fontWeight: FontWeight.w600),
                       items: AttributeType.values.map((t) {
                         return DropdownMenuItem(
                           value: t,
@@ -497,7 +508,7 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
 
               // Delete button
               IconButton(
-                icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                icon: const Icon(Icons.delete_outline, color: Color(0xFFEF4444), size: 20),
                 tooltip: 'Hapus atribut',
                 onPressed: () => _removeRow(index),
               ),
@@ -509,16 +520,18 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
           if (row.type == AttributeType.boolean) ...[
             Row(
               children: [
-                const Text('Nilai: ', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                const Text('Nilai: ', style: TextStyle(color: Color(0xFF64748B), fontSize: 12, fontWeight: FontWeight.w500)),
                 const SizedBox(width: 8),
                 ChoiceChip(
                   label: const Text('YA (TRUE)'),
                   selected: row.boolValue == true,
-                  selectedColor: Colors.tealAccent.shade700,
+                  selectedColor: const Color(0xFF10B981),
+                  backgroundColor: Colors.white,
+                  side: BorderSide(color: row.boolValue == true ? const Color(0xFF10B981) : const Color(0xFFE2E8F0)),
                   labelStyle: TextStyle(
-                    color: row.boolValue == true ? Colors.white : Colors.grey,
+                    color: row.boolValue == true ? Colors.white : const Color(0xFF64748B),
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
                   ),
                   onSelected: (val) {
                     if (val) setState(() => row.boolValue = true);
@@ -528,11 +541,13 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
                 ChoiceChip(
                   label: const Text('TIDAK (FALSE)'),
                   selected: row.boolValue == false,
-                  selectedColor: Colors.redAccent.shade700,
+                  selectedColor: const Color(0xFFEF4444),
+                  backgroundColor: Colors.white,
+                  side: BorderSide(color: row.boolValue == false ? const Color(0xFFEF4444) : const Color(0xFFE2E8F0)),
                   labelStyle: TextStyle(
-                    color: row.boolValue == false ? Colors.white : Colors.grey,
+                    color: row.boolValue == false ? Colors.white : const Color(0xFF64748B),
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
                   ),
                   onSelected: (val) {
                     if (val) setState(() => row.boolValue = false);
@@ -552,19 +567,26 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
                         : (row.type == AttributeType.decimal
                             ? const TextInputType.numberWithOptions(decimal: true)
                             : TextInputType.text),
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13),
                     decoration: InputDecoration(
                       isDense: true,
                       labelText: 'Nilai Atribut (${row.type.displayName})',
-                      labelStyle: TextStyle(color: Colors.grey[400], fontSize: 11),
+                      labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                       errorText: row.valueError,
                       errorMaxLines: 2,
                       filled: true,
-                      fillColor: Colors.black26,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(6),
-                        borderSide: const BorderSide(color: Colors.tealAccent),
+                        borderSide: const BorderSide(color: Color(0xFF10B981)),
                       ),
                     ),
                     onChanged: (_) {
@@ -577,7 +599,7 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
                 if (row.type == AttributeType.date) ...[
                   const SizedBox(width: 8),
                   IconButton(
-                    icon: const Icon(Icons.calendar_month, color: Colors.tealAccent, size: 22),
+                    icon: const Icon(Icons.calendar_month, color: Color(0xFF0284C7), size: 22),
                     tooltip: 'Pilih Tanggal',
                     onPressed: () => _selectDate(context, row),
                   ),

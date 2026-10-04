@@ -182,14 +182,22 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1.0)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x180F172A),
+            blurRadius: 16,
+            offset: Offset(0, -4),
+          ),
+        ],
       ),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, 12 + bottomInset),
+          padding: EdgeInsets.fromLTRB(20, 14, 20, 12 + bottomInset),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -197,11 +205,11 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
               children: [
                 Center(
                   child: Container(
-                    width: 40,
+                    width: 36,
                     height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
+                    margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
-                      color: Colors.grey[600],
+                      color: const Color(0xFFCBD5E1),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -212,52 +220,89 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
                     Flexible(
                       child: Row(
                         children: [
-                          Icon(Icons.location_on, color: _selectedCategory.color, size: 24),
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: _selectedCategory.color.withValues(alpha: 0.15),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(Icons.location_on, color: _selectedCategory.color, size: 18),
+                          ),
                           const SizedBox(width: 8),
                           Flexible(
                             child: Text(
                               widget.trackId != null ? 'QUICK FIELD MARK' : 'MARK LOCATION',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                color: Color(0xFF0F172A),
+                                letterSpacing: 0.5,
+                              ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    if (widget.accuracy != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.black26,
-                          borderRadius: BorderRadius.circular(8),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.accuracy != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFECFDF5),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFF10B981), width: 1),
+                            ),
+                            child: Text(
+                              'GPS ±${widget.accuracy!.toStringAsFixed(1)}m',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF059669)),
+                            ),
+                          ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Color(0xFF64748B), size: 20),
+                          onPressed: () => Navigator.pop(context),
+                          visualDensity: VisualDensity.compact,
                         ),
-                        child: Text(
-                          'GPS ±${widget.accuracy!.toStringAsFixed(1)}m',
-                          style: const TextStyle(fontSize: 12, color: Colors.greenAccent),
-                        ),
-                      ),
+                      ],
+                    ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
-                  '${widget.latitude.toStringAsFixed(5)}, ${widget.longitude.toStringAsFixed(5)}',
-                  style: TextStyle(color: Colors.grey[400], fontSize: 13),
+                  '${widget.latitude.toStringAsFixed(6)}, ${widget.longitude.toStringAsFixed(6)}',
+                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 12, fontFamily: 'monospace'),
                 ),
-                const Divider(height: 20),
+                const Divider(height: 18, color: Color(0xFFE2E8F0)),
                 TextField(
                   controller: _titleController,
-                  decoration: const InputDecoration(
+                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5),
+                  decoration: InputDecoration(
                     labelText: 'Title / Subject',
-                    border: OutlineInputBorder(),
+                    labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                    filled: true,
+                    fillColor: const Color(0xFFF8FAFC),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5)),
                     isDense: true,
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<MarkerCategory>(
                   initialValue: _selectedCategory,
-                  decoration: const InputDecoration(
+                  dropdownColor: Colors.white,
+                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5),
+                  decoration: InputDecoration(
                     labelText: 'Category',
-                    border: OutlineInputBorder(),
+                    labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                    filled: true,
+                    fillColor: const Color(0xFFF8FAFC),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5)),
                     isDense: true,
                   ),
                   items: MarkerCategory.values.map((cat) {
@@ -265,9 +310,9 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
                       value: cat,
                       child: Row(
                         children: [
-                          Icon(cat.icon, color: cat.color, size: 20),
+                          Icon(cat.icon, color: cat.color, size: 18),
                           const SizedBox(width: 10),
-                          Text(cat.label),
+                          Text(cat.label, style: const TextStyle(color: Color(0xFF0F172A))),
                         ],
                       ),
                     );
@@ -278,19 +323,26 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
                     }
                   },
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 TextField(
                   controller: _noteController,
                   maxLines: 2,
-                  decoration: const InputDecoration(
+                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5),
+                  decoration: InputDecoration(
                     labelText: 'Field Note / Observation (Optional)',
+                    labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
                     hintText: 'Enter observation details, condition...',
-                    border: OutlineInputBorder(),
+                    hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5),
+                    filled: true,
+                    fillColor: const Color(0xFFF8FAFC),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5)),
                     alignLabelWithHint: true,
                     isDense: true,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
                 // PHOTOS SECTION
                 Row(
@@ -298,30 +350,31 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
                   children: [
                     Text(
                       'PHOTOS (${_capturedPhotos.length})',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey[400],
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.5,
                       ),
                     ),
                     Row(
                       children: [
                         TextButton.icon(
                           onPressed: _isSaving ? null : () => _takePhoto(source: ImageSource.camera),
-                          icon: const Icon(Icons.camera_alt, size: 18),
-                          label: const Text('CAMERA', style: TextStyle(fontSize: 12)),
+                          icon: const Icon(Icons.camera_alt, size: 16),
+                          label: const Text('CAMERA', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
                           style: TextButton.styleFrom(
                             visualDensity: VisualDensity.compact,
-                            foregroundColor: Colors.tealAccent,
+                            foregroundColor: const Color(0xFF059669),
                           ),
                         ),
                         TextButton.icon(
                           onPressed: _isSaving ? null : () => _takePhoto(source: ImageSource.gallery),
-                          icon: const Icon(Icons.photo_library, size: 18),
-                          label: const Text('GALLERY', style: TextStyle(fontSize: 12)),
+                          icon: const Icon(Icons.photo_library, size: 16),
+                          label: const Text('GALLERY', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
                           style: TextButton.styleFrom(
                             visualDensity: VisualDensity.compact,
-                            foregroundColor: Colors.lightBlueAccent,
+                            foregroundColor: const Color(0xFF0284C7),
                           ),
                         ),
                       ],
@@ -347,19 +400,25 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
                                   localFilePath: file.path,
                                 );
                               },
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Image.file(
-                                  file,
-                                  width: 80,
-                                  height: 80,
-                                  fit: BoxFit.cover,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.file(
+                                    file,
+                                    width: 80,
+                                    height: 80,
+                                    fit: BoxFit.cover,
+                                  ),
                                 ),
                               ),
                             ),
                             Positioned(
-                              top: 2,
-                              right: 2,
+                              top: 4,
+                              right: 4,
                               child: GestureDetector(
                                 onTap: () {
                                   setState(() {
@@ -369,10 +428,10 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
                                 child: Container(
                                   padding: const EdgeInsets.all(2),
                                   decoration: const BoxDecoration(
-                                    color: Colors.black87,
+                                    color: Color(0xCC0F172A),
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(Icons.close, size: 16, color: Colors.white),
+                                  child: const Icon(Icons.close, size: 14, color: Colors.white),
                                 ),
                               ),
                             ),
@@ -383,21 +442,22 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
                   ),
                 ],
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 SizedBox(
                   width: double.infinity,
-                  height: 50,
+                  height: 46,
                   child: ElevatedButton.icon(
                     onPressed: _isSaving ? null : _save,
-                    icon: const Icon(Icons.check),
+                    icon: const Icon(Icons.check, size: 18),
                     label: Text(
                       _isSaving ? 'SAVING...' : 'SAVE MARKING',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      backgroundColor: const Color(0xFF10B981),
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
                 ),

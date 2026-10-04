@@ -98,11 +98,11 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
         maxHeight: MediaQuery.of(context).size.height * 0.88,
       ),
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-      decoration: BoxDecoration(
-        color: const Color(0xFF101820),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         border: Border(
-          top: BorderSide(color: color, width: 1.8),
+          top: BorderSide(color: Color(0xFFE2E8F0), width: 1),
         ),
       ),
       child: SafeArea(
@@ -119,7 +119,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                    color: Colors.white24,
+                    color: const Color(0xFFCBD5E1),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -133,9 +133,9 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.15),
+                      color: color.withValues(alpha: 0.12),
                       shape: BoxShape.circle,
-                      border: Border.all(color: color, width: 1.5),
+                      border: Border.all(color: color.withValues(alpha: 0.3), width: 1.5),
                     ),
                     child: Icon(
                       _getFeatureIcon(),
@@ -151,21 +151,21 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                         Text(
                           feature.name,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: Color(0xFF0F172A),
                             fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                           ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 3),
                         Row(
                           children: [
                             if (feature.category != null && feature.category!.isNotEmpty) ...[
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.25),
+                                  color: color.withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
@@ -173,7 +173,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                                   style: TextStyle(
                                     color: color,
                                     fontSize: 10,
-                                    fontWeight: FontWeight.bold,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
@@ -181,22 +181,28 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                             ],
                             Text(
                               _getGeometryLabel(),
-                              style: TextStyle(
-                                color: Colors.grey[400],
+                              style: const TextStyle(
+                                color: Color(0xFF64748B),
                                 fontSize: 11,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                             if (isImported) ...[
                               const SizedBox(width: 6),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                 decoration: BoxDecoration(
-                                  color: Colors.orangeAccent.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(3),
+                                  color: const Color(0xFFFEF3C7),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(color: const Color(0xFFFDE68A)),
                                 ),
                                 child: const Text(
                                   'READ-ONLY',
-                                  style: TextStyle(color: Colors.orangeAccent, fontSize: 9, fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                    color: Color(0xFFB45309),
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ],
@@ -209,7 +215,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
               ),
 
               const SizedBox(height: 14),
-              const Divider(color: Colors.white12, height: 1),
+              const Divider(color: Color(0xFFE2E8F0), height: 1),
               const SizedBox(height: 14),
 
               // 3. Geometry / Metrics Section
@@ -224,21 +230,30 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.05),
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.white10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
                         'CATATAN / DESKRIPSI',
-                        style: TextStyle(fontSize: 10, color: Colors.grey, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: Color(0xFF64748B),
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.3,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         feature.description!,
-                        style: const TextStyle(fontSize: 13, color: Colors.white),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF0F172A),
+                          height: 1.4,
+                        ),
                       ),
                     ],
                   ),
@@ -254,7 +269,11 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                 const SizedBox(height: 14),
                 Text(
                   'Dibuat: ${dateFormat.format(feature.createdAt)}${feature.updatedAt != null ? ' • Diedit: ${dateFormat.format(feature.updatedAt!)}' : ''}',
-                  style: TextStyle(fontSize: 11, color: Colors.grey[500]),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF94A3B8),
+                    fontWeight: FontWeight.w500,
+                  ),
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -273,7 +292,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
   IconData _getFeatureIcon() {
     switch (feature.geometryType) {
       case GisGeometryType.point:
-        return Icons.location_on;
+        return Icons.location_on_rounded;
       case GisGeometryType.lineString:
         return Icons.timeline_rounded;
       case GisGeometryType.polygon:
@@ -308,7 +327,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
               label: 'KOORDINAT',
               value: '${pointFeat.latitude.toStringAsFixed(6)}, ${pointFeat.longitude.toStringAsFixed(6)}',
               icon: Icons.my_location_rounded,
-              accentColor: Colors.tealAccent,
+              accentColor: const Color(0xFF10B981),
             ),
           ),
           if (pointFeat.altitude != null) ...[
@@ -318,7 +337,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                 label: 'ELEVASI',
                 value: '${pointFeat.altitude!.toStringAsFixed(1)} m',
                 icon: Icons.height_rounded,
-                accentColor: Colors.amberAccent,
+                accentColor: const Color(0xFFF59E0B),
               ),
             ),
           ],
@@ -333,7 +352,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
               label: 'PANJANG TOTAL',
               value: lineFeat.underlyingLine.formattedLength,
               icon: Icons.straighten_rounded,
-              accentColor: Colors.tealAccent,
+              accentColor: const Color(0xFF10B981),
             ),
           ),
           const SizedBox(width: 8),
@@ -342,7 +361,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
               label: 'JUMLAH VERTEX',
               value: '${lineFeat.coordinates.length} Titik',
               icon: Icons.grain_rounded,
-              accentColor: Colors.amberAccent,
+              accentColor: const Color(0xFFF59E0B),
             ),
           ),
         ],
@@ -357,7 +376,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                 label: 'LUAS AREA',
                 value: polyFeat.underlyingPolygon.formattedArea,
                 icon: Icons.aspect_ratio_rounded,
-                accentColor: Colors.greenAccent,
+                accentColor: const Color(0xFF10B981),
               ),
             ),
             const SizedBox(width: 8),
@@ -366,7 +385,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                 label: 'KELILING',
                 value: polyFeat.underlyingPolygon.formattedPerimeter,
                 icon: Icons.square_foot_rounded,
-                accentColor: Colors.tealAccent,
+                accentColor: const Color(0xFF0284C7),
               ),
             ),
           ],
@@ -379,7 +398,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                 label: 'VERTEX',
                 value: '${feature.coordinates.length} Titik',
                 icon: Icons.grain_rounded,
-                accentColor: Colors.greenAccent,
+                accentColor: const Color(0xFF10B981),
               ),
             ),
             const SizedBox(width: 8),
@@ -388,7 +407,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                 label: 'ATRIBUT IMPOR',
                 value: '${feature.customAttributes.length} Properti',
                 icon: Icons.table_chart_outlined,
-                accentColor: Colors.orangeAccent,
+                accentColor: const Color(0xFFF59E0B),
               ),
             ),
           ],
@@ -411,7 +430,12 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
           children: [
             Text(
               'FOTO LAPANGAN (${pointFeat.photos.length})',
-              style: const TextStyle(fontSize: 10, color: Colors.grey, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: 10,
+                color: Color(0xFF64748B),
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.3,
+              ),
             ),
           ],
         ),
@@ -437,16 +461,16 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                   width: 72,
                   margin: const EdgeInsets.only(right: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF141F2C),
+                    color: const Color(0xFFF1F5F9),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.tealAccent.withValues(alpha: 0.4)),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(7),
                     child: exists
                         ? Image.file(file, fit: BoxFit.cover)
                         : const Center(
-                            child: Icon(Icons.broken_image, size: 24, color: Colors.grey),
+                            child: Icon(Icons.broken_image_outlined, size: 24, color: Color(0xFF94A3B8)),
                           ),
                   ),
                 ),
@@ -467,9 +491,9 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF141F2C),
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -479,14 +503,14 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.tune_rounded, size: 14, color: Colors.tealAccent),
+                  const Icon(Icons.tune_rounded, size: 14, color: Color(0xFF10B981)),
                   const SizedBox(width: 6),
                   Text(
                     isImported ? 'PROPERTI LAYER IMPOR' : 'ATRIBUT DINAMIS',
                     style: const TextStyle(
-                      color: Colors.tealAccent,
+                      color: Color(0xFF10B981),
                       fontSize: 11,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: 0.5,
                     ),
                   ),
@@ -500,11 +524,15 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                     padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     child: Row(
                       children: [
-                        Icon(Icons.edit_note_rounded, size: 14, color: Colors.lightBlueAccent),
+                        Icon(Icons.edit_note_rounded, size: 14, color: Color(0xFF0284C7)),
                         SizedBox(width: 4),
                         Text(
                           'Kelola',
-                          style: TextStyle(color: Colors.lightBlueAccent, fontSize: 11, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: Color(0xFF0284C7),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ],
                     ),
@@ -521,7 +549,11 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                   isImported
                       ? 'Tidak ada properti tambahan pada fitur ini.'
                       : 'Belum ada atribut kustom. Tekan "Kelola" untuk menambahkan.',
-                  style: TextStyle(color: Colors.grey[500], fontSize: 11.5, fontStyle: FontStyle.italic),
+                  style: const TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 11.5,
+                    fontStyle: FontStyle.italic,
+                  ),
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -545,12 +577,16 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                         margin: const EdgeInsets.only(top: 1, right: 6),
                         decoration: BoxDecoration(
-                          color: Colors.white10,
+                          color: const Color(0xFFE2E8F0),
                           borderRadius: BorderRadius.circular(3),
                         ),
                         child: Text(
                           inferredType.name.toUpperCase(),
-                          style: TextStyle(fontSize: 8, color: Colors.grey[400], fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            fontSize: 8,
+                            color: Color(0xFF475569),
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                       Expanded(
@@ -558,21 +594,21 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                         child: Text(
                           entry.key,
                           style: const TextStyle(
-                            color: Colors.white70,
+                            color: Color(0xFF64748B),
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
-                      const Text(': ', style: TextStyle(color: Colors.grey)),
+                      const Text(': ', style: TextStyle(color: Color(0xFF94A3B8))),
                       Expanded(
                         flex: 3,
                         child: Text(
                           formattedVal,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: Color(0xFF0F172A),
                             fontSize: 12,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -603,11 +639,12 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
             icon: const Icon(Icons.transform, size: 18),
             label: const Text(
               'KONVERSI KE FITUR NATIVE',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              style: TextStyle(fontWeight: FontWeight.w700),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.tealAccent,
-              foregroundColor: Colors.black,
+              backgroundColor: const Color(0xFF10B981),
+              foregroundColor: Colors.white,
+              elevation: 0,
               minimumSize: const Size.fromHeight(44),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
@@ -620,12 +657,15 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
               child: OutlinedButton(
                 onPressed: () => Navigator.pop(context),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white70,
-                  side: const BorderSide(color: Colors.white24),
+                  foregroundColor: const Color(0xFF64748B),
+                  side: const BorderSide(color: Color(0xFFE2E8F0)),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
-                child: const Text('TUTUP'),
+                child: const Text(
+                  'TUTUP',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                ),
               ),
             ),
             if (!isImported) ...[
@@ -636,10 +676,11 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                   child: ElevatedButton.icon(
                     onPressed: () => _startPointNavigation(context, ref),
                     icon: const Icon(Icons.navigation, size: 16),
-                    label: const Text('NAVIGASI', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                    label: const Text('NAVIGASI', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blueAccent,
+                      backgroundColor: const Color(0xFF0284C7),
                       foregroundColor: Colors.white,
+                      elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
@@ -650,10 +691,11 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                   child: ElevatedButton.icon(
                     onPressed: () => _openAttributeEditor(context, ref),
                     icon: const Icon(Icons.edit_note_rounded, size: 16),
-                    label: const Text('ATRIBUT', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                    label: const Text('ATRIBUT', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.tealAccent.shade700,
+                      backgroundColor: const Color(0xFF10B981),
                       foregroundColor: Colors.white,
+                      elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
@@ -678,14 +720,14 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                     icon: const Icon(Icons.edit_location_alt_rounded, size: 18),
                     label: const Text(
                       'EDIT GEOMETRI',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.tealAccent.shade700,
+                      backgroundColor: const Color(0xFF10B981),
                       foregroundColor: Colors.white,
+                      elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      elevation: 2,
                     ),
                   ),
                 ),
@@ -721,7 +763,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: Colors.blue.shade900,
+        backgroundColor: const Color(0xFF0284C7),
         content: Text('Memulai navigasi ke "${pointFeat.name}"'),
       ),
     );
@@ -747,7 +789,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: Colors.teal.shade800,
+            backgroundColor: const Color(0xFF059669),
             content: Text('Berhasil mengonversi "${nativeFeature.name}" ke fitur native!'),
           ),
         );
@@ -756,7 +798,7 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: Colors.redAccent,
+            backgroundColor: const Color(0xFFEF4444),
             content: Text('Gagal konversi: $e'),
           ),
         );
@@ -771,35 +813,40 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
     required Color accentColor,
   }) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: accentColor.withValues(alpha: 0.3)),
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 13, color: accentColor),
-              const SizedBox(width: 5),
+              Icon(icon, size: 14, color: accentColor),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   label,
-                  style: TextStyle(fontSize: 9.5, color: Colors.grey[400], fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Color(0xFF64748B),
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.3,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 6),
           Text(
             value,
             style: const TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

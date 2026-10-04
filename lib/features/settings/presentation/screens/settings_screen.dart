@@ -3,8 +3,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/providers/settings_provider.dart';
 import '../../../map/domain/providers/basemap_provider.dart';
 import '../../../auth/domain/providers/auth_providers.dart';
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  static const Color _bgCanvas = Color(0xFFF8FAFC);
+  static const Color _textPrimary = Color(0xFF0F172A);
+  static const Color _textSecondary = Color(0xFF64748B);
+  static const Color _borderSlate = Color(0xFFE2E8F0);
+  static const Color _primaryEmerald = Color(0xFF10B981);
+  static const Color _dangerRed = Color(0xFFEF4444);
+
+  static String _formatDate(DateTime? dt) {
+    if (dt == null) return '-';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+    ];
+    final day = dt.day.toString().padLeft(2, '0');
+    final month = months[dt.month - 1];
+    final year = dt.year;
+    return '$day $month $year';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -12,175 +32,537 @@ class SettingsScreen extends ConsumerWidget {
     final basemap = ref.watch(basemapProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF101C2C),
-        title: const Text('PENGATURAN', style: TextStyle(fontWeight: FontWeight.bold)),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        children: [
-          const _SectionHeader(title: 'PELACAKAN & AKURASI GNSS'),
-          ListTile(
-            leading: const Icon(Icons.gps_fixed, color: Colors.amberAccent),
-            title: const Text('Batas Akurasi Minimum (Threshold)', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-            subtitle: Text('${settings.minAccuracy.toStringAsFixed(1)} meter (Abaikan titik jika error > threshold)', style: const TextStyle(color: Colors.white60, fontSize: 11)),
-            trailing: const Icon(Icons.edit, size: 16, color: Colors.tealAccent),
-            onTap: () => _showEditDialog(
-              context,
-              ref,
-              'Akurasi Minimum (meter)',
-              settings.minAccuracy,
-              (val) => ref.read(settingsProvider.notifier).setMinAccuracy(val),
-              isDouble: true,
+      backgroundColor: _bgCanvas,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 96),
+          children: [
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: const [
+                  Text(
+                    'Pengaturan',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _textPrimary,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Kelola aplikasi, GNSS, dan akun DigiMapper untuk pengalaman pemetaan yang lebih baik.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _textSecondary,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.linear_scale, color: Colors.amberAccent),
-            title: const Text('Filter Jarak Pergerakan (Distance Filter)', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-            subtitle: Text('${settings.distanceFilter} meter (Abaikan pergerakan lebih kecil dari filter)', style: const TextStyle(color: Colors.white60, fontSize: 11)),
-            trailing: const Icon(Icons.edit, size: 16, color: Colors.tealAccent),
-            onTap: () => _showEditDialog(
-              context,
-              ref,
-              'Filter Jarak (meter)',
-              settings.distanceFilter.toDouble(),
-              (val) => ref
-                  .read(settingsProvider.notifier)
-                  .setDistanceFilter(val.toInt()),
-              isDouble: false,
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.track_changes, color: Colors.amberAccent),
-            title: const Text('Toleransi Deviasi Jalur', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-            subtitle: Text('${settings.deviation.toStringAsFixed(1)} meter (Ambang batas outlier)', style: const TextStyle(color: Colors.white60, fontSize: 11)),
-            trailing: const Icon(Icons.edit, size: 16, color: Colors.tealAccent),
-            onTap: () => _showEditDialog(
-              context,
-              ref,
-              'Toleransi Deviasi (meter)',
-              settings.deviation,
-              (val) => ref.read(settingsProvider.notifier).setDeviation(val),
-              isDouble: true,
-            ),
-          ),
-          const Divider(color: Colors.white12, height: 24),
-          const _SectionHeader(title: 'PETA & PENYIMPANAN'),
-          ListTile(
-            leading: const Icon(Icons.storage_outlined, color: Colors.lightBlueAccent),
-            title: const Text('Hapus Cache Tile Peta', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-            subtitle: Text(
-              'Penyimpanan Cache Saat Ini: ${basemap.formattedCacheSize} (${basemap.cachedTileCount} tile)',
-              style: const TextStyle(color: Colors.white60, fontSize: 11),
-            ),
-            trailing: const Icon(Icons.delete_sweep, color: Colors.orangeAccent, size: 18),
-            onTap: () => _confirmClearCache(context, ref),
-          ),
-          const Divider(color: Colors.white12, height: 24),
-          const _SectionHeader(title: 'AKUN & LISENSI DIGIMAPPER'),
-          Consumer(
-            builder: (context, ref, _) {
-              final authUser = ref.watch(authStateProvider).value;
-              final license = ref.watch(currentLicenseProvider).value;
-              final installId = ref.watch(installationIdProvider).value;
 
-              final email = authUser?.email ?? 'Tidak terhubung';
-              final isVerified = authUser?.emailVerified ?? false;
+            // SECTION 1: AKUN & LISENSI DIGIMAPPER
+            const _SectionHeader(title: 'AKUN & LISENSI DIGIMAPPER'),
+            Consumer(
+              builder: (context, ref, _) {
+                final authUser = ref.watch(authStateProvider).value;
+                final license = ref.watch(currentLicenseProvider).value;
+                ref.watch(installationIdProvider);
 
-              String licenseText = 'Belum Ada Lisensi Aktif';
-              Color licenseColor = Colors.orangeAccent;
-              if (license != null && license.isValid) {
-                licenseText = 'TRIAL (AKTIF — ${license.remainingDays} Hari Tersisa)';
-                licenseColor = const Color(0xFF10B981);
-              }
+                final email = authUser?.email ?? 'Tidak terhubung';
+                final isVerified = authUser?.emailVerified ?? false;
 
-              final maskedDevId = (installId != null && installId.length > 8)
-                  ? 'dev_${installId.substring(0, 8)}...'
-                  : 'dev_unknown';
+                final isLicenseValid = license != null && license.isValid;
+                final licenseType = (license?.type.isNotEmpty == true) ? license!.type : 'TRIAL';
+                final remainingDaysText = isLicenseValid
+                    ? '${license.remainingDays} hari tersisa'
+                    : 'Belum Ada Lisensi Aktif';
+                final expiryText = isLicenseValid
+                    ? 'Berlaku sampai ${_formatDate(license.expiresAt)}'
+                    : 'Lisensi tidak aktif atau belum diaktivasi';
 
-              return Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.account_circle_outlined, color: Colors.tealAccent),
-                    title: Text(email, style: const TextStyle(color: Colors.white, fontSize: 13.5)),
-                    subtitle: Text(
-                      isVerified ? 'Email Terverifikasi' : 'Email Belum Terverifikasi',
-                      style: TextStyle(
-                        color: isVerified ? const Color(0xFF10B981) : Colors.amberAccent,
-                        fontSize: 11,
+                return Column(
+                  children: [
+                    // Hero License Card
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: _borderSlate),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Colors.white,
+                            isLicenseValid ? const Color(0xFFF0FDF4) : const Color(0xFFFFFBEB),
+                          ],
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x08000000),
+                            blurRadius: 8,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: isLicenseValid ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.verified_user_outlined,
+                              color: isLicenseValid ? _primaryEmerald : const Color(0xFFD97706),
+                              size: 26,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  licenseType,
+                                  style: const TextStyle(
+                                    color: _textPrimary,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  remainingDaysText,
+                                  style: TextStyle(
+                                    color: isLicenseValid ? _textPrimary : const Color(0xFFD97706),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  expiryText,
+                                  style: const TextStyle(
+                                    color: _textSecondary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: isLicenseValid ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              isLicenseValid ? 'AKTIF' : 'NON-AKTIF',
+                              style: TextStyle(
+                                color: isLicenseValid ? _primaryEmerald : const Color(0xFFD97706),
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.verified_user_outlined, color: Colors.tealAccent),
-                    title: const Text('Status Lisensi', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-                    subtitle: Text(
-                      licenseText,
-                      style: TextStyle(color: licenseColor, fontSize: 11, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.phonelink_setup_outlined, color: Colors.tealAccent),
-                    title: const Text('Identitas Perangkat (ID)', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-                    subtitle: Text(
-                      maskedDevId,
-                      style: const TextStyle(color: Colors.white60, fontSize: 11, fontFamily: 'monospace'),
-                    ),
-                  ),
-                  if (authUser != null)
-                    ListTile(
-                      leading: const Icon(Icons.logout, color: Color(0xFFEF4444)),
-                      title: const Text('Keluar dari Akun (Logout)', style: TextStyle(color: Color(0xFFEF4444), fontSize: 13.5, fontWeight: FontWeight.w600)),
-                      onTap: () async {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            backgroundColor: const Color(0xFF1E293B),
-                            title: const Text('Konfirmasi Keluar', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
-                            content: const Text('Apakah Anda yakin ingin keluar dari akun DigiMapper?', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13)),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(ctx).pop(false),
-                                child: const Text('Batal', style: TextStyle(color: Color(0xFF94A3B8))),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.of(ctx).pop(true),
-                                child: const Text('Keluar', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
-                              ),
-                            ],
-                          ),
-                        );
 
-                        if (confirm == true) {
-                          await ref.read(authRepositoryProvider).signOut();
-                        }
-                      },
+                    // User & Device Group Card
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: _borderSlate),
+                      ),
+                      child: Column(
+                        children: [
+                          ListTile(
+                            leading: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFF1F5F9),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.person_outline, color: _textSecondary, size: 20),
+                            ),
+                            title: const Text(
+                              'Akun Pengguna',
+                              style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 2),
+                                Text(email, style: const TextStyle(color: _textSecondary, fontSize: 12)),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isVerified ? 'Email Terverifikasi' : 'Email Belum Terverifikasi',
+                                  style: TextStyle(
+                                    color: isVerified ? _primaryEmerald : const Color(0xFFD97706),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
+                          ListTile(
+                            leading: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFF1F5F9),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.phone_android_outlined, color: _textSecondary, size: 20),
+                            ),
+                            title: const Text(
+                              'Perangkat',
+                              style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 2),
+                                const Text('Perangkat Android', style: TextStyle(color: _textSecondary, fontSize: 12)),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isLicenseValid ? 'Terhubung ke lisensi' : 'Belum terhubung ke lisensi aktif',
+                                  style: TextStyle(
+                                    color: isLicenseValid ? _primaryEmerald : _textSecondary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                ],
-              );
-            },
-          ),
-          const Divider(color: Colors.white12, height: 24),
-          const _SectionHeader(title: 'TENTANG APLIKASI'),
-          ListTile(
-            leading: Image.asset(
-              'assets/branding/digimapper_icon.png',
-              width: 32,
-              height: 32,
+                  ],
+                );
+              },
             ),
-            title: const Text('DigiMapper', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
-            subtitle: const Text('Offline Mobile GIS & Field Mapping', style: TextStyle(color: Colors.white60, fontSize: 11)),
-          ),
-          const ListTile(
-            title: Text('Versi Aplikasi', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-            subtitle: Text('1.0.0 (DigiMapper Release)', style: TextStyle(color: Color(0xFF84CC16), fontSize: 11)),
-          ),
-          const ListTile(
-            title: Text('Pengembang', style: TextStyle(color: Colors.white, fontSize: 13.5)),
-            subtitle: Text('PT. IndoWebhost Kreasi', style: TextStyle(color: Colors.white60, fontSize: 11)),
-          ),
-        ],
+
+            // SECTION 2: PELACAKAN & AKURASI GNSS
+            const _SectionHeader(title: 'PELACAKAN & AKURASI GNSS'),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _borderSlate),
+              ),
+              child: Column(
+                children: [
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFECFDF5),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.gps_fixed, color: _primaryEmerald, size: 20),
+                    ),
+                    title: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Batas Akurasi Minimum',
+                            style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${settings.minAccuracy.toStringAsFixed(1)} meter',
+                          style: const TextStyle(color: _textPrimary, fontSize: 12.5, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    subtitle: const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Akurasi minimum posisi GNSS yang diterima sebagai valid.',
+                        style: TextStyle(color: _textSecondary, fontSize: 11, height: 1.3),
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, color: Color(0xFFCBD5E1), size: 18),
+                    onTap: () => _showEditDialog(
+                      context,
+                      ref,
+                      'Akurasi Minimum (meter)',
+                      settings.minAccuracy,
+                      (val) => ref.read(settingsProvider.notifier).setMinAccuracy(val),
+                      isDouble: true,
+                    ),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFECFDF5),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.linear_scale, color: _primaryEmerald, size: 20),
+                    ),
+                    title: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Filter Jarak Pergerakan',
+                            style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${settings.distanceFilter} meter',
+                          style: const TextStyle(color: _textPrimary, fontSize: 12.5, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    subtitle: const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Jarak minimum pergerakan yang dianggap sebagai perubahan posisi.',
+                        style: TextStyle(color: _textSecondary, fontSize: 11, height: 1.3),
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, color: Color(0xFFCBD5E1), size: 18),
+                    onTap: () => _showEditDialog(
+                      context,
+                      ref,
+                      'Filter Jarak (meter)',
+                      settings.distanceFilter.toDouble(),
+                      (val) => ref
+                          .read(settingsProvider.notifier)
+                          .setDistanceFilter(val.toInt()),
+                      isDouble: false,
+                    ),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFECFDF5),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.track_changes, color: _primaryEmerald, size: 20),
+                    ),
+                    title: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Toleransi Deviasi Jalur',
+                            style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${settings.deviation.toStringAsFixed(1)} meter',
+                          style: const TextStyle(color: _textPrimary, fontSize: 12.5, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    subtitle: const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Batas penyimpangan posisi dari jalur/lintasan yang direncanakan.',
+                        style: TextStyle(color: _textSecondary, fontSize: 11, height: 1.3),
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, color: Color(0xFFCBD5E1), size: 18),
+                    onTap: () => _showEditDialog(
+                      context,
+                      ref,
+                      'Toleransi Deviasi (meter)',
+                      settings.deviation,
+                      (val) => ref.read(settingsProvider.notifier).setDeviation(val),
+                      isDouble: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // SECTION 3: PETA & PENYIMPANAN
+            const _SectionHeader(title: 'PETA & PENYIMPANAN'),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _borderSlate),
+              ),
+              child: ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFEFF6FF),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.storage_outlined, color: Color(0xFF3B82F6), size: 20),
+                ),
+                title: const Text(
+                  'Hapus Cache Tile Peta',
+                  style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  '${basemap.formattedCacheSize} (${basemap.cachedTileCount} tile tersimpan)',
+                  style: const TextStyle(color: _textSecondary, fontSize: 11.5),
+                ),
+                trailing: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFFEF2F2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.delete_outline, color: _dangerRed, size: 18),
+                ),
+                onTap: () => _confirmClearCache(context, ref),
+              ),
+            ),
+
+            // SECTION 4: TENTANG APLIKASI
+            const _SectionHeader(title: 'TENTANG APLIKASI'),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _borderSlate),
+              ),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.asset(
+                        'assets/branding/digimapper_icon.png',
+                        width: 36,
+                        height: 36,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.map, color: _primaryEmerald, size: 20),
+                        ),
+                      ),
+                    ),
+                    title: const Text(
+                      'DigiMapper',
+                      style: TextStyle(color: _textPrimary, fontSize: 14, fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: const Text(
+                      'Offline Mobile GIS & Field Mapping',
+                      style: TextStyle(color: _textSecondary, fontSize: 11.5),
+                    ),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
+                  const ListTile(
+                    title: Text('Versi Aplikasi', style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: Text('1.0.0 (DigiMapper Release)', style: TextStyle(color: _primaryEmerald, fontSize: 11, fontWeight: FontWeight.bold)),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
+                  const ListTile(
+                    title: Text('Pengembang', style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: Text('PT. IndoWebhost Kreasi', style: TextStyle(color: _textSecondary, fontSize: 11.5)),
+                  ),
+                ],
+              ),
+            ),
+
+            // LOGOUT BUTTON
+            Consumer(
+              builder: (context, ref, _) {
+                final authUser = ref.watch(authStateProvider).value;
+                if (authUser == null) return const SizedBox.shrink();
+
+                return Container(
+                  margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFFCA5A5)),
+                  ),
+                  child: ListTile(
+                    leading: const Icon(Icons.logout, color: _dangerRed, size: 20),
+                    title: const Text(
+                      'Keluar dari Akun (Logout)',
+                      style: TextStyle(
+                        color: _dangerRed,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, color: _dangerRed, size: 18),
+                    onTap: () async {
+                      final confirm = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          backgroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          title: const Text(
+                            'Konfirmasi Keluar',
+                            style: TextStyle(color: _textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                          content: const Text(
+                            'Apakah Anda yakin ingin keluar dari akun DigiMapper?',
+                            style: TextStyle(color: _textSecondary, fontSize: 13.5),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(ctx).pop(false),
+                              child: const Text('Batal', style: TextStyle(color: _textSecondary)),
+                            ),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _dangerRed,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                              onPressed: () => Navigator.of(ctx).pop(true),
+                              child: const Text('Keluar', style: TextStyle(fontWeight: FontWeight.bold)),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (confirm == true) {
+                        await ref.read(authRepositoryProvider).signOut();
+                      }
+                    },
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -202,29 +584,48 @@ class SettingsScreen extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF101820),
-        title: Text('Ubah $title', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Ubah $title',
+          style: const TextStyle(color: _textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
+        ),
         content: TextField(
           controller: controller,
           keyboardType: TextInputType.number,
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: _textPrimary, fontWeight: FontWeight.w600),
           decoration: InputDecoration(
             labelText: 'Nilai (meter)',
-            labelStyle: const TextStyle(color: Colors.tealAccent),
+            labelStyle: const TextStyle(color: _primaryEmerald),
             suffixText: 'm',
-            suffixStyle: const TextStyle(color: Colors.white70),
+            suffixStyle: const TextStyle(color: _textSecondary),
             filled: true,
-            fillColor: const Color(0xFF141F2C),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            fillColor: const Color(0xFFF8FAFC),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: _borderSlate),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: _borderSlate),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: _primaryEmerald, width: 2),
+            ),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('BATAL', style: TextStyle(color: Colors.white54)),
+            child: const Text('BATAL', style: TextStyle(color: _textSecondary)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.teal, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _primaryEmerald,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
             onPressed: () {
               final val = double.tryParse(controller.text);
               if (val != null) {
@@ -232,7 +633,7 @@ class SettingsScreen extends ConsumerWidget {
                 Navigator.pop(context);
               }
             },
-            child: const Text('SIMPAN'),
+            child: const Text('SIMPAN', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -243,27 +644,29 @@ class SettingsScreen extends ConsumerWidget {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1B2838),
-        title: const Row(
-          children: [
-            Icon(Icons.cached, color: Colors.orangeAccent),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: const [
+            Icon(Icons.cached, color: Color(0xFFF59E0B)),
             SizedBox(width: 8),
-            Text('Hapus Cache Tile Peta?', style: TextStyle(color: Colors.white, fontSize: 16)),
+            Text('Hapus Cache Tile Peta?', style: TextStyle(color: _textPrimary, fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
         content: const Text(
           'Semua tile peta online yang tersimpan secara lokal akan dihapus.\n\nFile Peta Offline (MBTiles) dan data GIS/proyek TIDAK akan terhapus.',
-          style: TextStyle(color: Colors.white70, fontSize: 13),
+          style: TextStyle(color: _textSecondary, fontSize: 13.5, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal', style: TextStyle(color: Colors.white60)),
+            child: const Text('Batal', style: TextStyle(color: _textSecondary)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.orangeAccent,
-              foregroundColor: Colors.black,
+              backgroundColor: const Color(0xFFF59E0B),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Hapus Cache', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -277,9 +680,9 @@ class SettingsScreen extends ConsumerWidget {
         await ref.read(basemapProvider.notifier).clearTileCache();
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: Colors.teal.shade800,
-              content: const Text('Cache tile peta berhasil dibersihkan'),
+            const SnackBar(
+              backgroundColor: Color(0xFF065F46),
+              content: Text('Cache tile peta berhasil dibersihkan'),
             ),
           );
         }
@@ -287,7 +690,7 @@ class SettingsScreen extends ConsumerWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              backgroundColor: Colors.red.shade800,
+              backgroundColor: const Color(0xFF991B1B),
               content: Text('Gagal menghapus cache: $e'),
             ),
           );
@@ -304,16 +707,17 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
       child: Text(
         title,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.primary,
+        style: const TextStyle(
+          color: Color(0xFF64748B),
           fontWeight: FontWeight.bold,
-          letterSpacing: 1.0,
-          fontSize: 11,
+          letterSpacing: 0.8,
+          fontSize: 11.5,
         ),
       ),
     );
   }
 }
+

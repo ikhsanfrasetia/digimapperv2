@@ -9,6 +9,16 @@ import 'tree_mapping_history_map_screen.dart';
 class TreeMappingHistoryScreen extends ConsumerStatefulWidget {
   const TreeMappingHistoryScreen({super.key});
 
+  static const Color _bgCanvas = Color(0xFFF8FAFC);
+  static const Color _surfaceCard = Colors.white;
+  static const Color _textPrimary = Color(0xFF0F172A);
+  static const Color _textSecondary = Color(0xFF64748B);
+  static const Color _borderSlate = Color(0xFFE2E8F0);
+  static const Color _primaryEmerald = Color(0xFF10B981);
+  static const Color _softEmerald = Color(0xFFECFDF5);
+  static const Color _darkEmerald = Color(0xFF047857);
+  static const Color _dangerRed = Color(0xFFEF4444);
+
   @override
   ConsumerState<TreeMappingHistoryScreen> createState() =>
       _TreeMappingHistoryScreenState();
@@ -60,22 +70,29 @@ class _TreeMappingHistoryScreenState
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101C2C),
-        title: const Text('Hapus Sesi Sensus?',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Hapus Sesi Sensus?',
+          style: TextStyle(color: TreeMappingHistoryScreen._textPrimary, fontWeight: FontWeight.bold, fontSize: 16),
+        ),
         content: Text(
           'Semua data pokok dan koordinat untuk sesi "${session.id}" akan dihapus permanen dari SQLite.',
-          style: const TextStyle(color: Colors.white70),
+          style: const TextStyle(color: TreeMappingHistoryScreen._textSecondary, fontSize: 13),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('BATAL', style: TextStyle(color: Colors.white54)),
+            child: const Text('BATAL', style: TextStyle(color: TreeMappingHistoryScreen._textSecondary, fontWeight: FontWeight.bold)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            child: const Text('HAPUS'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: TreeMappingHistoryScreen._dangerRed,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('HAPUS', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -116,27 +133,30 @@ class _TreeMappingHistoryScreenState
     );
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0A121D),
+      backgroundColor: TreeMappingHistoryScreen._bgCanvas,
       appBar: AppBar(
         title: const Text(
           'RIWAYAT SENSUS POKOK',
           style: TextStyle(
-            color: Colors.white,
-            fontSize: 16,
+            color: TreeMappingHistoryScreen._textPrimary,
+            fontSize: 15,
             fontWeight: FontWeight.bold,
-            letterSpacing: 1.0,
+            letterSpacing: 0.5,
           ),
         ),
-        backgroundColor: const Color(0xFF101C2C),
+        backgroundColor: Colors.white,
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false,
+        shape: const Border(
+          bottom: BorderSide(color: TreeMappingHistoryScreen._borderSlate, width: 1),
+        ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: TreeMappingHistoryScreen._textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.tealAccent),
+            icon: const Icon(Icons.refresh, color: TreeMappingHistoryScreen._textSecondary),
             onPressed: _loadHistory,
             tooltip: 'Refresh',
           ),
@@ -144,34 +164,34 @@ class _TreeMappingHistoryScreenState
       ),
       body: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(color: Colors.tealAccent),
+              child: CircularProgressIndicator(color: TreeMappingHistoryScreen._primaryEmerald),
             )
           : Column(
               children: [
                 // 1. Total Summary Stats Banner
                 Container(
-                  margin: const EdgeInsets.all(16),
-                  padding: const EdgeInsets.all(16),
+                  margin: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        const Color(0xFF132B45),
-                        const Color(0xFF0F1E32),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: Colors.tealAccent.withValues(alpha: 0.3),
-                    ),
+                    color: TreeMappingHistoryScreen._surfaceCard,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: TreeMappingHistoryScreen._borderSlate),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x04000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _headerStat('TOTAL SESI', '${_sessions.length}', Colors.white),
-                      Container(width: 1, height: 36, color: Colors.white12),
-                      _headerStat('TOTAL POKOK', '$totalTreesAllSessions', Colors.tealAccent),
-                      Container(width: 1, height: 36, color: Colors.white12),
-                      _headerStat('STATUS DB', 'SQLite Lokal', Colors.cyanAccent),
+                      _headerStat('TOTAL SESI', '${_sessions.length}', TreeMappingHistoryScreen._textPrimary),
+                      Container(width: 1, height: 32, color: TreeMappingHistoryScreen._borderSlate),
+                      _headerStat('TOTAL POKOK', '$totalTreesAllSessions', TreeMappingHistoryScreen._darkEmerald),
+                      Container(width: 1, height: 32, color: TreeMappingHistoryScreen._borderSlate),
+                      _headerStat('STATUS DB', 'SQLite Lokal', const Color(0xFF0284C7)),
                     ],
                   ),
                 ),
@@ -179,35 +199,33 @@ class _TreeMappingHistoryScreenState
                 // 2. Session List
                 Expanded(
                   child: _sessions.isEmpty
-                      ? Center(
+                      ? const Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.park_outlined,
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  size: 64),
-                              const SizedBox(height: 16),
-                              const Text(
+                              Icon(Icons.park_outlined, color: Color(0xFF94A3B8), size: 48),
+                              SizedBox(height: 12),
+                              Text(
                                 'Belum Ada Riwayat Sesi Sensus',
                                 style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
+                                  color: TreeMappingHistoryScreen._textSecondary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
-                              const SizedBox(height: 6),
-                              const Text(
+                              SizedBox(height: 4),
+                              Text(
                                 'Mulai sesi sensus baru dari menu Kamera Mapping.',
                                 style: TextStyle(
-                                  color: Colors.white38,
-                                  fontSize: 12,
+                                  color: Color(0xFF94A3B8),
+                                  fontSize: 11,
                                 ),
                               ),
                             ],
                           ),
                         )
                       : ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
                           itemCount: _sessions.length,
                           itemBuilder: (context, index) {
                             final session = _sessions[index];
@@ -230,18 +248,18 @@ class _TreeMappingHistoryScreenState
         Text(
           label,
           style: const TextStyle(
-            color: Colors.white54,
+            color: TreeMappingHistoryScreen._textSecondary,
             fontSize: 10,
             fontWeight: FontWeight.bold,
-            letterSpacing: 0.8,
+            letterSpacing: 0.5,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Text(
           value,
           style: TextStyle(
             color: valueColor,
-            fontSize: 18,
+            fontSize: 17,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -256,15 +274,22 @@ class _TreeMappingHistoryScreenState
     final isCompleted = session.status == MappingSessionStatus.finished;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF111E2E),
-        borderRadius: BorderRadius.circular(16),
+        color: TreeMappingHistoryScreen._surfaceCard,
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isCompleted
-              ? Colors.white12
-              : Colors.amberAccent.withValues(alpha: 0.4),
+              ? TreeMappingHistoryScreen._borderSlate
+              : const Color(0xFFF59E0B).withValues(alpha: 0.4),
         ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x04000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: InkWell(
         onTap: () {
@@ -277,9 +302,9 @@ class _TreeMappingHistoryScreenState
             ),
           );
         },
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -290,38 +315,37 @@ class _TreeMappingHistoryScreenState
                   Row(
                     children: [
                       const Icon(Icons.calendar_today,
-                          color: Colors.tealAccent, size: 14),
+                          color: TreeMappingHistoryScreen._primaryEmerald, size: 14),
                       const SizedBox(width: 6),
                       Text(
                         _formatDate(session.startedAt),
                         style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                          color: TreeMappingHistoryScreen._textPrimary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ],
                   ),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                     decoration: BoxDecoration(
                       color: isCompleted
-                          ? Colors.teal.withValues(alpha: 0.2)
-                          : Colors.amber.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
+                          ? TreeMappingHistoryScreen._softEmerald
+                          : const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(6),
                       border: Border.all(
                         color: isCompleted
-                            ? Colors.tealAccent.withValues(alpha: 0.5)
-                            : Colors.amberAccent.withValues(alpha: 0.5),
+                            ? TreeMappingHistoryScreen._primaryEmerald
+                            : const Color(0xFFF59E0B),
                       ),
                     ),
                     child: Text(
                       isCompleted ? 'SELESAI' : 'DIJEDA',
                       style: TextStyle(
                         color: isCompleted
-                            ? Colors.tealAccent
-                            : Colors.amberAccent,
+                            ? TreeMappingHistoryScreen._darkEmerald
+                            : const Color(0xFFD97706),
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                       ),
@@ -330,7 +354,7 @@ class _TreeMappingHistoryScreenState
                 ],
               ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
 
               // Tree Count and Distribution
               Row(
@@ -338,25 +362,22 @@ class _TreeMappingHistoryScreenState
                 children: [
                   // Total Trees Count Badge
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF16273B),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.tealAccent.withValues(alpha: 0.4),
-                      ),
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: TreeMappingHistoryScreen._borderSlate),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('🌴', style: TextStyle(fontSize: 16)),
-                        const SizedBox(width: 6),
+                        const Text('🌴', style: TextStyle(fontSize: 14)),
+                        const SizedBox(width: 5),
                         Text(
                           '${stats.total}',
                           style: const TextStyle(
-                            color: Colors.tealAccent,
-                            fontSize: 20,
+                            color: TreeMappingHistoryScreen._darkEmerald,
+                            fontSize: 17,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
@@ -364,8 +385,8 @@ class _TreeMappingHistoryScreenState
                         const Text(
                           'POKOK',
                           style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 10,
+                            color: TreeMappingHistoryScreen._textSecondary,
+                            fontSize: 9.5,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -373,7 +394,7 @@ class _TreeMappingHistoryScreenState
                     ),
                   ),
 
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
 
                   // Left / Right breakdown & duration
                   Expanded(
@@ -385,35 +406,32 @@ class _TreeMappingHistoryScreenState
                             Text(
                               'Kiri: ${stats.left}',
                               style: const TextStyle(
-                                color: Colors.cyanAccent,
-                                fontSize: 12,
+                                color: Color(0xFF0284C7),
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            const Text(' | ',
-                                style: TextStyle(color: Colors.white24)),
+                            const Text(' • ', style: TextStyle(color: TreeMappingHistoryScreen._borderSlate)),
                             Text(
                               'Kanan: ${stats.right}',
                               style: const TextStyle(
-                                color: Colors.amberAccent,
-                                fontSize: 12,
+                                color: Color(0xFFD97706),
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Row(
                           children: [
-                            const Icon(Icons.timer_outlined,
-                                color: Colors.white38, size: 12),
+                            const Icon(Icons.timer_outlined, color: TreeMappingHistoryScreen._textSecondary, size: 12),
                             const SizedBox(width: 4),
                             Text(
-                              _formatDuration(
-                                  session.startedAt, session.endedAt),
+                              _formatDuration(session.startedAt, session.endedAt),
                               style: const TextStyle(
-                                color: Colors.white60,
-                                fontSize: 11,
+                                color: TreeMappingHistoryScreen._textSecondary,
+                                fontSize: 10.5,
                               ),
                             ),
                           ],
@@ -424,7 +442,7 @@ class _TreeMappingHistoryScreenState
 
                   // Actions: Map icon & Delete icon
                   IconButton(
-                    icon: const Icon(Icons.map, color: Colors.tealAccent, size: 22),
+                    icon: const Icon(Icons.map_outlined, color: TreeMappingHistoryScreen._primaryEmerald, size: 20),
                     onPressed: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
@@ -438,8 +456,7 @@ class _TreeMappingHistoryScreenState
                     tooltip: 'Lihat di Peta',
                   ),
                   IconButton(
-                    icon: const Icon(Icons.delete_outline,
-                        color: Colors.redAccent, size: 20),
+                    icon: const Icon(Icons.delete_outline, color: TreeMappingHistoryScreen._dangerRed, size: 20),
                     onPressed: () => _deleteSession(session),
                     tooltip: 'Hapus Sesi',
                   ),

@@ -50,11 +50,33 @@ class _CoordinateNavigationDialogState extends ConsumerState<CoordinateNavigatio
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Row(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      title: Row(
         children: [
-          Icon(Icons.near_me, color: Colors.tealAccent, size: 22),
-          SizedBox(width: 8),
-          Text('NAVIGATE TO COORDINATE', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: const BoxDecoration(
+              color: Color(0xFFECFDF5),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.near_me, color: Color(0xFF10B981), size: 18),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'NAVIGATE TO COORDINATE',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
+                letterSpacing: 0.5,
+              ),
+            ),
+          ),
         ],
       ),
       content: Form(
@@ -66,20 +88,52 @@ class _CoordinateNavigationDialogState extends ConsumerState<CoordinateNavigatio
             children: [
               TextFormField(
                 controller: _titleController,
-                decoration: const InputDecoration(
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13, fontWeight: FontWeight.w500),
+                decoration: InputDecoration(
                   labelText: 'Target Name',
-                  border: OutlineInputBorder(),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                  ),
                   isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 ),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _latController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                decoration: const InputDecoration(
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13, fontWeight: FontWeight.w500),
+                decoration: InputDecoration(
                   labelText: 'Latitude (e.g. 3.5951)',
-                  border: OutlineInputBorder(),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                  ),
                   isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) return 'Enter latitude';
@@ -92,10 +146,26 @@ class _CoordinateNavigationDialogState extends ConsumerState<CoordinateNavigatio
               TextFormField(
                 controller: _lonController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                decoration: const InputDecoration(
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13, fontWeight: FontWeight.w500),
+                decoration: InputDecoration(
                   labelText: 'Longitude (e.g. 98.6722)',
-                  border: OutlineInputBorder(),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                  ),
                   isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) return 'Enter longitude';
@@ -108,8 +178,8 @@ class _CoordinateNavigationDialogState extends ConsumerState<CoordinateNavigatio
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Arrival Radius', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                  Text('${_arrivalRadius.toInt()} m', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  const Text('Arrival Radius', style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500)),
+                  Text('${_arrivalRadius.toInt()} m', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF0F172A))),
                 ],
               ),
               Slider(
@@ -118,6 +188,8 @@ class _CoordinateNavigationDialogState extends ConsumerState<CoordinateNavigatio
                 max: 50.0,
                 divisions: 9,
                 label: '${_arrivalRadius.toInt()} m',
+                activeColor: const Color(0xFF10B981),
+                inactiveColor: const Color(0xFFE2E8F0),
                 onChanged: (v) => setState(() => _arrivalRadius = v),
               ),
             ],
@@ -127,14 +199,20 @@ class _CoordinateNavigationDialogState extends ConsumerState<CoordinateNavigatio
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFF64748B),
+          ),
+          child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
         ),
         ElevatedButton.icon(
-          icon: const Icon(Icons.navigation, size: 16),
-          label: const Text('START NAVIGATION'),
+          icon: const Icon(Icons.navigation, size: 15),
+          label: const Text('START NAVIGATION', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.teal,
+            backgroundColor: const Color(0xFF10B981),
             foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
           onPressed: () {
             if (!_formKey.currentState!.validate()) return;
@@ -157,7 +235,7 @@ class _CoordinateNavigationDialogState extends ConsumerState<CoordinateNavigatio
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text('Navigating to "$title" (${lat.toStringAsFixed(4)}, ${lon.toStringAsFixed(4)})'),
-                backgroundColor: Colors.teal,
+                backgroundColor: const Color(0xFF10B981),
               ),
             );
           },

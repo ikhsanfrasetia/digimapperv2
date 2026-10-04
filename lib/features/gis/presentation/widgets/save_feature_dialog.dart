@@ -89,12 +89,22 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
     final isLine = widget.isLine;
     final metricSummary = isLine
         ? 'Total Panjang: ${GisCalculator.formatDistance(GisCalculator.calculatePolylineDistance(widget.points).totalDistance)}'
-        : 'Luas: ${GisCalculator.formatArea(GisCalculator.calculatePolygonAreaAndPerimeter(widget.points).areaSquareMeters, unit: 'ha')}';
+        : 'Luas Area: ${GisCalculator.formatArea(GisCalculator.calculatePolygonAreaAndPerimeter(widget.points).areaSquareMeters, unit: 'ha')}';
 
     return AlertDialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       title: Text(
         isLine ? 'SIMPAN SEBAGAI GARIS' : 'SIMPAN SEBAGAI AREA',
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        style: const TextStyle(
+          color: Color(0xFF0F172A),
+          fontWeight: FontWeight.w700,
+          fontSize: 16,
+        ),
       ),
       content: Form(
         key: _formKey,
@@ -103,41 +113,115 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Metric Summary Badge
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: isLine ? Colors.blue.withValues(alpha: 0.15) : Colors.green.withValues(alpha: 0.15),
+                  color: isLine ? const Color(0xFFE0F2FE) : const Color(0xFFECFDF5),
                   borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  metricSummary,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: isLine ? Colors.lightBlueAccent : Colors.greenAccent,
-                    fontSize: 12,
+                  border: Border.all(
+                    color: isLine ? const Color(0xFFBAE6FD) : const Color(0xFFA7F3D0),
+                    width: 1,
                   ),
                 ),
+                child: Row(
+                  children: [
+                    Icon(
+                      isLine ? Icons.timeline_rounded : Icons.crop_square_rounded,
+                      size: 16,
+                      color: isLine ? const Color(0xFF0369A1) : const Color(0xFF047857),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        metricSummary,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: isLine ? const Color(0xFF0369A1) : const Color(0xFF047857),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
+
+              // Feature Name
               TextFormField(
                 controller: _nameController,
                 enabled: !_isSaving,
-                decoration: const InputDecoration(
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                decoration: InputDecoration(
                   labelText: 'Nama Fitur *',
-                  border: OutlineInputBorder(),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  hintText: isLine ? 'Contoh: Batas Blok A' : 'Contoh: Blok Kebun 01',
+                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                  ),
+                  errorBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFEF4444)),
+                  ),
                   isDense: true,
                 ),
                 validator: (val) => (val == null || val.trim().isEmpty) ? 'Nama fitur wajib diisi' : null,
               ),
               const SizedBox(height: 12),
+
+              // Category Dropdown
               DropdownButtonFormField<String>(
                 initialValue: _selectedCategory,
-                decoration: const InputDecoration(
+                dropdownColor: Colors.white,
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                decoration: InputDecoration(
                   labelText: 'Kategori',
-                  border: OutlineInputBorder(),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                  ),
                   isDense: true,
                 ),
-                items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                items: _categories
+                    .map((c) => DropdownMenuItem(
+                          value: c,
+                          child: Text(c, style: const TextStyle(color: Color(0xFF0F172A))),
+                        ))
+                    .toList(),
                 onChanged: _isSaving
                     ? null
                     : (val) {
@@ -145,37 +229,83 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
                       },
               ),
               const SizedBox(height: 12),
+
+              // Description
               TextFormField(
                 controller: _descController,
                 enabled: !_isSaving,
-                decoration: const InputDecoration(
+                maxLines: 2,
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                decoration: InputDecoration(
                   labelText: 'Deskripsi / Catatan',
-                  border: OutlineInputBorder(),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  hintText: 'Tambahkan catatan opsional...',
+                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                  ),
                   isDense: true,
                 ),
-                maxLines: 2,
               ),
-              const SizedBox(height: 12),
-              const Text('Warna Tampilan', style: TextStyle(fontSize: 12, color: Colors.grey)),
-              const SizedBox(height: 6),
+              const SizedBox(height: 14),
+
+              // Color Picker
+              const Text(
+                'Warna Tampilan',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: _colors.map((c) {
                   final isSelected = _selectedColorValue == c;
                   return GestureDetector(
                     onTap: _isSaving ? null : () => setState(() => _selectedColorValue = c),
                     child: Container(
-                      width: 28,
-                      height: 28,
+                      width: 32,
+                      height: 32,
                       decoration: BoxDecoration(
-                        color: Color(c),
+                        color: Colors.white,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: isSelected ? Colors.white : Colors.transparent,
-                          width: 2.5,
+                          color: isSelected ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+                          width: isSelected ? 2.5 : 1,
                         ),
                       ),
-                      child: isSelected ? const Icon(Icons.check, size: 16, color: Colors.white) : null,
+                      child: Center(
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: Color(c),
+                            shape: BoxShape.circle,
+                          ),
+                          child: isSelected
+                              ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+                              : null,
+                        ),
+                      ),
                     ),
                   );
                 }).toList(),
@@ -187,12 +317,21 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
       actions: [
         TextButton(
           onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFF64748B),
+          ),
+          child: const Text(
+            'Batal',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
-            backgroundColor: isLine ? Colors.blueAccent : Colors.green,
+            backgroundColor: const Color(0xFF10B981),
             foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
           onPressed: _isSaving
               ? null
@@ -238,7 +377,7 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text('${isLine ? "Garis" : "Area"} "$name" berhasil disimpan ke database GIS'),
-                          backgroundColor: Colors.teal,
+                          backgroundColor: const Color(0xFF059669),
                         ),
                       );
                     }
@@ -252,7 +391,7 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text('Gagal menyimpan fitur: $e'),
-                          backgroundColor: Colors.redAccent,
+                          backgroundColor: const Color(0xFFEF4444),
                         ),
                       );
                     }
@@ -260,14 +399,17 @@ class _SaveFeatureDialogState extends ConsumerState<SaveFeatureDialog> {
                 },
           child: _isSaving
               ? const SizedBox(
-                  width: 18,
-                  height: 18,
+                  width: 16,
+                  height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     color: Colors.white,
                   ),
                 )
-              : const Text('Simpan Fitur'),
+              : const Text(
+                  'Simpan Fitur',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
         ),
       ],
     );

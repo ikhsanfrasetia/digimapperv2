@@ -25,14 +25,23 @@ import '../../../map/domain/providers/basemap_provider.dart';
 // Tracking
 import '../../../tracking/presentation/screens/track_list_screen.dart';
 
-// Tree Mapping
-import '../../../tree_mapping/presentation/screens/tree_mapping_history_screen.dart';
 
 // Layers
 import '../../../map/domain/providers/imported_layers_provider.dart';
 
 class DataHubScreen extends ConsumerStatefulWidget {
   const DataHubScreen({super.key});
+
+  static const Color _bgCanvas = Color(0xFFF8FAFC);
+  static const Color _surfaceCard = Colors.white;
+  static const Color _textPrimary = Color(0xFF0F172A);
+  static const Color _textSecondary = Color(0xFF64748B);
+  static const Color _textSupporting = Color(0xFF475569);
+  static const Color _borderSlate = Color(0xFFE2E8F0);
+  static const Color _primaryEmerald = Color(0xFF10B981);
+  static const Color _softEmerald = Color(0xFFECFDF5);
+  static const Color _darkEmerald = Color(0xFF047857);
+  static const Color _dangerRed = Color(0xFFEF4444);
 
   @override
   ConsumerState<DataHubScreen> createState() => _DataHubScreenState();
@@ -51,7 +60,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 6, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
   }
 
   @override
@@ -94,37 +103,69 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     final activeProject = ref.watch(activeProjectProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: DataHubScreen._bgCanvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF101C2C),
+        toolbarHeight: 68,
+        centerTitle: true,
+        backgroundColor: _isSelectionMode ? DataHubScreen._softEmerald : Colors.white,
+        foregroundColor: DataHubScreen._textPrimary,
+        elevation: 0,
+        shape: const Border(
+          bottom: BorderSide(color: DataHubScreen._borderSlate, width: 1),
+        ),
         title: _isSelectionMode
-            ? Text(
-                '${_selectedFeatures.length} Terpilih',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.tealAccent),
+            ? FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${_selectedFeatures.length} Terpilih',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 22,
+                    color: Color(0xFF065F46),
+                    letterSpacing: -0.3,
+                  ),
+                ),
               )
             : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Text(
-                    'DATA SURVEI',
-                    style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.8, fontSize: 16),
+                  const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'DATA SURVEI',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 24,
+                        letterSpacing: -0.5,
+                        color: DataHubScreen._textPrimary,
+                      ),
+                    ),
                   ),
-                  Text(
-                    activeProject.valueOrNull?.name ?? 'Proyek Aktif',
-                    style: const TextStyle(fontSize: 11, color: Colors.white60),
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      activeProject.valueOrNull?.name ?? 'Proyek Aktif',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
+                        color: DataHubScreen._textSecondary,
+                      ),
+                    ),
                   ),
                 ],
               ),
         leading: _isSelectionMode
             ? IconButton(
-                icon: const Icon(Icons.close, color: Colors.white),
+                icon: const Icon(Icons.close, color: DataHubScreen._textPrimary),
                 onPressed: _clearSelection,
               )
             : null,
         actions: _isSelectionMode
             ? [
                 IconButton(
-                  icon: const Icon(Icons.share, color: Colors.tealAccent),
+                  icon: const Icon(Icons.share_outlined, color: DataHubScreen._primaryEmerald),
                   tooltip: 'Ekspor Terpilih',
                   onPressed: _selectedFeatures.isEmpty
                       ? null
@@ -135,38 +176,106 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                           ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                  icon: const Icon(Icons.delete_outline, color: DataHubScreen._dangerRed),
                   tooltip: 'Hapus Terpilih',
                   onPressed: _selectedFeatures.isEmpty ? null : _confirmBulkDelete,
                 ),
               ]
             : [
                 IconButton(
-                  icon: const Icon(Icons.checklist, color: Colors.white70),
+                  icon: const Icon(Icons.checklist, color: DataHubScreen._textSupporting),
                   tooltip: 'Pilih Banyak',
                   onPressed: () => setState(() => _isSelectionMode = true),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.file_download_outlined, color: Colors.tealAccent),
+                  icon: const Icon(Icons.file_download_outlined, color: DataHubScreen._primaryEmerald),
                   tooltip: 'Ekspor Data GIS Proyek',
                   onPressed: () => ExportGisDialog.show(context),
                 ),
               ],
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          indicatorColor: Colors.tealAccent,
-          labelColor: Colors.tealAccent,
-          unselectedLabelColor: Colors.grey,
-          tabAlignment: TabAlignment.start,
-          tabs: const [
-            Tab(icon: Icon(Icons.location_on, size: 18), text: 'TITIK'),
-            Tab(icon: Icon(Icons.show_chart, size: 18), text: 'GARIS'),
-            Tab(icon: Icon(Icons.crop_square, size: 18), text: 'AREA'),
-            Tab(icon: Icon(Icons.route, size: 18), text: 'TRACK'),
-            Tab(icon: Icon(Icons.park, size: 18), text: 'SENSUS AI'),
-            Tab(icon: Icon(Icons.layers, size: 18), text: 'LAYER IMPOR'),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(50),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: DataHubScreen._borderSlate, width: 1),
+              ),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              isScrollable: false,
+              indicatorSize: TabBarIndicatorSize.label,
+              indicatorColor: DataHubScreen._primaryEmerald,
+              indicatorWeight: 2.5,
+              labelColor: DataHubScreen._primaryEmerald,
+              unselectedLabelColor: DataHubScreen._textSecondary,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 10.5,
+                letterSpacing: -0.2,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 10.5,
+                letterSpacing: -0.2,
+              ),
+              dividerColor: Colors.transparent,
+              tabs: const [
+                Tab(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.location_on_outlined, size: 18),
+                      SizedBox(height: 2),
+                      Text('TITIK', maxLines: 1, softWrap: false),
+                    ],
+                  ),
+                ),
+                Tab(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.show_chart, size: 18),
+                      SizedBox(height: 2),
+                      Text('GARIS', maxLines: 1, softWrap: false),
+                    ],
+                  ),
+                ),
+                Tab(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.crop_square, size: 18),
+                      SizedBox(height: 2),
+                      Text('AREA', maxLines: 1, softWrap: false),
+                    ],
+                  ),
+                ),
+                Tab(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.route_outlined, size: 18),
+                      SizedBox(height: 2),
+                      Text('TRACK', maxLines: 1, softWrap: false),
+                    ],
+                  ),
+                ),
+                Tab(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.layers_outlined, size: 18),
+                      SizedBox(height: 2),
+                      Text('LAYER IMPOR', maxLines: 1, softWrap: false),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
       body: TabBarView(
@@ -176,7 +285,6 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
           _buildLinesTab(),
           _buildAreasTab(),
           _buildTracksTab(),
-          const TreeMappingHistoryScreen(),
           _buildLayersTab(),
         ],
       ),
@@ -191,91 +299,107 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     final markingsAsync = ref.watch(filteredFieldMarkingsProvider);
     final waypointsAsync = ref.watch(filteredWaypointsProvider);
 
+    final int activeFilterCount =
+        (_pointFilterIndex != 0 ? 1 : 0) +
+        (selectedCategory != null ? 1 : 0);
+
     return Column(
       children: [
         // 1. Search Bar
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-          child: TextField(
-            controller: _searchController,
-            style: const TextStyle(color: Colors.white, fontSize: 13),
-            decoration: InputDecoration(
-              hintText: 'Cari nama titik, catatan, kategori...',
-              hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
-              prefixIcon: const Icon(Icons.search, size: 20, color: Colors.tealAccent),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear, size: 18),
-                      onPressed: () {
-                        _searchController.clear();
-                        ref.read(markerSearchQueryProvider.notifier).state = '';
-                        setState(() {});
-                      },
-                    )
-                  : null,
-              isDense: true,
-              filled: true,
-              fillColor: const Color(0xFF141F2C),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+          child: Container(
+            decoration: BoxDecoration(
+              color: DataHubScreen._surfaceCard,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: DataHubScreen._borderSlate),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x04000000),
+                  blurRadius: 4,
+                  offset: Offset(0, 1),
+                ),
+              ],
             ),
-            onChanged: (val) {
-              ref.read(markerSearchQueryProvider.notifier).state = val;
-              setState(() {});
-            },
+            child: TextField(
+              controller: _searchController,
+              style: const TextStyle(color: DataHubScreen._textPrimary, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'Cari nama titik, catatan, kategori...',
+                hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                prefixIcon: const Icon(Icons.search, size: 19, color: DataHubScreen._textSecondary),
+                suffixIcon: _searchController.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, size: 18, color: DataHubScreen._textSecondary),
+                        onPressed: () {
+                          _searchController.clear();
+                          ref.read(markerSearchQueryProvider.notifier).state = '';
+                          setState(() {});
+                        },
+                      )
+                    : null,
+                isDense: true,
+                filled: false,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: InputBorder.none,
+              ),
+              onChanged: (val) {
+                ref.read(markerSearchQueryProvider.notifier).state = val;
+                setState(() {});
+              },
+            ),
           ),
         ),
 
-        // 2. Point Type Selector (Semua | Titik Survei | Titik Koordinat)
+        // 2. Filter Button (Summary Badge)
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Row(
-            children: [
-              _buildTypeFilterChip('Semua', 0),
-              const SizedBox(width: 8),
-              _buildTypeFilterChip('Titik Survei (GPS)', 1),
-              const SizedBox(width: 8),
-              _buildTypeFilterChip('Titik Koordinat', 2),
-            ],
-          ),
-        ),
-
-        // 3. Category Filter Chips
-        SizedBox(
-          height: 38,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  label: const Text('Semua Kategori', style: TextStyle(fontSize: 11)),
-                  selected: selectedCategory == null,
-                  onSelected: (_) {
-                    ref.read(markerFilterCategoryProvider.notifier).state = null;
-                  },
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: InkWell(
+              onTap: () => _showPointFilterSheet(context),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+                decoration: BoxDecoration(
+                  color: activeFilterCount > 0 ? DataHubScreen._softEmerald : Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: activeFilterCount > 0 ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x04000000),
+                      blurRadius: 4,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.tune,
+                      size: 15,
+                      color: activeFilterCount > 0 ? DataHubScreen._primaryEmerald : DataHubScreen._textSecondary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      activeFilterCount > 0 ? 'Filter ($activeFilterCount)' : 'Filter',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: activeFilterCount > 0 ? FontWeight.bold : FontWeight.w600,
+                        color: activeFilterCount > 0 ? DataHubScreen._darkEmerald : DataHubScreen._textSupporting,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              ...MarkerCategory.values.map((cat) {
-                final isSelected = selectedCategory?.toLowerCase() == cat.label.toLowerCase();
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    avatar: Icon(cat.icon, size: 14, color: cat.color),
-                    label: Text(cat.label, style: const TextStyle(fontSize: 11)),
-                    selected: isSelected,
-                    onSelected: (selected) {
-                      ref.read(markerFilterCategoryProvider.notifier).state = selected ? cat.label : null;
-                    },
-                  ),
-                );
-              }),
-            ],
+            ),
           ),
         ),
-        const SizedBox(height: 6),
 
-        // 4. Content List
+        // 3. Content List
         Expanded(
           child: Builder(
             builder: (context) {
@@ -288,7 +412,9 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
               final totalItems = (showMarks ? marks.length : 0) + (showWps ? wps.length : 0);
 
               if (markingsAsync.isLoading || waypointsAsync.isLoading) {
-                return const Center(child: CircularProgressIndicator());
+                return const Center(
+                  child: CircularProgressIndicator(color: DataHubScreen._primaryEmerald),
+                );
               }
 
               if (totalItems == 0) {
@@ -296,16 +422,19 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.location_off_outlined, size: 48, color: Colors.grey),
+                      Icon(Icons.location_off_outlined, size: 48, color: Color(0xFF94A3B8)),
                       SizedBox(height: 12),
-                      Text('Belum ada data titik survei', style: TextStyle(color: Colors.grey)),
+                      Text(
+                        'Belum ada data titik survei',
+                        style: TextStyle(color: DataHubScreen._textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                      ),
                     ],
                   ),
                 );
               }
 
               return ListView(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 20),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: [
                   if (showMarks)
                     ...marks.map((m) {
@@ -315,51 +444,86 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                       final dateStr = DateFormat('dd MMM yyyy • HH:mm').format(m.createdAt);
                       final gisFeat = PointGisFeature.fromFieldMarking(m);
 
-                      return Card(
-                        color: isSelected ? const Color(0xFF16323E) : const Color(0xFF141F2C),
+                      return Container(
                         margin: const EdgeInsets.only(bottom: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(
-                            color: isSelected ? Colors.tealAccent : cat.color.withValues(alpha: 0.3),
+                        decoration: BoxDecoration(
+                          color: isSelected ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
                             width: isSelected ? 1.5 : 1.0,
                           ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x04000000),
+                              blurRadius: 6,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
                         ),
                         child: ListTile(
                           dense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                           leading: _isSelectionMode
                               ? Checkbox(
                                   value: isSelected,
-                                  activeColor: Colors.tealAccent,
-                                  checkColor: Colors.black,
+                                  activeColor: DataHubScreen._primaryEmerald,
+                                  checkColor: Colors.white,
+                                  side: BorderSide(
+                                    color: isSelected ? DataHubScreen._primaryEmerald : const Color(0xFF94A3B8),
+                                    width: 1.5,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
                                   onChanged: (_) => _toggleSelection(key, gisFeat),
                                 )
-                              : CircleAvatar(
-                                  backgroundColor: cat.color.withValues(alpha: 0.2),
+                              : Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: cat.color.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: cat.color.withValues(alpha: 0.25)),
+                                  ),
                                   child: Icon(cat.icon, color: cat.color, size: 18),
                                 ),
                           title: Text(
                             m.title,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                              color: DataHubScreen._textPrimary,
+                            ),
                           ),
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 3),
                               Text(
                                 m.note != null && m.note!.isNotEmpty ? m.note! : '${cat.label} • $dateStr',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: m.note != null ? Colors.white70 : Colors.grey[400], fontSize: 11),
+                                style: TextStyle(
+                                  color: m.note != null ? DataHubScreen._textSupporting : DataHubScreen._textSecondary,
+                                  fontSize: 11,
+                                ),
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${m.latitude.toStringAsFixed(6)}, ${m.longitude.toStringAsFixed(6)} (GPS)',
-                                style: const TextStyle(fontSize: 10.5, color: Colors.tealAccent, fontFamily: 'monospace'),
+                                '${m.latitude.toStringAsFixed(6)}, ${m.longitude.toStringAsFixed(6)} · GPS',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: DataHubScreen._darkEmerald,
+                                  fontFamily: 'monospace',
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ],
                           ),
-                          trailing: _isSelectionMode ? null : const Icon(Icons.chevron_right, color: Colors.grey, size: 18),
+                          trailing: _isSelectionMode
+                              ? null
+                              : const Icon(Icons.chevron_right, color: Color(0xFF94A3B8), size: 18),
                           onLongPress: () => _toggleSelection(key, gisFeat),
                           onTap: () {
                             if (_isSelectionMode) {
@@ -378,53 +542,88 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                       final dateStr = DateFormat('dd MMM yyyy • HH:mm').format(w.createdAt);
                       final gisFeat = PointGisFeature.fromWaypoint(w);
 
-                      return Card(
-                        color: isSelected ? const Color(0xFF16323E) : const Color(0xFF141F2C),
+                      return Container(
                         margin: const EdgeInsets.only(bottom: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(
-                            color: isSelected ? Colors.tealAccent : Colors.greenAccent.withValues(alpha: 0.3),
+                        decoration: BoxDecoration(
+                          color: isSelected ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
                             width: isSelected ? 1.5 : 1.0,
                           ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x04000000),
+                              blurRadius: 6,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
                         ),
                         child: ListTile(
                           dense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                           leading: _isSelectionMode
                               ? Checkbox(
                                   value: isSelected,
-                                  activeColor: Colors.tealAccent,
-                                  checkColor: Colors.black,
+                                  activeColor: DataHubScreen._primaryEmerald,
+                                  checkColor: Colors.white,
+                                  side: BorderSide(
+                                    color: isSelected ? DataHubScreen._primaryEmerald : const Color(0xFF94A3B8),
+                                    width: 1.5,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
                                   onChanged: (_) => _toggleSelection(key, gisFeat),
                                 )
-                              : CircleAvatar(
-                                  backgroundColor: Colors.green.withValues(alpha: 0.2),
-                                  child: const Icon(Icons.flag, color: Colors.greenAccent, size: 18),
+                              : Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF16A34A).withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: const Color(0xFF16A34A).withValues(alpha: 0.25)),
+                                  ),
+                                  child: const Icon(Icons.flag, color: Color(0xFF16A34A), size: 18),
                                 ),
                           title: Text(
                             w.name,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                              color: DataHubScreen._textPrimary,
+                            ),
                           ),
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 3),
                               Text(
                                 w.description != null && w.description!.isNotEmpty
                                     ? w.description!
                                     : 'Waypoint • $dateStr',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: w.description != null ? Colors.white70 : Colors.grey[400], fontSize: 11),
+                                style: TextStyle(
+                                  color: w.description != null ? DataHubScreen._textSupporting : DataHubScreen._textSecondary,
+                                  fontSize: 11,
+                                ),
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${w.latitude.toStringAsFixed(6)}, ${w.longitude.toStringAsFixed(6)} (Manual)',
-                                style: const TextStyle(fontSize: 10.5, color: Colors.lightGreenAccent, fontFamily: 'monospace'),
+                                '${w.latitude.toStringAsFixed(6)}, ${w.longitude.toStringAsFixed(6)} · Manual',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: Color(0xFF16A34A),
+                                  fontFamily: 'monospace',
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ],
                           ),
-                          trailing: _isSelectionMode ? null : const Icon(Icons.chevron_right, color: Colors.grey, size: 18),
+                          trailing: _isSelectionMode
+                              ? null
+                              : const Icon(Icons.chevron_right, color: Color(0xFF94A3B8), size: 18),
                           onLongPress: () => _toggleSelection(key, gisFeat),
                           onTap: () {
                             if (_isSelectionMode) {
@@ -445,14 +644,221 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     );
   }
 
-  Widget _buildTypeFilterChip(String label, int index) {
+  void _showPointFilterSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, modalSetState) => Consumer(
+          builder: (context, ref, _) {
+            final selectedCategory = ref.watch(markerFilterCategoryProvider);
+
+            return Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.8,
+              ),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(0x14000000),
+                    blurRadius: 16,
+                    offset: Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Drag Handle
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(top: 12, bottom: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFCBD5E1),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+
+                    // Header
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Filter Data Titik',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: DataHubScreen._textPrimary,
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close, size: 20, color: DataHubScreen._textSecondary),
+                            onPressed: () => Navigator.pop(ctx),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            tooltip: 'Tutup',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: DataHubScreen._borderSlate),
+
+                    // Body Filter Options
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Section 1: JENIS DATA
+                            const Text(
+                              'JENIS DATA',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: DataHubScreen._textSecondary,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                _buildTypeFilterChipModal('Semua', 0, modalSetState),
+                                _buildTypeFilterChipModal('Titik Survei (GPS)', 1, modalSetState),
+                                _buildTypeFilterChipModal('Titik Koordinat', 2, modalSetState),
+                              ],
+                            ),
+                            const SizedBox(height: 20),
+
+                            // Section 2: KATEGORI
+                            const Text(
+                              'KATEGORI',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: DataHubScreen._textSecondary,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                FilterChip(
+                                  label: const Text('Semua Kategori'),
+                                  selected: selectedCategory == null,
+                                  onSelected: (_) {
+                                    ref.read(markerFilterCategoryProvider.notifier).state = null;
+                                  },
+                                  backgroundColor: Colors.white,
+                                  selectedColor: DataHubScreen._softEmerald,
+                                  labelStyle: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: selectedCategory == null ? FontWeight.bold : FontWeight.w500,
+                                    color: selectedCategory == null ? DataHubScreen._darkEmerald : DataHubScreen._textSupporting,
+                                  ),
+                                  side: BorderSide(
+                                    color: selectedCategory == null ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
+                                  ),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                                ...MarkerCategory.values.map((cat) {
+                                  final isSelected = selectedCategory?.toLowerCase() == cat.label.toLowerCase();
+                                  return FilterChip(
+                                    avatar: Icon(cat.icon, size: 14, color: cat.color),
+                                    label: Text(cat.label),
+                                    selected: isSelected,
+                                    onSelected: (selected) {
+                                      ref.read(markerFilterCategoryProvider.notifier).state = selected ? cat.label : null;
+                                    },
+                                    backgroundColor: Colors.white,
+                                    selectedColor: DataHubScreen._softEmerald,
+                                    labelStyle: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                      color: isSelected ? DataHubScreen._darkEmerald : DataHubScreen._textSupporting,
+                                    ),
+                                    side: BorderSide(
+                                      color: isSelected ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
+                                    ),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  );
+                                }),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // Bottom Button: TUTUP
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: DataHubScreen._primaryEmerald,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text(
+                            'TUTUP',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.5),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTypeFilterChipModal(String label, int index, StateSetter modalSetState) {
     final isSelected = _pointFilterIndex == index;
     return ChoiceChip(
-      label: Text(label, style: TextStyle(fontSize: 11, color: isSelected ? Colors.black87 : Colors.white70)),
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+          color: isSelected ? DataHubScreen._darkEmerald : DataHubScreen._textSupporting,
+        ),
+      ),
       selected: isSelected,
-      selectedColor: Colors.tealAccent,
+      backgroundColor: Colors.white,
+      selectedColor: DataHubScreen._softEmerald,
+      side: BorderSide(
+        color: isSelected ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       onSelected: (val) {
-        if (val) setState(() => _pointFilterIndex = index);
+        if (val) {
+          setState(() => _pointFilterIndex = index);
+          modalSetState(() {});
+        }
       },
     );
   }
@@ -470,19 +876,24 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.show_chart, size: 48, color: Colors.grey),
+                Icon(Icons.show_chart, size: 48, color: Color(0xFF94A3B8)),
                 SizedBox(height: 12),
-                Text('Belum ada garis survei tersimpan', style: TextStyle(color: Colors.grey)),
+                Text(
+                  'Belum ada garis survei tersimpan',
+                  style: TextStyle(color: DataHubScreen._textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                ),
                 SizedBox(height: 4),
-                Text('Gunakan tool "Ukur Jarak" di peta untuk menyimpan garis.',
-                    style: TextStyle(color: Colors.white38, fontSize: 11)),
+                Text(
+                  'Gunakan tool "Ukur Jarak" di peta untuk menyimpan garis.',
+                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                ),
               ],
             ),
           );
         }
 
         return ListView.builder(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           itemCount: lines.length,
           itemBuilder: (ctx, i) {
             final line = lines[i];
@@ -491,18 +902,26 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
             final gisFeat = LineGisFeature.fromLine(line);
             final dateStr = DateFormat('dd MMM yyyy • HH:mm').format(line.createdAt);
 
-            return Card(
-              color: isSelected ? const Color(0xFF16323E) : const Color(0xFF141F2C),
+            return Container(
               margin: const EdgeInsets.only(bottom: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(
-                  color: isSelected ? Colors.tealAccent : line.color.withValues(alpha: 0.4),
+              decoration: BoxDecoration(
+                color: isSelected ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isSelected ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
                   width: isSelected ? 1.5 : 1.0,
                 ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x04000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 2),
+                  ),
+                ],
               ),
               child: ListTile(
                 dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 onLongPress: () => _toggleSelection(key, gisFeat),
                 onTap: () {
                   if (_isSelectionMode) {
@@ -514,29 +933,41 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                 leading: _isSelectionMode
                     ? Checkbox(
                         value: isSelected,
-                        activeColor: Colors.tealAccent,
-                        checkColor: Colors.black,
+                        activeColor: DataHubScreen._primaryEmerald,
+                        checkColor: Colors.white,
+                        side: BorderSide(
+                          color: isSelected ? DataHubScreen._primaryEmerald : const Color(0xFF94A3B8),
+                          width: 1.5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(4),
+                        ),
                         onChanged: (_) => _toggleSelection(key, gisFeat),
                       )
                     : Container(
                         width: 36,
                         height: 36,
                         decoration: BoxDecoration(
-                          color: line.color.withValues(alpha: 0.2),
+                          color: line.color.withValues(alpha: 0.12),
                           shape: BoxShape.circle,
                           border: Border.all(color: line.color, width: 2),
                         ),
-                        child: const Icon(Icons.timeline, color: Colors.white, size: 18),
+                        child: Icon(Icons.timeline, color: line.color, size: 18),
                       ),
-                title: Text(line.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white)),
+                title: Text(
+                  line.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: DataHubScreen._textPrimary),
+                ),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const SizedBox(height: 3),
+                    Text(
+                      '${line.formattedLength} • ${line.category}',
+                      style: const TextStyle(fontSize: 11, color: DataHubScreen._darkEmerald, fontWeight: FontWeight.bold),
+                    ),
                     const SizedBox(height: 2),
-                    Text('${line.formattedLength} • ${line.category}',
-                        style: const TextStyle(fontSize: 11, color: Colors.tealAccent, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 2),
-                    Text(dateStr, style: TextStyle(fontSize: 10, color: Colors.grey[400])),
+                    Text(dateStr, style: const TextStyle(fontSize: 10.5, color: DataHubScreen._textSecondary)),
                   ],
                 ),
                 trailing: _isSelectionMode
@@ -545,7 +976,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            icon: const Icon(Icons.edit_location_alt_outlined, color: Colors.tealAccent, size: 20),
+                            icon: const Icon(Icons.edit_location_alt_outlined, color: DataHubScreen._primaryEmerald, size: 20),
                             tooltip: 'Edit Geometri',
                             onPressed: () {
                               ref.read(geometryEditorProvider.notifier).startEditingLine(line);
@@ -553,7 +984,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                             },
                           ),
                           IconButton(
-                            icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                            icon: const Icon(Icons.delete_outline, color: DataHubScreen._dangerRed, size: 20),
                             tooltip: 'Hapus Garis',
                             onPressed: () => _confirmDeleteLine(line),
                           ),
@@ -564,8 +995,8 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
           },
         );
       },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error: $e')),
+      loading: () => const Center(child: CircularProgressIndicator(color: DataHubScreen._primaryEmerald)),
+      error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: DataHubScreen._dangerRed))),
     );
   }
 
@@ -573,15 +1004,23 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101C2C),
-        title: const Text('Hapus Garis Survei?', style: TextStyle(color: Colors.white)),
-        content: Text('Apakah Anda yakin ingin menghapus garis "${line.name}"?'),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Hapus Garis Survei?', style: TextStyle(color: DataHubScreen._textPrimary, fontWeight: FontWeight.bold, fontSize: 16)),
+        content: Text('Apakah Anda yakin ingin menghapus garis "${line.name}"?', style: const TextStyle(color: DataHubScreen._textSecondary, fontSize: 13)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('BATAL')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('BATAL', style: TextStyle(color: DataHubScreen._textSecondary, fontWeight: FontWeight.bold)),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: DataHubScreen._dangerRed,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('HAPUS'),
+            child: const Text('HAPUS', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -607,19 +1046,24 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.crop_square, size: 48, color: Colors.grey),
+                Icon(Icons.crop_square, size: 48, color: Color(0xFF94A3B8)),
                 SizedBox(height: 12),
-                Text('Belum ada area atau poligon tersimpan', style: TextStyle(color: Colors.grey)),
+                Text(
+                  'Belum ada area atau poligon tersimpan',
+                  style: TextStyle(color: DataHubScreen._textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                ),
                 SizedBox(height: 4),
-                Text('Gunakan tombol "+ POLIGON" di dock peta untuk menggambar area.',
-                    style: TextStyle(color: Colors.white38, fontSize: 11)),
+                Text(
+                  'Gunakan tombol "+ POLIGON" di dock peta untuk menggambar area.',
+                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                ),
               ],
             ),
           );
         }
 
         return ListView.builder(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           itemCount: areas.length,
           itemBuilder: (ctx, i) {
             final area = areas[i];
@@ -628,18 +1072,26 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
             final gisFeat = PolygonGisFeature.fromPolygon(area);
             final dateStr = DateFormat('dd MMM yyyy • HH:mm').format(area.createdAt);
 
-            return Card(
-              color: isSelected ? const Color(0xFF16323E) : const Color(0xFF141F2C),
+            return Container(
               margin: const EdgeInsets.only(bottom: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(
-                  color: isSelected ? Colors.tealAccent : area.strokeColor.withValues(alpha: 0.5),
+              decoration: BoxDecoration(
+                color: isSelected ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isSelected ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
                   width: isSelected ? 1.5 : 1.0,
                 ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x04000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 2),
+                  ),
+                ],
               ),
               child: ListTile(
                 dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 onLongPress: () => _toggleSelection(key, gisFeat),
                 onTap: () {
                   if (_isSelectionMode) {
@@ -651,29 +1103,41 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                 leading: _isSelectionMode
                     ? Checkbox(
                         value: isSelected,
-                        activeColor: Colors.tealAccent,
-                        checkColor: Colors.black,
+                        activeColor: DataHubScreen._primaryEmerald,
+                        checkColor: Colors.white,
+                        side: BorderSide(
+                          color: isSelected ? DataHubScreen._primaryEmerald : const Color(0xFF94A3B8),
+                          width: 1.5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(4),
+                        ),
                         onChanged: (_) => _toggleSelection(key, gisFeat),
                       )
                     : Container(
                         width: 36,
                         height: 36,
                         decoration: BoxDecoration(
-                          color: area.fillColor,
+                          color: area.fillColor.withValues(alpha: 0.25),
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(color: area.strokeColor, width: 2),
                         ),
-                        child: const Icon(Icons.crop_square, color: Colors.white, size: 18),
+                        child: Icon(Icons.crop_square, color: area.strokeColor, size: 18),
                       ),
-                title: Text(area.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white)),
+                title: Text(
+                  area.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: DataHubScreen._textPrimary),
+                ),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const SizedBox(height: 3),
+                    Text(
+                      '${area.formattedArea} • Keliling: ${area.formattedPerimeter}',
+                      style: const TextStyle(fontSize: 11, color: DataHubScreen._darkEmerald, fontWeight: FontWeight.bold),
+                    ),
                     const SizedBox(height: 2),
-                    Text('${area.formattedArea} • Keliling: ${area.formattedPerimeter}',
-                        style: const TextStyle(fontSize: 11, color: Colors.tealAccent, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 2),
-                    Text('${area.category} • $dateStr', style: TextStyle(fontSize: 10, color: Colors.grey[400])),
+                    Text('${area.category} • $dateStr', style: const TextStyle(fontSize: 10.5, color: DataHubScreen._textSecondary)),
                   ],
                 ),
                 trailing: _isSelectionMode
@@ -682,7 +1146,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            icon: const Icon(Icons.edit_location_alt_outlined, color: Colors.tealAccent, size: 20),
+                            icon: const Icon(Icons.edit_location_alt_outlined, color: DataHubScreen._primaryEmerald, size: 20),
                             tooltip: 'Edit Geometri',
                             onPressed: () {
                               ref.read(geometryEditorProvider.notifier).startEditingPolygon(area);
@@ -690,7 +1154,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                             },
                           ),
                           IconButton(
-                            icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                            icon: const Icon(Icons.delete_outline, color: DataHubScreen._dangerRed, size: 20),
                             tooltip: 'Hapus Poligon',
                             onPressed: () => _confirmDeleteArea(area),
                           ),
@@ -701,8 +1165,8 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
           },
         );
       },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error: $e')),
+      loading: () => const Center(child: CircularProgressIndicator(color: DataHubScreen._primaryEmerald)),
+      error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: DataHubScreen._dangerRed))),
     );
   }
 
@@ -710,15 +1174,23 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101C2C),
-        title: const Text('Hapus Area Poligon?', style: TextStyle(color: Colors.white)),
-        content: Text('Apakah Anda yakin ingin menghapus area "${area.name}"?'),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Hapus Area Poligon?', style: TextStyle(color: DataHubScreen._textPrimary, fontWeight: FontWeight.bold, fontSize: 16)),
+        content: Text('Apakah Anda yakin ingin menghapus area "${area.name}"?', style: const TextStyle(color: DataHubScreen._textSecondary, fontSize: 13)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('BATAL')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('BATAL', style: TextStyle(color: DataHubScreen._textSecondary, fontWeight: FontWeight.bold)),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: DataHubScreen._dangerRed,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('HAPUS'),
+            child: const Text('HAPUS', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -739,20 +1211,24 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101C2C),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Colors.redAccent, width: 1.2),
-        ),
-        title: const Text('Hapus Fitur Terpilih?', style: TextStyle(color: Colors.white, fontSize: 16)),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Hapus Fitur Terpilih?', style: TextStyle(color: DataHubScreen._textPrimary, fontSize: 16, fontWeight: FontWeight.bold)),
         content: Text(
           'Apakah Anda yakin ingin menghapus $count fitur survei terpilih dari proyek aktif? Tindakan ini tidak dapat dibatalkan.',
-          style: const TextStyle(color: Colors.white70, fontSize: 13),
+          style: const TextStyle(color: DataHubScreen._textSecondary, fontSize: 13),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('BATAL', style: TextStyle(color: Colors.grey))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('BATAL', style: TextStyle(color: DataHubScreen._textSecondary, fontWeight: FontWeight.bold)),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: DataHubScreen._dangerRed,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('HAPUS SEMUA', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
@@ -800,7 +1276,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: Colors.teal.shade800,
+            backgroundColor: DataHubScreen._darkEmerald,
             content: Text('Berhasil menghapus $count fitur survei.'),
           ),
         );
@@ -826,21 +1302,23 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
         return Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     '${layers.length} Layer Terpasang',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white70),
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: DataHubScreen._textPrimary),
                   ),
                   ElevatedButton.icon(
                     icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Impor Layer', style: TextStyle(fontSize: 11)),
+                    label: const Text('Impor Layer', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.teal,
+                      backgroundColor: DataHubScreen._primaryEmerald,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                     onPressed: () => _pickAndImportFile(context, ref),
                   ),
@@ -853,17 +1331,22 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.layers_clear_outlined, size: 48, color: Colors.grey),
+                          Icon(Icons.layers_clear_outlined, size: 48, color: Color(0xFF94A3B8)),
                           SizedBox(height: 12),
-                          Text('Belum ada layer yang diimpor', style: TextStyle(color: Colors.grey)),
+                          Text(
+                            'Belum ada layer yang diimpor',
+                            style: TextStyle(color: DataHubScreen._textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                          ),
                           SizedBox(height: 4),
-                          Text('Mendukung KML, KMZ, GeoJSON, GeoPDF, dan Shapefile ZIP.',
-                              style: TextStyle(color: Colors.white38, fontSize: 11)),
+                          Text(
+                            'Mendukung KML, KMZ, GeoJSON, GeoPDF, dan Shapefile ZIP.',
+                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                          ),
                         ],
                       ),
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                       itemCount: layers.length,
                       itemBuilder: (ctx, i) {
                         final l = layers[i];
@@ -876,34 +1359,47 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         return Container(
                           margin: const EdgeInsets.only(bottom: 8),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF141F2C),
-                            borderRadius: BorderRadius.circular(10),
+                            color: DataHubScreen._surfaceCard,
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: isMissing
-                                  ? Colors.redAccent.withValues(alpha: 0.5)
+                                  ? DataHubScreen._dangerRed.withValues(alpha: 0.5)
                                   : (l.isVisible
-                                      ? (isGeoPdf ? Colors.amberAccent : (l.color ?? Colors.tealAccent))
-                                      : Colors.white12),
+                                      ? (isGeoPdf ? const Color(0xFFD97706) : (l.color ?? DataHubScreen._primaryEmerald))
+                                      : DataHubScreen._borderSlate),
                               width: 1,
                             ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x04000000),
+                                blurRadius: 6,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
                           ),
                           child: ListTile(
                             dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                             leading: Container(
-                              padding: const EdgeInsets.all(6),
+                              padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: (l.color ?? Colors.teal).withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(6),
+                                color: (l.color ?? DataHubScreen._primaryEmerald).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                               child: Icon(
                                 isGeoPdf ? Icons.picture_as_pdf : Icons.polyline,
-                                color: l.color ?? (isGeoPdf ? Colors.amberAccent : Colors.tealAccent),
+                                color: l.color ?? (isGeoPdf ? const Color(0xFFD97706) : DataHubScreen._primaryEmerald),
                                 size: 18,
                               ),
                             ),
-                            title: Text(l.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                            subtitle: Text('${l.fileType.toUpperCase()} • $countStr • z:${l.zIndex}',
-                                style: TextStyle(color: Colors.grey[400], fontSize: 10.5)),
+                            title: Text(
+                              l.name,
+                              style: const TextStyle(color: DataHubScreen._textPrimary, fontWeight: FontWeight.bold, fontSize: 13.5),
+                            ),
+                            subtitle: Text(
+                              '${l.fileType.toUpperCase()} • $countStr • z:${l.zIndex}',
+                              style: const TextStyle(color: DataHubScreen._textSecondary, fontSize: 11),
+                            ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -914,10 +1410,10 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                                       ref.read(importedLayersProvider.notifier).toggleVisibility(l.id!);
                                     }
                                   },
-                                  activeThumbColor: isGeoPdf ? Colors.amberAccent : (l.color ?? Colors.tealAccent),
+                                  activeThumbColor: isGeoPdf ? const Color(0xFFD97706) : (l.color ?? DataHubScreen._primaryEmerald),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                                  icon: const Icon(Icons.delete_outline, size: 20, color: DataHubScreen._dangerRed),
                                   onPressed: () async {
                                     if (l.id != null) {
                                       await ref.read(importedLayersProvider.notifier).deleteLayer(l.id!);
@@ -934,8 +1430,8 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
           ],
         );
       },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error: $e')),
+      loading: () => const Center(child: CircularProgressIndicator(color: DataHubScreen._primaryEmerald)),
+      error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: DataHubScreen._dangerRed))),
     );
   }
 
@@ -950,7 +1446,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
             final state = ref.read(basemapProvider);
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                backgroundColor: Colors.teal.shade800,
+                backgroundColor: DataHubScreen._darkEmerald,
                 content: Text('Berhasil memuat Offline Basemap: "${state.activeMbtilesName}" (${state.formattedFileSize})'),
               ),
             );
@@ -958,7 +1454,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
             final err = ref.read(basemapProvider).errorMessage ?? 'Format file MBTiles tidak valid atau korup';
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                backgroundColor: Colors.redAccent,
+                backgroundColor: DataHubScreen._dangerRed,
                 content: Text(err),
               ),
             );
@@ -972,7 +1468,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              backgroundColor: Colors.teal.shade800,
+              backgroundColor: DataHubScreen._darkEmerald,
               content: Text('Berhasil mengimpor "${layer.name}" (${layer.totalFeatureCount} fitur)!'),
             ),
           );
@@ -981,7 +1477,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              backgroundColor: Colors.redAccent,
+              backgroundColor: DataHubScreen._dangerRed,
               content: Text('Gagal import: $e'),
             ),
           );

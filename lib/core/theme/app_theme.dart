@@ -73,6 +73,41 @@ class AppTheme {
         elevation: 4,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 64,
+        backgroundColor: Colors.white,
+        elevation: 0,
+        indicatorColor: const Color(0xFFECFDF5),
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(15),
+        ),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const IconThemeData(
+              color: Color(0xFF10B981),
+              size: 20,
+            );
+          }
+          return const IconThemeData(
+            color: Color(0xFF64748B),
+            size: 19,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0F172A),
+            );
+          }
+          return const TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF64748B),
+          );
+        }),
+      ),
     );
   }
 }

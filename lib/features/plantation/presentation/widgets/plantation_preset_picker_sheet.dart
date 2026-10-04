@@ -40,14 +40,14 @@ class PlantationPresetPickerSheet extends ConsumerWidget {
       ),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       decoration: const BoxDecoration(
-        color: Color(0xFF101820),
+        color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        border: Border(top: BorderSide(color: Colors.amberAccent, width: 1.2)),
+        border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1.0)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black54,
-            blurRadius: 10,
-            offset: Offset(0, -3),
+            color: Color(0x180F172A),
+            blurRadius: 16,
+            offset: Offset(0, -4),
           ),
         ],
       ),
@@ -64,7 +64,7 @@ class PlantationPresetPickerSheet extends ConsumerWidget {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: const Color(0xFFCBD5E1),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -76,65 +76,75 @@ class PlantationPresetPickerSheet extends ConsumerWidget {
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.agriculture, color: Colors.amberAccent, size: 22),
+                    Icon(Icons.agriculture, color: Color(0xFF0F172A), size: 20),
                     SizedBox(width: 8),
                     Text(
                       'PRESET INFRASTRUKTUR KEBUN',
                       style: TextStyle(
-                        color: Colors.amberAccent,
-                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF0F172A),
+                        fontWeight: FontWeight.w700,
                         fontSize: 14,
-                        letterSpacing: 0.8,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ],
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white60, size: 20),
+                  icon: const Icon(Icons.close, color: Color(0xFF64748B), size: 20),
                   onPressed: () => Navigator.pop(context),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
+                  visualDensity: VisualDensity.compact,
                 ),
               ],
             ),
             const SizedBox(height: 4),
             const Text(
               'Pilih jenis infrastruktur lapangan untuk digitasi otomatis dengan atribut standar perkebunan.',
-              style: TextStyle(color: Colors.white60, fontSize: 11),
+              style: TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
             ),
-            const SizedBox(height: 12),
-            const Divider(color: Colors.white12, height: 1),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
+            const Divider(color: Color(0xFFE2E8F0), height: 1),
+            const SizedBox(height: 10),
 
             // Preset List
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: presets.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 6),
+                separatorBuilder: (context, index) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final preset = presets[index];
                   final isLine = preset.isLine;
 
                   return Material(
-                    color: const Color(0xFF1A2634),
-                    borderRadius: BorderRadius.circular(10),
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       onTap: () => onPresetSelected(preset),
-                      child: Padding(
+                      child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x040F172A),
+                              blurRadius: 4,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
                         child: Row(
                           children: [
                             Container(
-                              width: 40,
-                              height: 40,
+                              width: 38,
+                              height: 38,
                               decoration: BoxDecoration(
-                                color: preset.color.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: preset.color.withValues(alpha: 0.6), width: 1),
+                                color: preset.color.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: preset.color.withValues(alpha: 0.4), width: 1),
                               ),
-                              child: Icon(preset.icon, color: preset.color, size: 22),
+                              child: Icon(preset.icon, color: preset.color, size: 20),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -146,9 +156,9 @@ class PlantationPresetPickerSheet extends ConsumerWidget {
                                       Text(
                                         preset.label,
                                         style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13,
+                                          color: Color(0xFF0F172A),
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13.5,
                                         ),
                                       ),
                                       const SizedBox(width: 6),
@@ -156,14 +166,20 @@ class PlantationPresetPickerSheet extends ConsumerWidget {
                                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
                                           color: isLine
-                                              ? Colors.blue.withValues(alpha: 0.2)
-                                              : Colors.amber.withValues(alpha: 0.2),
+                                              ? const Color(0xFFE0F2FE)
+                                              : const Color(0xFFFEF3C7),
                                           borderRadius: BorderRadius.circular(4),
+                                          border: Border.all(
+                                            color: isLine
+                                                ? const Color(0xFFBAE6FD)
+                                                : const Color(0xFFFDE68A),
+                                            width: 0.8,
+                                          ),
                                         ),
                                         child: Text(
                                           isLine ? 'GARIS' : 'TITIK',
                                           style: TextStyle(
-                                            color: isLine ? Colors.lightBlueAccent : Colors.amberAccent,
+                                            color: isLine ? const Color(0xFF0284C7) : const Color(0xFFD97706),
                                             fontSize: 9,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -174,14 +190,14 @@ class PlantationPresetPickerSheet extends ConsumerWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     preset.description,
-                                    style: const TextStyle(color: Colors.white60, fontSize: 10),
+                                    style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
                               ),
                             ),
-                            const Icon(Icons.chevron_right, color: Colors.white30, size: 18),
+                            const Icon(Icons.chevron_right, color: Color(0xFF94A3B8), size: 18),
                           ],
                         ),
                       ),

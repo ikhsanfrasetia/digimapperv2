@@ -24,14 +24,14 @@ class NavigationHud extends ConsumerWidget {
         child: Container(
           margin: const EdgeInsets.fromLTRB(14, 68, 14, 0),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.90),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isArrived ? Colors.greenAccent : Colors.tealAccent.withValues(alpha: 0.7),
-              width: 1.5,
+              color: isArrived ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+              width: 1.0,
             ),
             boxShadow: const [
-              BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, 4)),
+              BoxShadow(color: Color(0x180F172A), blurRadius: 16, offset: Offset(0, 4)),
             ],
           ),
           child: Column(
@@ -43,21 +43,21 @@ class NavigationHud extends ConsumerWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: const BoxDecoration(
-                    color: Color(0xFF1B5E20),
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+                    color: Color(0xFF10B981),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(15)),
                   ),
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.check_circle, color: Colors.greenAccent, size: 16),
+                      Icon(Icons.check_circle, color: Colors.white, size: 16),
                       SizedBox(width: 6),
                       Text(
                         'ARRIVED AT TARGET LOCATION',
                         style: TextStyle(
                           color: Colors.white,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
                           fontSize: 12,
-                          letterSpacing: 0.8,
+                          letterSpacing: 0.5,
                         ),
                       ),
                     ],
@@ -76,11 +76,11 @@ class NavigationHud extends ConsumerWidget {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: isArrived
-                              ? Colors.green.withValues(alpha: 0.2)
-                              : Colors.teal.withValues(alpha: 0.2),
+                              ? const Color(0xFFECFDF5)
+                              : const Color(0xFFE0F2FE),
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: isArrived ? Colors.greenAccent : Colors.tealAccent,
+                            color: isArrived ? const Color(0xFF10B981) : const Color(0xFF0284C7),
                           ),
                         ),
                         child: NavigationArrow(
@@ -102,7 +102,7 @@ class NavigationHud extends ConsumerWidget {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: Colors.white10,
+                                  color: const Color(0xFFF1F5F9),
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
@@ -110,7 +110,7 @@ class NavigationHud extends ConsumerWidget {
                                   style: const TextStyle(
                                     fontSize: 9,
                                     fontWeight: FontWeight.bold,
-                                    color: Colors.tealAccent,
+                                    color: Color(0xFF0284C7),
                                   ),
                                 ),
                               ),
@@ -119,7 +119,8 @@ class NavigationHud extends ConsumerWidget {
                                 child: Text(
                                   target.title,
                                   style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF0F172A),
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 14,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -134,26 +135,27 @@ class NavigationHud extends ConsumerWidget {
                                 session.formattedDistance,
                                 style: TextStyle(
                                   fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: isArrived ? Colors.greenAccent : Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  color: isArrived ? const Color(0xFF10B981) : const Color(0xFF0F172A),
                                 ),
                               ),
                               const SizedBox(width: 8),
                               Text(
                                 '${session.formattedBearing} (${session.directionCardinal})',
-                                style: const TextStyle(fontSize: 12, color: Colors.grey),
+                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
                               ),
                               if (session.eta != null) ...[
                                 const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                                   decoration: BoxDecoration(
-                                    color: Colors.blueAccent.withValues(alpha: 0.2),
+                                    color: const Color(0xFFEFF6FF),
                                     borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(color: const Color(0xFFDBEAFE)),
                                   ),
                                   child: Text(
                                     'ETA ${session.formattedEta}',
-                                    style: const TextStyle(fontSize: 10, color: Colors.lightBlueAccent, fontWeight: FontWeight.bold),
+                                    style: const TextStyle(fontSize: 10, color: Color(0xFF2563EB), fontWeight: FontWeight.bold),
                                   ),
                                 ),
                               ],
@@ -168,13 +170,13 @@ class NavigationHud extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.explore, color: Colors.tealAccent, size: 22),
+                          icon: const Icon(Icons.explore, color: Color(0xFF0284C7), size: 22),
                           tooltip: 'Open Compass Navigation',
                           visualDensity: VisualDensity.compact,
                           onPressed: () => CompassNavigationScreen.show(context),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close, color: Colors.orangeAccent, size: 22),
+                          icon: const Icon(Icons.close, color: Color(0xFF64748B), size: 22),
                           tooltip: isArrived ? 'Done' : 'Cancel Navigation',
                           visualDensity: VisualDensity.compact,
                           onPressed: () => ref.read(navigationSessionProvider.notifier).cancelNavigation(),

@@ -22,9 +22,12 @@ class MapCompassButton extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          boxShadow: [
+            BoxShadow(color: Color(0x18000000), blurRadius: 16, offset: Offset(0, -4)),
+          ],
         ),
         child: SafeArea(
           top: false,
@@ -38,22 +41,22 @@ class MapCompassButton extends ConsumerWidget {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: Colors.grey[600],
+                    color: const Color(0xFFCBD5E1),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
               const Row(
                 children: [
-                  Icon(Icons.explore, color: Colors.tealAccent, size: 22),
+                  Icon(Icons.explore, color: Color(0xFF10B981), size: 22),
                   SizedBox(width: 8),
                   Text(
-                    'MAP ORIENTATION MODE',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    'MODE ORIENTASI PETA',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F172A)),
                   ),
                 ],
               ),
-              const Divider(height: 20),
+              const Divider(height: 20, color: Color(0xFFE2E8F0)),
               ...MapOrientationMode.values.map((mode) {
                 final isSelected = mode == currentMode;
                 return ListTile(
@@ -68,21 +71,21 @@ class MapCompassButton extends ConsumerWidget {
                                 : mode == MapOrientationMode.compass
                                     ? Icons.explore
                                     : Icons.rotate_right,
-                    color: isSelected ? Colors.tealAccent : Colors.grey,
+                    color: isSelected ? const Color(0xFF10B981) : const Color(0xFF64748B),
                   ),
                   title: Text(
                     mode.label,
                     style: TextStyle(
                       fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      color: isSelected ? Colors.tealAccent : Colors.white,
+                      color: isSelected ? const Color(0xFF10B981) : const Color(0xFF0F172A),
                     ),
                   ),
                   subtitle: Text(
                     mode.description,
-                    style: TextStyle(fontSize: 11, color: Colors.grey[400]),
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                   ),
                   trailing: isSelected
-                      ? const Icon(Icons.check, color: Colors.tealAccent, size: 20)
+                      ? const Icon(Icons.check, color: Color(0xFF10B981), size: 20)
                       : null,
                   onTap: () {
                     Navigator.pop(ctx);
@@ -112,18 +115,18 @@ class MapCompassButton extends ConsumerWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.8),
+              color: Colors.white,
               shape: BoxShape.circle,
               border: Border.all(
                 color: mode != MapOrientationMode.northUp
-                    ? Colors.tealAccent
-                    : Colors.white24,
+                    ? const Color(0xFF10B981)
+                    : const Color(0xFFE2E8F0),
                 width: 1.5,
               ),
               boxShadow: const [
                 BoxShadow(
-                  color: Colors.black45,
-                  blurRadius: 6,
+                  color: Color(0x18000000),
+                  blurRadius: 8,
                   offset: Offset(0, 2),
                 ),
               ],
@@ -141,7 +144,7 @@ class MapCompassButton extends ConsumerWidget {
                         width: 4,
                         height: 12,
                         decoration: const BoxDecoration(
-                          color: Colors.redAccent,
+                          color: Color(0xFFEF4444),
                           borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
                         ),
                       ),
@@ -149,7 +152,7 @@ class MapCompassButton extends ConsumerWidget {
                         width: 4,
                         height: 12,
                         decoration: const BoxDecoration(
-                          color: Colors.white70,
+                          color: Color(0xFF94A3B8),
                           borderRadius: BorderRadius.vertical(bottom: Radius.circular(2)),
                         ),
                       ),
@@ -168,11 +171,11 @@ class MapCompassButton extends ConsumerWidget {
                                 ? 'M'
                                 : 'F',
                     style: TextStyle(
-                      fontSize: 8,
+                      fontSize: 8.5,
                       fontWeight: FontWeight.bold,
                       color: mode != MapOrientationMode.northUp
-                          ? Colors.tealAccent
-                          : Colors.white54,
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFF64748B),
                     ),
                   ),
                 ),

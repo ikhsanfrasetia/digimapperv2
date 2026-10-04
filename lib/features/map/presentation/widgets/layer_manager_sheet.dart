@@ -55,13 +55,20 @@ class LayerManagerSheet extends ConsumerWidget {
     final areasAsync = ref.watch(areasProvider);
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.90,
       ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x1E0F172A),
+            blurRadius: 20,
+            offset: Offset(0, -4),
+          ),
+        ],
       ),
       child: SafeArea(
         top: false,
@@ -73,9 +80,9 @@ class LayerManagerSheet extends ConsumerWidget {
               child: Container(
                 width: 40,
                 height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
+                margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
-                  color: Colors.grey[600],
+                  color: const Color(0xFFCBD5E1),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -83,23 +90,42 @@ class LayerManagerSheet extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
+                Row(
                   children: [
-                    Icon(Icons.layers_outlined, color: Colors.lightBlueAccent, size: 24),
-                    SizedBox(width: 8),
+                    Container(
+                      padding: EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Color(0xFFECFDF5),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.layers_outlined, color: Color(0xFF10B981), size: 20),
+                    ),
+                    SizedBox(width: 10),
                     Text(
                       'LAYER MANAGER',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        color: Color(0xFF0F172A),
+                        letterSpacing: 0.5,
+                      ),
                     ),
                   ],
                 ),
                 TextButton(
                   onPressed: () => notifier.resetDefaults(),
-                  child: const Text('Reset', style: TextStyle(fontSize: 13)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF64748B),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  ),
+                  child: const Text(
+                    'Reset',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
             ),
-            const Divider(height: 20),
+            const Divider(height: 18, color: Color(0xFFE2E8F0)),
             Expanded(
               child: ListView(
                 children: [
@@ -111,7 +137,8 @@ class LayerManagerSheet extends ConsumerWidget {
                       child: Switch(
                         value: layerState.showBaseMap,
                         onChanged: (_) => notifier.toggleBaseMap(),
-                        activeThumbColor: Colors.tealAccent,
+                        activeThumbColor: const Color(0xFF10B981),
+                        activeTrackColor: const Color(0xFFA7F3D0),
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                     ),
@@ -119,12 +146,12 @@ class LayerManagerSheet extends ConsumerWidget {
                   if (layerState.showBaseMap) ...[
                     // Responsive Basemap Card Grid Selector
                     Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF141F2C),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.white12),
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,7 +174,7 @@ class LayerManagerSheet extends ConsumerWidget {
                                     subtitle: 'Standar & Jalan',
                                     icon: Icons.map_outlined,
                                     isActive: basemap.isOnline && basemap.onlineSourceId == 'osm',
-                                    activeColor: Colors.tealAccent,
+                                    activeColor: const Color(0xFF10B981),
                                     onTap: () {
                                       basemapNotifier.setSourceType(BasemapSourceType.onlineOsm);
                                       basemapNotifier.setOnlineSource('osm');
@@ -159,7 +186,7 @@ class LayerManagerSheet extends ConsumerWidget {
                                     subtitle: 'Kontur & Relief',
                                     icon: Icons.terrain_outlined,
                                     isActive: basemap.isOnline && basemap.onlineSourceId == 'opentopomap',
-                                    activeColor: Colors.tealAccent,
+                                    activeColor: const Color(0xFF10B981),
                                     onTap: () {
                                       basemapNotifier.setSourceType(BasemapSourceType.onlineOsm);
                                       basemapNotifier.setOnlineSource('opentopomap');
@@ -171,7 +198,7 @@ class LayerManagerSheet extends ConsumerWidget {
                                     subtitle: 'Citra & Label',
                                     icon: Icons.satellite_alt_outlined,
                                     isActive: basemap.isOnline && basemap.onlineSourceId == 'maptiler_satellite',
-                                    activeColor: Colors.cyanAccent,
+                                    activeColor: const Color(0xFF0284C7),
                                     onTap: () {
                                       basemapNotifier.setSourceType(BasemapSourceType.onlineOsm);
                                       basemapNotifier.setOnlineSource('maptiler_satellite');
@@ -187,7 +214,7 @@ class LayerManagerSheet extends ConsumerWidget {
                                             : '${basemap.projectOfflineMaps.length} file lokal'),
                                     icon: Icons.sd_storage_outlined,
                                     isActive: basemap.isOffline,
-                                    activeColor: Colors.lightBlueAccent,
+                                    activeColor: const Color(0xFF0284C7),
                                     badgeText: basemap.hasActiveMbtiles ? 'AKTIF' : 'PILIH',
                                     onTap: () {
                                       basemapNotifier.setSourceType(BasemapSourceType.offlineMbtiles);
@@ -212,12 +239,16 @@ class LayerManagerSheet extends ConsumerWidget {
                               visualDensity: VisualDensity.compact,
                               title: const Row(
                                 children: [
-                                  Icon(Icons.tune, size: 13, color: Colors.white54),
+                                  Icon(Icons.tune, size: 14, color: Color(0xFF64748B)),
                                   SizedBox(width: 6),
                                   Expanded(
                                     child: Text(
                                       'Preset Provider Lainnya',
-                                      style: TextStyle(color: Colors.white70, fontSize: 11),
+                                      style: TextStyle(
+                                        color: Color(0xFF475569),
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -227,11 +258,11 @@ class LayerManagerSheet extends ConsumerWidget {
                               children: [
                                 Container(
                                   margin: const EdgeInsets.only(top: 4, bottom: 8),
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF0D1824),
+                                    color: Colors.white,
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: Colors.white12),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
                                   ),
                                   child: DropdownButtonHideUnderline(
                                     child: DropdownButton<String>(
@@ -239,9 +270,9 @@ class LayerManagerSheet extends ConsumerWidget {
                                           ? basemap.onlineSourceId
                                           : 'osm',
                                       isExpanded: true,
-                                      dropdownColor: const Color(0xFF1E293B),
-                                      style: const TextStyle(color: Colors.white, fontSize: 12),
-                                      icon: const Icon(Icons.arrow_drop_down, color: Colors.tealAccent),
+                                      dropdownColor: Colors.white,
+                                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 12),
+                                      icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF64748B)),
                                       items: DownloadableTileSource.defaultPresets.map((source) {
                                         return DropdownMenuItem<String>(
                                           value: source.id,
@@ -256,13 +287,17 @@ class LayerManagerSheet extends ConsumerWidget {
                                                             ? Icons.terrain
                                                             : Icons.map)),
                                                 size: 14,
-                                                color: Colors.tealAccent,
+                                                color: const Color(0xFF0284C7),
                                               ),
                                               const SizedBox(width: 8),
                                               Expanded(
                                                 child: Text(
                                                   source.name,
-                                                  style: const TextStyle(color: Colors.white, fontSize: 11.5),
+                                                  style: const TextStyle(
+                                                    color: Color(0xFF0F172A),
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
                                                   overflow: TextOverflow.ellipsis,
                                                 ),
                                               ),
@@ -290,25 +325,30 @@ class LayerManagerSheet extends ConsumerWidget {
                                 margin: const EdgeInsets.only(top: 4, bottom: 8),
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF0F172A),
+                                  color: const Color(0xFFF1F5F9),
                                   borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: Colors.teal.withValues(alpha: 0.3)),
+                                  border: Border.all(color: const Color(0xFFCBD5E1)),
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.vpn_key, size: 13, color: Colors.tealAccent),
+                                    const Icon(Icons.vpn_key, size: 13, color: Color(0xFF0284C7)),
                                     const SizedBox(width: 6),
                                     Expanded(
                                       child: Text(
                                         'MapTiler Key: ${basemap.maskedMaptilerApiKey}',
-                                        style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontFamily: 'monospace'),
+                                        style: const TextStyle(
+                                          color: Color(0xFF334155),
+                                          fontSize: 10.5,
+                                          fontFamily: 'monospace',
+                                          fontWeight: FontWeight.w500,
+                                        ),
                                       ),
                                     ),
                                     InkWell(
                                       onTap: () => _showMaptilerApiKeyDialog(context, ref, basemap.maptilerApiKey),
                                       child: const Padding(
                                         padding: EdgeInsets.all(2),
-                                        child: Icon(Icons.edit, size: 14, color: Colors.tealAccent),
+                                        child: Icon(Icons.edit, size: 14, color: Color(0xFF0284C7)),
                                       ),
                                     ),
                                   ],
@@ -317,36 +357,36 @@ class LayerManagerSheet extends ConsumerWidget {
                             ] else ...[
                               Container(
                                 margin: const EdgeInsets.only(top: 4, bottom: 8),
-                                padding: const EdgeInsets.all(8),
+                                padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: Colors.amber.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: Colors.amberAccent.withValues(alpha: 0.4)),
+                                  color: const Color(0xFFFFFBEB),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFFDE68A)),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const Row(
                                       children: [
-                                        Icon(Icons.warning_amber_rounded, size: 14, color: Colors.amberAccent),
+                                        Icon(Icons.warning_amber_rounded, size: 15, color: Color(0xFFD97706)),
                                         SizedBox(width: 6),
                                         Expanded(
                                           child: Text(
                                             'Provider memerlukan API key. Konfigurasi provider terlebih dahulu.',
-                                            style: TextStyle(color: Colors.amberAccent, fontSize: 10.5),
+                                            style: TextStyle(color: Color(0xFF92400E), fontSize: 11, fontWeight: FontWeight.w500),
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 8),
                                     SizedBox(
                                       width: double.infinity,
                                       child: OutlinedButton.icon(
                                         onPressed: () => _showMaptilerApiKeyDialog(context, ref, basemap.maptilerApiKey),
-                                        icon: const Icon(Icons.vpn_key, size: 13, color: Colors.amberAccent),
-                                        label: const Text('Konfigurasi API Key', style: TextStyle(fontSize: 11, color: Colors.amberAccent)),
+                                        icon: const Icon(Icons.vpn_key, size: 13, color: Color(0xFFB45309)),
+                                        label: const Text('Konfigurasi API Key', style: TextStyle(fontSize: 11, color: Color(0xFFB45309), fontWeight: FontWeight.w600)),
                                         style: OutlinedButton.styleFrom(
-                                          side: const BorderSide(color: Colors.amberAccent),
+                                          side: const BorderSide(color: Color(0xFFD97706)),
                                           padding: const EdgeInsets.symmetric(vertical: 6),
                                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                                         ),
@@ -370,19 +410,23 @@ class LayerManagerSheet extends ConsumerWidget {
                                 margin: const EdgeInsets.only(bottom: 8),
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: (downloadJob.status == OfflineDownloadStatus.paused ? Colors.amber : Colors.lightBlue)
-                                      .withValues(alpha: 0.15),
+                                  color: (downloadJob.status == OfflineDownloadStatus.paused
+                                          ? const Color(0xFFFFFBEB)
+                                          : const Color(0xFFF0F9FF)),
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
-                                    color: (downloadJob.status == OfflineDownloadStatus.paused ? Colors.amberAccent : Colors.lightBlueAccent)
-                                        .withValues(alpha: 0.4),
+                                    color: (downloadJob.status == OfflineDownloadStatus.paused
+                                        ? const Color(0xFFFDE68A)
+                                        : const Color(0xFFBAE6FD)),
                                   ),
                                 ),
                                 child: Row(
                                   children: [
                                     Icon(
                                       downloadJob.status == OfflineDownloadStatus.paused ? Icons.pause_circle_outline : Icons.downloading,
-                                      color: downloadJob.status == OfflineDownloadStatus.paused ? Colors.amberAccent : Colors.lightBlueAccent,
+                                      color: downloadJob.status == OfflineDownloadStatus.paused
+                                          ? const Color(0xFFD97706)
+                                          : const Color(0xFF0284C7),
                                       size: 18,
                                     ),
                                     const SizedBox(width: 8),
@@ -392,14 +436,18 @@ class LayerManagerSheet extends ConsumerWidget {
                                         children: [
                                           Text(
                                             'Unduhan: ${downloadJob.name}',
-                                            style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.bold),
+                                            style: const TextStyle(
+                                              color: Color(0xFF0F172A),
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
                                             '${downloadJob.progressPercentage.toStringAsFixed(0)}% • ${downloadJob.downloadedTiles}/${downloadJob.totalTiles} tile',
-                                            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+                                            style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5),
                                           ),
                                         ],
                                       ),
@@ -407,11 +455,12 @@ class LayerManagerSheet extends ConsumerWidget {
                                     TextButton(
                                       onPressed: () => DownloadProgressSheet.show(context),
                                       style: TextButton.styleFrom(
+                                        foregroundColor: const Color(0xFF0284C7),
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                         minimumSize: Size.zero,
                                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                       ),
-                                      child: const Text('Lihat', style: TextStyle(color: Colors.lightBlueAccent, fontSize: 11)),
+                                      child: const Text('Lihat', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                                     ),
                                   ],
                                 ),
@@ -424,10 +473,11 @@ class LayerManagerSheet extends ConsumerWidget {
                                 Expanded(
                                   child: ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.teal.shade700,
+                                      backgroundColor: const Color(0xFF10B981),
                                       foregroundColor: Colors.white,
+                                      elevation: 0,
                                       padding: const EdgeInsets.symmetric(vertical: 8),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                     ),
                                     onPressed: () {
                                       final bounds = currentBounds ??
@@ -448,10 +498,10 @@ class LayerManagerSheet extends ConsumerWidget {
                                 Expanded(
                                   child: OutlinedButton.icon(
                                     style: OutlinedButton.styleFrom(
-                                      foregroundColor: Colors.lightBlueAccent,
-                                      side: const BorderSide(color: Colors.lightBlueAccent),
+                                      foregroundColor: const Color(0xFF0284C7),
+                                      side: const BorderSide(color: Color(0xFF0284C7)),
                                       padding: const EdgeInsets.symmetric(vertical: 8),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                     ),
                                     onPressed: () => _pickAndLoadMbtiles(context, ref),
                                     icon: const Icon(Icons.file_open, size: 15),
@@ -468,7 +518,12 @@ class LayerManagerSheet extends ConsumerWidget {
                             // List of Registered Offline MBTiles for this project
                             const Text(
                               'DAFTAR PETA OFFLINE PROYEK INI:',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white60, letterSpacing: 0.5),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF64748B),
+                                letterSpacing: 0.5,
+                              ),
                             ),
                             const SizedBox(height: 6),
                             if (basemap.projectOfflineMaps.isEmpty) ...[
@@ -476,13 +531,13 @@ class LayerManagerSheet extends ConsumerWidget {
                                 width: double.infinity,
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.04),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: Colors.white10),
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
                                 ),
                                 child: const Text(
                                   'Belum ada peta offline untuk proyek ini.\nTekan "Unduh Peta" atau "Impor MBTiles" di atas.',
-                                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                                  style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                                   textAlign: TextAlign.center,
                                 ),
                               ),
@@ -492,10 +547,10 @@ class LayerManagerSheet extends ConsumerWidget {
                                 return Container(
                                   margin: const EdgeInsets.only(bottom: 6),
                                   decoration: BoxDecoration(
-                                    color: isActive ? Colors.lightBlue.withValues(alpha: 0.15) : const Color(0xFF0D141D),
-                                    borderRadius: BorderRadius.circular(6),
+                                    color: isActive ? const Color(0xFFF0FDF4) : Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: isActive ? Colors.lightBlueAccent : Colors.white12,
+                                      color: isActive ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
                                       width: isActive ? 1.5 : 1,
                                     ),
                                   ),
@@ -506,14 +561,14 @@ class LayerManagerSheet extends ConsumerWidget {
                                       value: meta.id,
                                       // ignore: deprecated_member_use
                                       groupValue: isActive ? meta.id : null,
-                                      activeColor: Colors.lightBlueAccent,
+                                      activeColor: const Color(0xFF10B981),
                                       // ignore: deprecated_member_use
                                       onChanged: (_) => basemapNotifier.selectOfflineBasemap(meta),
                                     ),
                                     title: Text(
                                       meta.name,
                                       style: TextStyle(
-                                        color: Colors.white,
+                                        color: const Color(0xFF0F172A),
                                         fontSize: 12,
                                         fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
                                       ),
@@ -522,10 +577,10 @@ class LayerManagerSheet extends ConsumerWidget {
                                     ),
                                     subtitle: Text(
                                       '${meta.source} • z${meta.minZoom}-${meta.maxZoom} • ${meta.formattedFileSize}',
-                                      style: const TextStyle(color: Colors.white60, fontSize: 10),
+                                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 10),
                                     ),
                                     trailing: IconButton(
-                                      icon: const Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
+                                      icon: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFEF4444)),
                                       tooltip: 'Hapus Peta Offline',
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(),
@@ -544,13 +599,13 @@ class LayerManagerSheet extends ConsumerWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF0D1824),
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.teal.withValues(alpha: 0.3)),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.cached, size: 18, color: Colors.tealAccent),
+                                const Icon(Icons.cached, size: 18, color: Color(0xFF10B981)),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Column(
@@ -558,11 +613,15 @@ class LayerManagerSheet extends ConsumerWidget {
                                     children: [
                                       const Text(
                                         'Cache Basemap Otomatis',
-                                        style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                        style: TextStyle(
+                                          color: Color(0xFF0F172A),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
                                       Text(
                                         'Tersimpan: ${basemap.formattedCacheSize} (${basemap.cachedTileCount} tile)',
-                                        style: const TextStyle(color: Colors.white70, fontSize: 10),
+                                        style: const TextStyle(color: Color(0xFF64748B), fontSize: 10),
                                       ),
                                     ],
                                   ),
@@ -571,11 +630,12 @@ class LayerManagerSheet extends ConsumerWidget {
                                   TextButton(
                                     onPressed: () => _confirmClearCache(context, ref),
                                     style: TextButton.styleFrom(
+                                      foregroundColor: const Color(0xFFD97706),
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                       minimumSize: Size.zero,
                                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                     ),
-                                    child: const Text('Hapus', style: TextStyle(color: Colors.orangeAccent, fontSize: 11)),
+                                    child: const Text('Hapus', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                                   ),
                               ],
                             ),
@@ -586,7 +646,7 @@ class LayerManagerSheet extends ConsumerWidget {
                             padding: const EdgeInsets.only(top: 6, left: 2, right: 2),
                             child: Text(
                               basemap.activeAttribution,
-                              style: const TextStyle(color: Colors.white38, fontSize: 9.5),
+                              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9.5),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -597,21 +657,29 @@ class LayerManagerSheet extends ConsumerWidget {
 
                     // Opacity Slider
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       child: Row(
                         children: [
-                          const Text('Opacity', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                          const Text(
+                            'Opacity',
+                            style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                          ),
                           Expanded(
                             child: Slider(
                               value: layerState.baseMapOpacity,
                               min: 0.2,
                               max: 1.0,
                               divisions: 8,
+                              activeColor: const Color(0xFF10B981),
+                              inactiveColor: const Color(0xFFE2E8F0),
                               label: '${(layerState.baseMapOpacity * 100).toInt()}%',
                               onChanged: (val) => notifier.setBaseMapOpacity(val),
                             ),
                           ),
-                          Text('${(layerState.baseMapOpacity * 100).toInt()}%', style: const TextStyle(fontSize: 12)),
+                          Text(
+                            '${(layerState.baseMapOpacity * 100).toInt()}%',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          ),
                         ],
                       ),
                     ),
@@ -626,7 +694,7 @@ class LayerManagerSheet extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.visibility, size: 16, color: Colors.white70),
+                          icon: const Icon(Icons.visibility, size: 16, color: Color(0xFF64748B)),
                           tooltip: 'Tampilkan Semua Layer',
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
@@ -635,7 +703,7 @@ class LayerManagerSheet extends ConsumerWidget {
                         ),
                         const SizedBox(width: 8),
                         IconButton(
-                          icon: const Icon(Icons.visibility_off, size: 16, color: Colors.white38),
+                          icon: const Icon(Icons.visibility_off, size: 16, color: Color(0xFF94A3B8)),
                           tooltip: 'Sembunyikan Semua Layer',
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
@@ -645,12 +713,13 @@ class LayerManagerSheet extends ConsumerWidget {
                         const SizedBox(width: 8),
                         TextButton.icon(
                           style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFF10B981),
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             minimumSize: Size.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          icon: const Icon(Icons.add, size: 14, color: Colors.tealAccent),
-                          label: const Text('Impor', style: TextStyle(color: Colors.tealAccent, fontSize: 11)),
+                          icon: const Icon(Icons.add, size: 14),
+                          label: const Text('Impor', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                           onPressed: () => _pickAndImportFile(context, ref),
                         ),
                       ],
@@ -660,22 +729,22 @@ class LayerManagerSheet extends ConsumerWidget {
                     data: (layers) {
                       if (layers.isEmpty) {
                         return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.black26,
+                              color: const Color(0xFFF8FAFC),
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.white12),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
                             ),
                             child: const Row(
                               children: [
-                                Icon(Icons.info_outline, color: Colors.white54, size: 18),
+                                Icon(Icons.info_outline, color: Color(0xFF94A3B8), size: 18),
                                 SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     'Belum ada layer yang diimpor. Tekan "Impor" di atas untuk memuat KML, KMZ, GeoJSON, atau GeoPDF.',
-                                    style: TextStyle(color: Colors.white60, fontSize: 11),
+                                    style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                                   ),
                                 ),
                               ],
@@ -700,18 +769,18 @@ class LayerManagerSheet extends ConsumerWidget {
 
                           return Container(
                             key: ValueKey(l.id ?? idx),
-                            margin: const EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+                            margin: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF141F2C),
-                              borderRadius: BorderRadius.circular(8),
+                              color: isMissing
+                                  ? const Color(0xFFFEF2F2)
+                                  : (l.isVisible ? const Color(0xFFF8FAFC) : Colors.white),
+                              borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: isMissing
-                                    ? Colors.redAccent.withValues(alpha: 0.5)
+                                    ? const Color(0xFFFCA5A5)
                                     : (l.isVisible
-                                        ? (isGeoPdf
-                                            ? Colors.amberAccent.withValues(alpha: 0.35)
-                                            : Colors.tealAccent.withValues(alpha: 0.3))
-                                        : Colors.white12),
+                                        ? const Color(0xFFCBD5E1)
+                                        : const Color(0xFFE2E8F0)),
                                 width: 1,
                               ),
                             ),
@@ -728,7 +797,7 @@ class LayerManagerSheet extends ConsumerWidget {
                                         index: idx,
                                         child: const Padding(
                                           padding: EdgeInsets.only(right: 6),
-                                          child: Icon(Icons.drag_indicator, size: 18, color: Colors.white38),
+                                          child: Icon(Icons.drag_indicator, size: 18, color: Color(0xFF94A3B8)),
                                         ),
                                       ),
                                       GestureDetector(
@@ -740,21 +809,21 @@ class LayerManagerSheet extends ConsumerWidget {
                                               padding: const EdgeInsets.all(6),
                                               decoration: BoxDecoration(
                                                 color: isMissing
-                                                    ? Colors.red.withValues(alpha: 0.2)
+                                                    ? const Color(0xFFFEE2E2)
                                                     : (isGeoPdf
-                                                        ? Colors.amber.withValues(alpha: 0.2)
+                                                        ? const Color(0xFFFEF3C7)
                                                         : (l.color != null
-                                                            ? l.color!.withValues(alpha: 0.25)
+                                                            ? l.color!.withValues(alpha: 0.15)
                                                             : (l.isVisible
-                                                                ? Colors.teal.withValues(alpha: 0.2)
-                                                                : Colors.white10))),
+                                                                ? const Color(0xFFECFDF5)
+                                                                : const Color(0xFFF1F5F9)))),
                                                 borderRadius: BorderRadius.circular(6),
                                                 border: Border.all(
                                                   color: isMissing
-                                                      ? Colors.redAccent
+                                                      ? const Color(0xFFEF4444)
                                                       : (isGeoPdf
-                                                          ? Colors.amberAccent
-                                                          : (l.color ?? (l.isVisible ? Colors.tealAccent : Colors.transparent))),
+                                                          ? const Color(0xFFD97706)
+                                                          : (l.color ?? (l.isVisible ? const Color(0xFF10B981) : const Color(0xFFCBD5E1)))),
                                                   width: 1.5,
                                                 ),
                                               ),
@@ -765,10 +834,10 @@ class LayerManagerSheet extends ConsumerWidget {
                                                         ? Icons.archive
                                                         : (l.fileType == 'geojson' ? Icons.schema : Icons.polyline)),
                                                 color: isMissing
-                                                    ? Colors.redAccent
+                                                    ? const Color(0xFFEF4444)
                                                     : (isGeoPdf
-                                                        ? Colors.amberAccent
-                                                        : (l.color ?? (l.isVisible ? Colors.tealAccent : Colors.grey))),
+                                                        ? const Color(0xFFD97706)
+                                                        : (l.color ?? (l.isVisible ? const Color(0xFF10B981) : const Color(0xFF64748B)))),
                                                 size: 18,
                                               ),
                                             ),
@@ -777,9 +846,9 @@ class LayerManagerSheet extends ConsumerWidget {
                                                 width: 10,
                                                 height: 10,
                                                 decoration: BoxDecoration(
-                                                  color: l.color ?? Colors.tealAccent,
+                                                  color: l.color ?? const Color(0xFF10B981),
                                                   shape: BoxShape.circle,
-                                                  border: Border.all(color: Colors.black, width: 1.5),
+                                                  border: Border.all(color: Colors.white, width: 1.5),
                                                 ),
                                               ),
                                           ],
@@ -795,7 +864,7 @@ class LayerManagerSheet extends ConsumerWidget {
                                           style: TextStyle(
                                             fontWeight: l.isVisible ? FontWeight.bold : FontWeight.normal,
                                             fontSize: 13,
-                                            color: isMissing ? Colors.redAccent : Colors.white,
+                                            color: isMissing ? const Color(0xFFDC2626) : const Color(0xFF0F172A),
                                           ),
                                         ),
                                       ),
@@ -804,13 +873,13 @@ class LayerManagerSheet extends ConsumerWidget {
                                           margin: const EdgeInsets.only(left: 4),
                                           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                                           decoration: BoxDecoration(
-                                            color: l.color!.withValues(alpha: 0.3),
+                                            color: l.color!.withValues(alpha: 0.15),
                                             borderRadius: BorderRadius.circular(4),
                                             border: Border.all(color: l.color!, width: 0.8),
                                           ),
-                                          child: const Text(
+                                          child: Text(
                                             'Custom',
-                                            style: TextStyle(fontSize: 8, color: Colors.white, fontWeight: FontWeight.bold),
+                                            style: TextStyle(fontSize: 8, color: l.color!, fontWeight: FontWeight.bold),
                                           ),
                                         ),
                                     ],
@@ -818,11 +887,11 @@ class LayerManagerSheet extends ConsumerWidget {
                                   subtitle: isMissing
                                       ? const Text(
                                           'File sumber hilang • Perlu diimpor ulang',
-                                          style: TextStyle(fontSize: 10, color: Colors.redAccent, fontWeight: FontWeight.bold),
+                                          style: TextStyle(fontSize: 10, color: Color(0xFFDC2626), fontWeight: FontWeight.bold),
                                         )
                                       : Text(
                                           '${isGeoPdf ? "GEOPDF" : l.fileType.toUpperCase()} • $countStr • z:${l.zIndex}',
-                                          style: TextStyle(fontSize: 10, color: Colors.grey[400]),
+                                          style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
                                         ),
                                   trailing: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -833,10 +902,11 @@ class LayerManagerSheet extends ConsumerWidget {
                                           onChanged: (_) => ref
                                               .read(importedLayersProvider.notifier)
                                               .toggleVisibility(l.id!),
-                                          activeThumbColor: isGeoPdf ? Colors.amberAccent : (l.color ?? Colors.tealAccent),
+                                          activeThumbColor: isGeoPdf ? const Color(0xFFD97706) : (l.color ?? const Color(0xFF10B981)),
+                                          activeTrackColor: isGeoPdf ? const Color(0xFFFDE68A) : const Color(0xFFA7F3D0),
                                         ),
                                       IconButton(
-                                        icon: const Icon(Icons.delete_outline, size: 17, color: Colors.redAccent),
+                                        icon: const Icon(Icons.delete_outline, size: 17, color: Color(0xFFEF4444)),
                                         tooltip: 'Hapus Layer',
                                         visualDensity: VisualDensity.compact,
                                         onPressed: () => _confirmDeleteLayer(context, ref, l),
@@ -850,18 +920,20 @@ class LayerManagerSheet extends ConsumerWidget {
                                     children: [
                                       TextButton.icon(
                                         style: TextButton.styleFrom(
+                                          foregroundColor: const Color(0xFF64748B),
                                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                           minimumSize: Size.zero,
                                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                         ),
-                                        icon: const Icon(Icons.edit_outlined, size: 13, color: Colors.white54),
-                                        label: const Text('Nama', style: TextStyle(fontSize: 10, color: Colors.white70)),
+                                        icon: const Icon(Icons.edit_outlined, size: 13),
+                                        label: const Text('Nama', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
                                         onPressed: () => _showRenameDialog(context, ref, l),
                                       ),
                                       if (!isMissing && !isGeoPdf) ...[
                                         const SizedBox(width: 8),
                                         TextButton.icon(
                                           style: TextButton.styleFrom(
+                                            foregroundColor: l.color ?? const Color(0xFF0284C7),
                                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                             minimumSize: Size.zero,
                                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -869,9 +941,9 @@ class LayerManagerSheet extends ConsumerWidget {
                                           icon: Icon(
                                             Icons.palette_outlined,
                                             size: 13,
-                                            color: l.color ?? Colors.tealAccent,
+                                            color: l.color ?? const Color(0xFF0284C7),
                                           ),
-                                          label: const Text('Warna', style: TextStyle(fontSize: 10, color: Colors.white70)),
+                                          label: const Text('Warna', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
                                           onPressed: () => _showLayerColorPicker(context, ref, l),
                                         ),
                                       ],
@@ -879,12 +951,13 @@ class LayerManagerSheet extends ConsumerWidget {
                                         const SizedBox(width: 8),
                                         TextButton.icon(
                                           style: TextButton.styleFrom(
+                                            foregroundColor: const Color(0xFF0284C7),
                                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                             minimumSize: Size.zero,
                                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                           ),
-                                          icon: const Icon(Icons.zoom_in, size: 14, color: Colors.lightBlueAccent),
-                                          label: const Text('Zoom', style: TextStyle(fontSize: 10, color: Colors.lightBlueAccent)),
+                                          icon: const Icon(Icons.zoom_in, size: 14),
+                                          label: const Text('Zoom', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
                                           onPressed: () {
                                             Navigator.pop(context);
                                             onZoomToLayer?.call(l);
@@ -907,12 +980,12 @@ class LayerManagerSheet extends ConsumerWidget {
                                               Icon(
                                                 Icons.label_outline,
                                                 size: 15,
-                                                color: l.showAttributes ? (l.color ?? Colors.tealAccent) : Colors.grey,
+                                                color: l.showAttributes ? (l.color ?? const Color(0xFF10B981)) : const Color(0xFF94A3B8),
                                               ),
                                               const SizedBox(width: 8),
                                               const Text(
                                                 'Tampilkan Atribut',
-                                                style: TextStyle(fontSize: 11.5, color: Colors.white70),
+                                                style: TextStyle(fontSize: 11.5, color: Color(0xFF334155), fontWeight: FontWeight.w500),
                                               ),
                                             ],
                                           ),
@@ -925,7 +998,8 @@ class LayerManagerSheet extends ConsumerWidget {
                                                   ref.read(importedLayersProvider.notifier).toggleShowAttributes(l.id!);
                                                 }
                                               },
-                                              activeThumbColor: l.color ?? Colors.tealAccent,
+                                              activeThumbColor: l.color ?? const Color(0xFF10B981),
+                                              activeTrackColor: const Color(0xFFA7F3D0),
                                             ),
                                           ),
                                         ],
@@ -935,7 +1009,7 @@ class LayerManagerSheet extends ConsumerWidget {
                                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                                     child: Row(
                                       children: [
-                                        const Text('Opacity', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                                        const Text('Opacity', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                                         Expanded(
                                           child: Slider(
                                             value: l.opacity,
@@ -943,7 +1017,8 @@ class LayerManagerSheet extends ConsumerWidget {
                                             max: 1.0,
                                             divisions: 9,
                                             label: '${(l.opacity * 100).toInt()}%',
-                                            activeColor: isGeoPdf ? Colors.amberAccent : (l.color ?? Colors.tealAccent),
+                                            activeColor: isGeoPdf ? const Color(0xFFD97706) : (l.color ?? const Color(0xFF10B981)),
+                                            inactiveColor: const Color(0xFFE2E8F0),
                                             onChanged: (val) {
                                               if (l.id != null) {
                                                 ref.read(importedLayersProvider.notifier).setOpacity(l.id!, val);
@@ -951,7 +1026,10 @@ class LayerManagerSheet extends ConsumerWidget {
                                             },
                                           ),
                                         ),
-                                        Text('${(l.opacity * 100).toInt()}%', style: const TextStyle(fontSize: 11)),
+                                        Text(
+                                          '${(l.opacity * 100).toInt()}%',
+                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -965,7 +1043,7 @@ class LayerManagerSheet extends ConsumerWidget {
                     loading: () => const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator())),
                     error: (e, _) => Padding(
                       padding: const EdgeInsets.all(8.0),
-                      child: Text('Gagal memuat layer: $e', style: const TextStyle(color: Colors.redAccent, fontSize: 11)),
+                      child: Text('Gagal memuat layer: $e', style: const TextStyle(color: Color(0xFFDC2626), fontSize: 11)),
                     ),
                   ),
 
@@ -976,12 +1054,13 @@ class LayerManagerSheet extends ConsumerWidget {
                     'SURVEYED POLYGONS & AREAS',
                     trailing: TextButton.icon(
                       style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFF10B981),
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      icon: const Icon(Icons.add_box, size: 14, color: Colors.tealAccent),
-                      label: const Text('+ Polygon', style: TextStyle(color: Colors.tealAccent, fontSize: 11)),
+                      icon: const Icon(Icons.add_box, size: 14),
+                      label: const Text('+ Polygon', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                       onPressed: () {
                         Navigator.pop(context);
                         ref.read(polygonMarkingProvider.notifier).startMarking();
@@ -1016,14 +1095,14 @@ class LayerManagerSheet extends ConsumerWidget {
                             ),
                             title: Text(
                               area.name,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
                             ),
                             subtitle: Text(
                               '${area.formattedArea} • ${area.category}',
-                              style: TextStyle(fontSize: 10, color: Colors.grey[400]),
+                              style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
                             ),
                             trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
+                              icon: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFEF4444)),
                               tooltip: 'Hapus Polygon',
                               onPressed: () async {
                                 if (area.id != null) {
@@ -1144,21 +1223,29 @@ class LayerManagerSheet extends ConsumerWidget {
                   ),
                   if (layerState.showContour5m || layerState.showContour10m) ...[
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       child: Row(
                         children: [
-                          const Text('Contour Opacity', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                          const Text(
+                            'Contour Opacity',
+                            style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                          ),
                           Expanded(
                             child: Slider(
                               value: layerState.contourOpacity,
                               min: 0.2,
                               max: 1.0,
                               divisions: 8,
+                              activeColor: const Color(0xFF10B981),
+                              inactiveColor: const Color(0xFFE2E8F0),
                               label: '${(layerState.contourOpacity * 100).toInt()}%',
                               onChanged: (val) => notifier.setContourOpacity(val),
                             ),
                           ),
-                          Text('${(layerState.contourOpacity * 100).toInt()}%', style: const TextStyle(fontSize: 12)),
+                          Text(
+                            '${(layerState.contourOpacity * 100).toInt()}%',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          ),
                         ],
                       ),
                     ),
@@ -1172,21 +1259,29 @@ class LayerManagerSheet extends ConsumerWidget {
                   ),
                   if (layerState.showHillshade) ...[
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       child: Row(
                         children: [
-                          const Text('Hillshade Opacity', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                          const Text(
+                            'Hillshade Opacity',
+                            style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                          ),
                           Expanded(
                             child: Slider(
                               value: layerState.hillshadeOpacity,
                               min: 0.1,
                               max: 1.0,
                               divisions: 9,
+                              activeColor: const Color(0xFF10B981),
+                              inactiveColor: const Color(0xFFE2E8F0),
                               label: '${(layerState.hillshadeOpacity * 100).toInt()}%',
                               onChanged: (val) => notifier.setHillshadeOpacity(val),
                             ),
                           ),
-                          Text('${(layerState.hillshadeOpacity * 100).toInt()}%', style: const TextStyle(fontSize: 12)),
+                          Text(
+                            '${(layerState.hillshadeOpacity * 100).toInt()}%',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          ),
                         ],
                       ),
                     ),
@@ -1204,18 +1299,29 @@ class LayerManagerSheet extends ConsumerWidget {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101820),
-        title: const Text('Hapus Peta Offline', style: TextStyle(color: Colors.white)),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        title: const Text('Hapus Peta Offline', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold)),
         content: Text(
           'Apakah Anda yakin ingin menghapus peta offline "${meta.name}" (${meta.formattedFileSize})?',
-          style: const TextStyle(color: Colors.white70),
+          style: const TextStyle(color: Color(0xFF475569)),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal', style: TextStyle(color: Color(0xFF64748B))),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus', style: TextStyle(color: Colors.white)),
+            child: const Text('Hapus'),
           ),
         ],
       ),
@@ -1226,7 +1332,7 @@ class LayerManagerSheet extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: Colors.teal.shade800,
+            backgroundColor: const Color(0xFF10B981),
             content: Text('Peta offline "${meta.name}" berhasil dihapus'),
           ),
         );
@@ -1239,12 +1345,16 @@ class LayerManagerSheet extends ConsumerWidget {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1B2838),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
         title: const Row(
           children: [
-            Icon(Icons.vpn_key, color: Colors.tealAccent, size: 20),
+            Icon(Icons.vpn_key, color: Color(0xFF0284C7), size: 20),
             SizedBox(width: 8),
-            Text('MapTiler API Key', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+            Text('MapTiler API Key', style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
         content: Column(
@@ -1253,20 +1363,31 @@ class LayerManagerSheet extends ConsumerWidget {
           children: [
             const Text(
               'Masukkan API key dari akun MapTiler Anda (cloud.maptiler.com) untuk mengaktifkan basemap online.',
-              style: TextStyle(color: Colors.white70, fontSize: 12),
+              style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: controller,
-              style: const TextStyle(color: Colors.white, fontSize: 13, fontFamily: 'monospace'),
+              style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13, fontFamily: 'monospace'),
               decoration: InputDecoration(
                 hintText: 'e.g. sk_xxxxxxxxxxxxxxxx',
-                hintStyle: const TextStyle(color: Colors.white30, fontSize: 12),
+                hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                 filled: true,
-                fillColor: const Color(0xFF0F172A),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                fillColor: const Color(0xFFF8FAFC),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                ),
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.clear, size: 16, color: Colors.white60),
+                  icon: const Icon(Icons.clear, size: 16, color: Color(0xFF64748B)),
                   onPressed: () => controller.clear(),
                 ),
               ),
@@ -1280,16 +1401,17 @@ class LayerManagerSheet extends ConsumerWidget {
                 await ref.read(basemapProvider.notifier).clearMaptilerApiKey();
                 if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('Hapus Kunci', style: TextStyle(color: Colors.redAccent)),
+              child: const Text('Hapus Kunci', style: TextStyle(color: Color(0xFFEF4444))),
             ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal', style: TextStyle(color: Colors.white60)),
+            child: const Text('Batal', style: TextStyle(color: Color(0xFF64748B))),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.tealAccent,
-              foregroundColor: Colors.black,
+              backgroundColor: const Color(0xFF10B981),
+              foregroundColor: Colors.white,
+              elevation: 0,
             ),
             onPressed: () async {
               await ref.read(basemapProvider.notifier).setMaptilerApiKey(controller.text.trim());
@@ -1306,27 +1428,35 @@ class LayerManagerSheet extends ConsumerWidget {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1B2838),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
         title: const Row(
           children: [
-            Icon(Icons.cached, color: Colors.orangeAccent),
+            Icon(Icons.cached, color: Color(0xFFD97706)),
             SizedBox(width: 8),
-            Text('Hapus Cache Basemap?', style: TextStyle(color: Colors.white, fontSize: 16)),
+            Text('Hapus Cache Basemap?', style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
         content: const Text(
           'Semua tile basemap online yang tersimpan secara lokal akan dihapus.\n\nFile Peta Offline (MBTiles) TIDAK akan terhapus.',
-          style: TextStyle(color: Colors.white70, fontSize: 13),
+          style: TextStyle(color: Color(0xFF475569), fontSize: 13),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal', style: TextStyle(color: Colors.white60)),
+            child: const Text('Batal', style: TextStyle(color: Color(0xFF64748B))),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.orangeAccent),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFD97706),
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus Cache', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+            child: const Text('Hapus Cache', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -1337,7 +1467,7 @@ class LayerManagerSheet extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: Colors.teal.shade800,
+            backgroundColor: const Color(0xFF10B981),
             content: const Text('Cache basemap online berhasil dibersihkan'),
           ),
         );
@@ -1355,7 +1485,7 @@ class LayerManagerSheet extends ConsumerWidget {
           final state = ref.read(basemapProvider);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              backgroundColor: Colors.teal.shade800,
+              backgroundColor: const Color(0xFF10B981),
               content: Text('Berhasil memuat Offline Basemap: "${state.activeMbtilesName}" (${state.formattedFileSize})'),
             ),
           );
@@ -1363,7 +1493,7 @@ class LayerManagerSheet extends ConsumerWidget {
           final err = ref.read(basemapProvider).errorMessage ?? 'Format file MBTiles tidak valid atau korup';
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              backgroundColor: Colors.redAccent,
+              backgroundColor: const Color(0xFFEF4444),
               content: Text(err),
             ),
           );
@@ -1383,7 +1513,7 @@ class LayerManagerSheet extends ConsumerWidget {
             final state = ref.read(basemapProvider);
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                backgroundColor: Colors.teal.shade800,
+                backgroundColor: const Color(0xFF10B981),
                 content: Text('Berhasil memuat Offline Basemap: "${state.activeMbtilesName}" (${state.formattedFileSize})'),
               ),
             );
@@ -1391,7 +1521,7 @@ class LayerManagerSheet extends ConsumerWidget {
             final err = ref.read(basemapProvider).errorMessage ?? 'Format file MBTiles tidak valid atau korup';
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                backgroundColor: Colors.redAccent,
+                backgroundColor: const Color(0xFFEF4444),
                 content: Text(err),
               ),
             );
@@ -1405,7 +1535,7 @@ class LayerManagerSheet extends ConsumerWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              backgroundColor: Colors.teal.shade800,
+              backgroundColor: const Color(0xFF10B981),
               content: Text('Berhasil mengimpor "${layer.name}" (${layer.totalFeatureCount} fitur)!'),
             ),
           );
@@ -1417,7 +1547,7 @@ class LayerManagerSheet extends ConsumerWidget {
               : (e is FileSystemException ? e.message : 'File tidak valid atau format belum didukung');
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              backgroundColor: Colors.redAccent,
+              backgroundColor: const Color(0xFFEF4444),
               content: Text('Gagal import: $msg'),
             ),
           );
@@ -1430,18 +1560,29 @@ class LayerManagerSheet extends ConsumerWidget {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101820),
-        title: const Text('Hapus Layer', style: TextStyle(color: Colors.white)),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        title: const Text('Hapus Layer', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold)),
         content: Text(
           'Apakah Anda yakin ingin menghapus layer "${layer.name}"?',
-          style: const TextStyle(color: Colors.white70),
+          style: const TextStyle(color: Color(0xFF475569)),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal', style: TextStyle(color: Color(0xFF64748B))),
+          ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            child: const Text('Hapus', style: TextStyle(color: Colors.white)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Hapus'),
           ),
         ],
       ),
@@ -1454,41 +1595,41 @@ class LayerManagerSheet extends ConsumerWidget {
 
   Future<void> _showLayerColorPicker(BuildContext context, WidgetRef ref, ImportedMapLayer layer) async {
     final presets = <String, Color>{
-      'Hijau': const Color(0xFF00E676),
-      'Biru': const Color(0xFF1E88E5),
-      'Merah': const Color(0xFFE53935),
-      'Kuning': const Color(0xFFFFD600),
-      'Orange': const Color(0xFFFF9800),
-      'Ungu': const Color(0xFF7C4DFF),
-      'Cyan': const Color(0xFF00E5FF),
-      'Pink': const Color(0xFFFF4081),
-      'Putih': const Color(0xFFFFFFFF),
-      'Abu-abu': const Color(0xFF78909C),
+      'Hijau': const Color(0xFF10B981),
+      'Biru': const Color(0xFF0284C7),
+      'Merah': const Color(0xFFEF4444),
+      'Kuning': const Color(0xFFF59E0B),
+      'Orange': const Color(0xFFF97316),
+      'Ungu': const Color(0xFF8B5CF6),
+      'Cyan': const Color(0xFF06B6D4),
+      'Pink': const Color(0xFFEC4899),
+      'Hitam': const Color(0xFF0F172A),
+      'Abu-abu': const Color(0xFF64748B),
     };
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101820),
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Colors.tealAccent, width: 1.2),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
         ),
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: (layer.color ?? Colors.tealAccent).withValues(alpha: 0.2),
+                color: (layer.color ?? const Color(0xFF10B981)).withValues(alpha: 0.15),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.palette, color: layer.color ?? Colors.tealAccent, size: 20),
+              child: Icon(Icons.palette, color: layer.color ?? const Color(0xFF10B981), size: 20),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'WARNA: ${layer.name}',
-                style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14, fontWeight: FontWeight.bold),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -1500,7 +1641,7 @@ class LayerManagerSheet extends ConsumerWidget {
           children: [
             const Text(
               'Pilih warna kustom untuk layer peta ini (tidak mengubah file sumber):',
-              style: TextStyle(color: Colors.white70, fontSize: 11),
+              style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
             ),
             const SizedBox(height: 16),
             Wrap(
@@ -1527,18 +1668,18 @@ class LayerManagerSheet extends ConsumerWidget {
                           color: entry.value,
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: isSelected ? Colors.white : Colors.black54,
+                            color: isSelected ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
                             width: isSelected ? 3 : 1.5,
                           ),
                           boxShadow: isSelected
-                              ? [BoxShadow(color: entry.value.withValues(alpha: 0.8), blurRadius: 8)]
+                              ? [BoxShadow(color: entry.value.withValues(alpha: 0.4), blurRadius: 8, offset: const Offset(0, 2))]
                               : null,
                         ),
                         child: isSelected
                             ? Icon(
                                 Icons.check,
                                 size: 20,
-                                color: entry.value == const Color(0xFFFFFFFF) || entry.value == const Color(0xFFFFD600)
+                                color: entry.value == const Color(0xFFFFFFFF) || entry.value == const Color(0xFFF59E0B)
                                     ? Colors.black87
                                     : Colors.white,
                               )
@@ -1548,8 +1689,8 @@ class LayerManagerSheet extends ConsumerWidget {
                       Text(
                         entry.key,
                         style: TextStyle(
-                          color: isSelected ? Colors.tealAccent : Colors.grey[400],
-                          fontSize: 9,
+                          color: isSelected ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                          fontSize: 9.5,
                           fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                         ),
                       ),
@@ -1563,8 +1704,8 @@ class LayerManagerSheet extends ConsumerWidget {
               icon: const Icon(Icons.refresh, size: 14),
               label: const Text('Gunakan Default Sumber File', style: TextStyle(fontSize: 11)),
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white70,
-                side: const BorderSide(color: Colors.white24),
+                foregroundColor: const Color(0xFF475569),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
               onPressed: () {
                 if (layer.id != null) {
@@ -1578,7 +1719,7 @@ class LayerManagerSheet extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('TUTUP', style: TextStyle(color: Colors.tealAccent)),
+            child: const Text('TUTUP', style: TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -1592,24 +1733,35 @@ class LayerManagerSheet extends ConsumerWidget {
     final newName = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101820),
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Colors.tealAccent, width: 1.2),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
         ),
-        title: const Text('Ganti Nama Layer', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+        title: const Text('Ganti Nama Layer', style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold)),
         content: Form(
           key: formKey,
           child: TextFormField(
             controller: controller,
             autofocus: true,
-            style: const TextStyle(color: Colors.white, fontSize: 13),
+            style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13),
             decoration: InputDecoration(
               labelText: 'Nama Layer',
-              labelStyle: const TextStyle(color: Colors.tealAccent),
+              labelStyle: const TextStyle(color: Color(0xFF64748B)),
               filled: true,
-              fillColor: const Color(0xFF141F2C),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              fillColor: const Color(0xFFF8FAFC),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+              ),
             ),
             validator: (v) => (v == null || v.trim().isEmpty) ? 'Nama tidak boleh kosong' : null,
           ),
@@ -1617,10 +1769,14 @@ class LayerManagerSheet extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('BATAL', style: TextStyle(color: Colors.grey)),
+            child: const Text('BATAL', style: TextStyle(color: Color(0xFF64748B))),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.tealAccent, foregroundColor: Colors.black),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF10B981),
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
             onPressed: () {
               if (formKey.currentState?.validate() == true) {
                 Navigator.pop(ctx, controller.text.trim());
@@ -1646,16 +1802,16 @@ class LayerManagerSheet extends ConsumerWidget {
             title,
             style: const TextStyle(
               fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: Colors.white70,
-              letterSpacing: 1.0,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF64748B),
+              letterSpacing: 0.8,
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Container(
               height: 1,
-              color: Colors.white12,
+              color: const Color(0xFFE2E8F0),
             ),
           ),
           if (trailing != null) ...[
@@ -1696,21 +1852,19 @@ class _BasemapCard extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: isActive ? activeColor.withValues(alpha: 0.15) : const Color(0xFF0D1824),
+          color: isActive ? const Color(0xFFECFDF5) : Colors.white,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: isActive ? activeColor : Colors.white12,
+            color: isActive ? activeColor : const Color(0xFFE2E8F0),
             width: isActive ? 1.6 : 1.0,
           ),
-          boxShadow: isActive
-              ? [
-                  BoxShadow(
-                    color: activeColor.withValues(alpha: 0.2),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
+          boxShadow: [
+            BoxShadow(
+              color: isActive ? activeColor.withValues(alpha: 0.15) : const Color(0x080F172A),
+              blurRadius: isActive ? 8 : 2,
+              offset: const Offset(0, 1),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1722,20 +1876,20 @@ class _BasemapCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
-                    color: isActive ? activeColor.withValues(alpha: 0.25) : Colors.white.withValues(alpha: 0.05),
+                    color: isActive ? activeColor.withValues(alpha: 0.15) : const Color(0xFFF1F5F9),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
                     icon,
                     size: 16,
-                    color: isActive ? activeColor : Colors.white60,
+                    color: isActive ? activeColor : const Color(0xFF64748B),
                   ),
                 ),
                 if (isActive)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: activeColor.withValues(alpha: 0.2),
+                      color: activeColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(color: activeColor, width: 0.8),
                     ),
@@ -1743,7 +1897,7 @@ class _BasemapCard extends StatelessWidget {
                       badgeText ?? 'AKTIF',
                       style: TextStyle(
                         fontSize: 8.5,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w800,
                         color: activeColor,
                         letterSpacing: 0.5,
                       ),
@@ -1753,7 +1907,7 @@ class _BasemapCard extends StatelessWidget {
                   const Icon(
                     Icons.radio_button_unchecked,
                     size: 14,
-                    color: Colors.white24,
+                    color: Color(0xFFCBD5E1),
                   ),
               ],
             ),
@@ -1763,7 +1917,7 @@ class _BasemapCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
-                color: isActive ? Colors.white : Colors.white.withValues(alpha: 0.85),
+                color: const Color(0xFF0F172A),
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1773,7 +1927,8 @@ class _BasemapCard extends StatelessWidget {
               subtitle,
               style: TextStyle(
                 fontSize: 9.5,
-                color: isActive ? activeColor.withValues(alpha: 0.85) : Colors.white38,
+                fontWeight: FontWeight.w500,
+                color: isActive ? const Color(0xFF047857) : const Color(0xFF64748B),
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1805,22 +1960,24 @@ class _LayerTile extends StatelessWidget {
     return ListTile(
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      leading: Icon(icon, color: value ? Colors.lightBlueAccent : Colors.grey),
+      leading: Icon(icon, color: value ? const Color(0xFF0284C7) : const Color(0xFF94A3B8)),
       title: Text(
         title,
         style: TextStyle(
           fontWeight: value ? FontWeight.bold : FontWeight.normal,
-          fontSize: 14,
+          fontSize: 13.5,
+          color: const Color(0xFF0F172A),
         ),
       ),
       subtitle: Text(
         subtitle,
-        style: TextStyle(fontSize: 11, color: Colors.grey[400]),
+        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
       ),
       trailing: Switch(
         value: value,
         onChanged: onChanged,
-        activeThumbColor: Colors.lightBlueAccent,
+        activeThumbColor: const Color(0xFF10B981),
+        activeTrackColor: const Color(0xFFA7F3D0),
       ),
       onTap: () => onChanged(!value),
     );
