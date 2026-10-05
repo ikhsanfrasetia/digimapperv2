@@ -234,13 +234,24 @@ class _MarkersListScreenState extends ConsumerState<MarkersListScreen> with Sing
         onPressed: () async {
           final pos = await GPSService().getCurrentLocation();
           if (context.mounted) {
-            WaypointDialog.show(
+            final result = await WaypointDialog.show(
               context,
               latitude: pos?.latitude ?? 0.0,
               longitude: pos?.longitude ?? 0.0,
               altitude: pos?.altitude,
               accuracy: pos?.accuracy,
             );
+            if (result != null && context.mounted) {
+              ref.invalidate(waypointsProvider);
+              final photoCountText = result.photoCount > 0 ? ' dengan ${result.photoCount} foto' : '';
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Waypoint "${result.name}" berhasil disimpan$photoCountText'),
+                  backgroundColor: const Color(0xFF059669),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            }
           }
         },
         child: const Icon(Icons.add_location_alt),

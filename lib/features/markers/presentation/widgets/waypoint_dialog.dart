@@ -5,10 +5,24 @@ import 'package:image_picker/image_picker.dart';
 import 'package:geotrack/core/services/photo_watermark_service.dart';
 import 'package:geotrack/features/markers/domain/models/waypoint.dart';
 import 'package:geotrack/features/markers/domain/models/marker_category.dart';
-import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/features/markers/presentation/widgets/photo_viewer_dialog.dart';
 import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
+
+/// Result returned when a waypoint is saved successfully via WaypointDialog.
+class WaypointSaveResult {
+  final int? waypointId;
+  final String name;
+  final int photoCount;
+  final bool isEdit;
+
+  const WaypointSaveResult({
+    this.waypointId,
+    required this.name,
+    required this.photoCount,
+    this.isEdit = false,
+  });
+}
 
 class WaypointDialog extends ConsumerStatefulWidget {
   final double initialLat;
@@ -26,7 +40,7 @@ class WaypointDialog extends ConsumerStatefulWidget {
     this.existingWaypoint,
   });
 
-  static Future<void> show(
+  static Future<WaypointSaveResult?> show(
     BuildContext context, {
     required double latitude,
     required double longitude,
@@ -34,7 +48,7 @@ class WaypointDialog extends ConsumerStatefulWidget {
     double? accuracy,
     Waypoint? existingWaypoint,
   }) {
-    return showDialog(
+    return showDialog<WaypointSaveResult>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => WaypointDialog(
@@ -97,6 +111,7 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
   }
 
   Future<void> _takePhoto({ImageSource source = ImageSource.camera}) async {
+    if (_isSaving) return;
     try {
       final pickedFile = await _picker.pickImage(
         source: source,
@@ -104,7 +119,7 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
         maxWidth: 2400,
         maxHeight: 2400,
       );
-      if (pickedFile != null) {
+      if (pickedFile != null && mounted) {
         setState(() {
           _capturedPhotos.add(File(pickedFile.path));
         });
@@ -123,6 +138,8 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
   }
 
   Future<void> _save() async {
+    if (_isSaving) return;
+
     final lat = double.tryParse(_latController.text.trim());
     final lng = double.tryParse(_lngController.text.trim());
 
@@ -142,76 +159,86 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
 
     setState(() => _isSaving = true);
 
-    // Process newly captured photos
-    final processedNewPhotos = <Map<String, dynamic>>[];
-    for (final photoFile in _capturedPhotos) {
-      try {
-        final photoMeta = await PhotoWatermarkService.processAndSaveWaypointPhoto(
-          sourceFile: photoFile,
-          waypointId: widget.existingWaypoint?.id ?? now.millisecondsSinceEpoch,
+    try {
+      // Process newly captured photos
+      final processedNewPhotos = <Map<String, dynamic>>[];
+      for (final photoFile in _capturedPhotos) {
+        try {
+          final photoMeta = await PhotoWatermarkService.processAndSaveWaypointPhoto(
+            sourceFile: photoFile,
+            waypointId: widget.existingWaypoint?.id ?? now.millisecondsSinceEpoch,
+            latitude: lat,
+            longitude: lng,
+            altitude: widget.initialAlt,
+            accuracy: widget.initialAccuracy,
+            timestamp: now,
+          );
+          processedNewPhotos.add(photoMeta);
+        } catch (e) {
+          debugPrint('Error saving photo for waypoint: $e');
+        }
+      }
+
+      final allPhotos = [..._existingPhotos, ...processedNewPhotos];
+      final customAttrs = Map<String, dynamic>.from(widget.existingWaypoint?.customAttributes ?? {});
+      if (allPhotos.isNotEmpty) {
+        customAttrs['photos'] = allPhotos;
+      } else {
+        customAttrs.remove('photos');
+      }
+
+      int? savedWaypointId = widget.existingWaypoint?.id;
+      final isEdit = widget.existingWaypoint != null;
+
+      if (isEdit) {
+        final updated = widget.existingWaypoint!.copyWith(
+          name: name,
+          description: desc,
+          category: _selectedCategory.label,
+          latitude: lat,
+          longitude: lng,
+          updatedAt: now,
+          customAttributes: customAttrs,
+        );
+        await TrackDatabase.instance.updateWaypoint(updated);
+      } else {
+        final activeProjectId = ref.read(activeProjectIdProvider);
+        final waypoint = Waypoint(
+          projectId: activeProjectId,
+          name: name,
+          description: desc,
+          category: _selectedCategory.label,
           latitude: lat,
           longitude: lng,
           altitude: widget.initialAlt,
           accuracy: widget.initialAccuracy,
-          timestamp: now,
+          createdAt: now,
+          customAttributes: customAttrs,
         );
-        processedNewPhotos.add(photoMeta);
-      } catch (e) {
-        debugPrint('Error saving photo for waypoint: $e');
+        savedWaypointId = await TrackDatabase.instance.insertWaypoint(waypoint);
       }
-    }
 
-    final allPhotos = [..._existingPhotos, ...processedNewPhotos];
-    final customAttrs = Map<String, dynamic>.from(widget.existingWaypoint?.customAttributes ?? {});
-    if (allPhotos.isNotEmpty) {
-      customAttrs['photos'] = allPhotos;
-    } else {
-      customAttrs.remove('photos');
-    }
-
-    if (widget.existingWaypoint != null) {
-      final updated = widget.existingWaypoint!.copyWith(
-        name: name,
-        description: desc,
-        category: _selectedCategory.label,
-        latitude: lat,
-        longitude: lng,
-        updatedAt: now,
-        customAttributes: customAttrs,
-      );
-      await TrackDatabase.instance.updateWaypoint(updated);
-    } else {
-      final activeProjectId = ref.read(activeProjectIdProvider);
-      final waypoint = Waypoint(
-        projectId: activeProjectId,
-        name: name,
-        description: desc,
-        category: _selectedCategory.label,
-        latitude: lat,
-        longitude: lng,
-        altitude: widget.initialAlt,
-        accuracy: widget.initialAccuracy,
-        createdAt: now,
-        customAttributes: customAttrs,
-      );
-      await TrackDatabase.instance.insertWaypoint(waypoint);
-    }
-
-    ref.invalidate(waypointsProvider);
-
-    if (mounted) {
-      Navigator.pop(context);
-      final totalPhotos = allPhotos.length;
-      final photoCountText = totalPhotos > 0
-          ? ' dengan $totalPhotos foto'
-          : '';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Waypoint "$name" berhasil disimpan$photoCountText'),
-          backgroundColor: const Color(0xFF059669),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      if (mounted) {
+        Navigator.of(context).pop(
+          WaypointSaveResult(
+            waypointId: savedWaypointId,
+            name: name,
+            photoCount: allPhotos.length,
+            isEdit: isEdit,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Error saving waypoint: $e');
+      if (mounted) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menyimpan waypoint: $e'),
+            backgroundColor: const Color(0xFFEF4444),
+          ),
+        );
+      }
     }
   }
 
@@ -525,11 +552,13 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                                 top: 2,
                                 right: 2,
                                 child: GestureDetector(
-                                  onTap: () {
-                                    setState(() {
-                                      _existingPhotos.removeAt(idx);
-                                    });
-                                  },
+                                  onTap: _isSaving
+                                      ? null
+                                      : () {
+                                          setState(() {
+                                            _existingPhotos.removeAt(idx);
+                                          });
+                                        },
                                   child: Container(
                                     padding: const EdgeInsets.all(2),
                                     decoration: const BoxDecoration(
@@ -579,11 +608,13 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                                 top: 2,
                                 right: 2,
                                 child: GestureDetector(
-                                  onTap: () {
-                                    setState(() {
-                                      _capturedPhotos.removeAt(idx);
-                                    });
-                                  },
+                                  onTap: _isSaving
+                                      ? null
+                                      : () {
+                                          setState(() {
+                                            _capturedPhotos.removeAt(idx);
+                                          });
+                                        },
                                   child: Container(
                                     padding: const EdgeInsets.all(2),
                                     decoration: const BoxDecoration(
@@ -713,7 +744,7 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _isSaving ? null : () => Navigator.pop(context),
             style: TextButton.styleFrom(
               foregroundColor: const Color(0xFF64748B),
             ),

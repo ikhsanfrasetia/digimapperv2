@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
 import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
 import 'package:geotrack/features/markers/presentation/widgets/quick_mark_dialog.dart';
+import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/core/services/gps_service.dart';
 
 final currentTrackNameProvider = StateProvider<String>((ref) => "My Track");
@@ -76,6 +77,40 @@ class TrackingControls extends ConsumerWidget {
           ],
         ),
       );
+    }
+
+    Future<void> handleQuickMark({
+      required double latitude,
+      required double longitude,
+      double? altitude,
+      double? accuracy,
+      double? speed,
+      double? heading,
+      int? trackId,
+    }) async {
+      final result = await QuickMarkDialog.show(
+        context,
+        latitude: latitude,
+        longitude: longitude,
+        altitude: altitude,
+        accuracy: accuracy,
+        speed: speed,
+        heading: heading,
+        trackId: trackId,
+      );
+      if (result != null && context.mounted) {
+        ref.invalidate(fieldMarkingsProvider);
+        final photoCountText = result.photoCount > 0
+            ? ' with ${result.photoCount} photo${result.photoCount > 1 ? "s" : ""}'
+            : '';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Field Mark "${result.title}" saved$photoCountText'),
+            duration: const Duration(seconds: 2),
+            backgroundColor: Colors.green[800],
+          ),
+        );
+      }
     }
 
     return Container(
@@ -172,8 +207,7 @@ class TrackingControls extends ConsumerWidget {
                       onPressed: () async {
                         final pos = await GPSService().getCurrentLocation();
                         if (context.mounted && pos != null) {
-                          QuickMarkDialog.show(
-                            context,
+                          await handleQuickMark(
                             latitude: pos.latitude,
                             longitude: pos.longitude,
                             altitude: pos.altitude,
@@ -232,11 +266,10 @@ class TrackingControls extends ConsumerWidget {
                   SizedBox(
                     height: 54,
                     child: ElevatedButton.icon(
-                      onPressed: () {
+                      onPressed: () async {
                         final lastPt = stats.points.isNotEmpty ? stats.points.last : null;
                         if (lastPt != null) {
-                          QuickMarkDialog.show(
-                            context,
+                          await handleQuickMark(
                             latitude: lastPt.latitude,
                             longitude: lastPt.longitude,
                             altitude: lastPt.altitude,
@@ -245,20 +278,18 @@ class TrackingControls extends ConsumerWidget {
                             trackId: stats.trackId,
                           );
                         } else {
-                          GPSService().getCurrentLocation().then((pos) {
-                            if (context.mounted && pos != null) {
-                              QuickMarkDialog.show(
-                                context,
-                                latitude: pos.latitude,
-                                longitude: pos.longitude,
-                                altitude: pos.altitude,
-                                accuracy: pos.accuracy,
-                                speed: pos.speed,
-                                heading: pos.heading,
-                                trackId: stats.trackId,
-                              );
-                            }
-                          });
+                          final pos = await GPSService().getCurrentLocation();
+                          if (context.mounted && pos != null) {
+                            await handleQuickMark(
+                              latitude: pos.latitude,
+                              longitude: pos.longitude,
+                              altitude: pos.altitude,
+                              accuracy: pos.accuracy,
+                              speed: pos.speed,
+                              heading: pos.heading,
+                              trackId: stats.trackId,
+                            );
+                          }
                         }
                       },
                       icon: const Icon(Icons.add_location, size: 20),
@@ -326,11 +357,10 @@ class TrackingControls extends ConsumerWidget {
                   SizedBox(
                     height: 54,
                     child: ElevatedButton.icon(
-                      onPressed: () {
+                      onPressed: () async {
                         final lastPt = stats.points.isNotEmpty ? stats.points.last : null;
                         if (lastPt != null) {
-                          QuickMarkDialog.show(
-                            context,
+                          await handleQuickMark(
                             latitude: lastPt.latitude,
                             longitude: lastPt.longitude,
                             altitude: lastPt.altitude,
@@ -339,20 +369,18 @@ class TrackingControls extends ConsumerWidget {
                             trackId: stats.trackId,
                           );
                         } else {
-                          GPSService().getCurrentLocation().then((pos) {
-                            if (context.mounted && pos != null) {
-                              QuickMarkDialog.show(
-                                context,
-                                latitude: pos.latitude,
-                                longitude: pos.longitude,
-                                altitude: pos.altitude,
-                                accuracy: pos.accuracy,
-                                speed: pos.speed,
-                                heading: pos.heading,
-                                trackId: stats.trackId,
-                              );
-                            }
-                          });
+                          final pos = await GPSService().getCurrentLocation();
+                          if (context.mounted && pos != null) {
+                            await handleQuickMark(
+                              latitude: pos.latitude,
+                              longitude: pos.longitude,
+                              altitude: pos.altitude,
+                              accuracy: pos.accuracy,
+                              speed: pos.speed,
+                              heading: pos.heading,
+                              trackId: stats.trackId,
+                            );
+                          }
                         }
                       },
                       icon: const Icon(Icons.add_location, size: 20),

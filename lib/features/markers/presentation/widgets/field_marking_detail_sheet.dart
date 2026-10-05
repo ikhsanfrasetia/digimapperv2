@@ -137,6 +137,8 @@ class FieldMarkingDetailSheet extends ConsumerWidget {
             ),
             ElevatedButton(
               onPressed: () async {
+                final dialogNav = Navigator.of(ctx);
+                final sheetNav = Navigator.of(context);
                 final updated = marking.copyWith(
                   title: titleController.text.trim().isEmpty ? marking.title : titleController.text.trim(),
                   category: category.label,
@@ -145,10 +147,8 @@ class FieldMarkingDetailSheet extends ConsumerWidget {
                 );
                 await TrackDatabase.instance.updateFieldMarking(updated);
                 ref.invalidate(fieldMarkingsProvider);
-                if (context.mounted) {
-                  Navigator.pop(ctx);
-                  Navigator.pop(context); // Close detail sheet
-                }
+                dialogNav.pop();
+                sheetNav.pop();
               },
               child: const Text('Save'),
             ),
@@ -172,14 +172,14 @@ class FieldMarkingDetailSheet extends ConsumerWidget {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red[700]),
             onPressed: () async {
+              final dialogNav = Navigator.of(ctx);
+              final sheetNav = Navigator.of(context);
               if (marking.id != null) {
                 await TrackDatabase.instance.deleteFieldMarking(marking.id!);
                 ref.invalidate(fieldMarkingsProvider);
               }
-              if (context.mounted) {
-                Navigator.pop(ctx);
-                Navigator.pop(context); // Close detail sheet
-              }
+              dialogNav.pop();
+              sheetNav.pop();
             },
             child: const Text('Delete', style: TextStyle(color: Colors.white)),
           ),
@@ -411,19 +411,19 @@ class FieldMarkingDetailSheet extends ConsumerWidget {
                         final photo = photos[index];
                         final file = File(photo.filePath);
                         return GestureDetector(
-                          onTap: () {
-                            PhotoViewerDialog.show(
+                          onTap: () async {
+                            final deleted = await PhotoViewerDialog.show(
                               context,
                               photo: photo,
                               onDelete: () async {
                                 if (photo.id != null) {
                                   await TrackDatabase.instance.deleteFieldMarkingPhoto(photo.id!);
-                                  if (marking.id != null) {
-                                    ref.invalidate(markingPhotosProvider(marking.id!));
-                                  }
                                 }
                               },
                             );
+                            if (deleted == true && marking.id != null) {
+                              ref.invalidate(markingPhotosProvider(marking.id!));
+                            }
                           },
                           child: Stack(
                             children: [

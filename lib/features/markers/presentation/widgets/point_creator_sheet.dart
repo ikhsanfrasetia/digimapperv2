@@ -4,8 +4,17 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../map/presentation/screens/map_screen.dart';
 import 'package:geotrack/features/markers/domain/providers/location_picker_provider.dart';
+import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'quick_mark_dialog.dart';
 import 'waypoint_dialog.dart';
+
+/// Actions that can be selected from the PointCreatorSheet.
+enum PointCreatorAction {
+  quickGpsMark,
+  manualWaypoint,
+  markWithPhoto,
+  pickFromMap,
+}
 
 /// Consolidated 4-in-1 Action Sheet for creating Point GIS features (+ TITIK).
 class PointCreatorSheet extends ConsumerWidget {
@@ -20,17 +29,17 @@ class PointCreatorSheet extends ConsumerWidget {
     this.onSelectFromMap,
   });
 
-  /// Displays the modal bottom sheet.
+  /// Displays the modal bottom sheet and handles the selected action cleanly from parent context.
   static Future<void> show(
     BuildContext context,
     WidgetRef ref, {
     LatLng? mapCenter,
     VoidCallback? onSelectFromMap,
-  }) {
+  }) async {
     final currentLocationAsync = ref.read(currentLocationProvider);
     final pos = currentLocationAsync.valueOrNull;
 
-    return showModalBottomSheet<void>(
+    final action = await showModalBottomSheet<PointCreatorAction>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -40,6 +49,74 @@ class PointCreatorSheet extends ConsumerWidget {
         onSelectFromMap: onSelectFromMap,
       ),
     );
+
+    if (action == null || !context.mounted) return;
+
+    switch (action) {
+      case PointCreatorAction.quickGpsMark:
+      case PointCreatorAction.markWithPhoto:
+        if (pos != null) {
+          final result = await QuickMarkDialog.show(
+            context,
+            latitude: pos.latitude,
+            longitude: pos.longitude,
+            altitude: pos.altitude,
+            accuracy: pos.accuracy,
+            heading: pos.heading >= 0 ? pos.heading : null,
+            speed: pos.speed >= 0 ? pos.speed : null,
+          );
+          if (result != null && context.mounted) {
+            ref.invalidate(fieldMarkingsProvider);
+            final photoCountText = result.photoCount > 0
+                ? ' with ${result.photoCount} photo${result.photoCount > 1 ? "s" : ""}'
+                : '';
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Field Mark "${result.title}" saved$photoCountText'),
+                duration: const Duration(seconds: 2),
+                backgroundColor: Colors.green[800],
+              ),
+            );
+          }
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Menunggu sinyal GPS fix... Harap pastikan GPS aktif.'),
+              backgroundColor: Color(0xFFF59E0B),
+            ),
+          );
+        }
+        break;
+
+      case PointCreatorAction.manualWaypoint:
+        final result = await WaypointDialog.show(
+          context,
+          latitude: pos?.latitude ?? mapCenter?.latitude ?? 0.0,
+          longitude: pos?.longitude ?? mapCenter?.longitude ?? 0.0,
+          altitude: pos?.altitude,
+          accuracy: pos?.accuracy,
+        );
+        if (result != null && context.mounted) {
+          ref.invalidate(waypointsProvider);
+          final photoCountText = result.photoCount > 0 ? ' dengan ${result.photoCount} foto' : '';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Waypoint "${result.name}" berhasil disimpan$photoCountText'),
+              backgroundColor: const Color(0xFF059669),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        break;
+
+      case PointCreatorAction.pickFromMap:
+        if (onSelectFromMap != null) {
+          onSelectFromMap();
+        } else {
+          ref.read(locationPickerProvider.notifier).startPicking();
+        }
+        break;
+    }
   }
 
   @override
@@ -116,25 +193,7 @@ class PointCreatorSheet extends ConsumerWidget {
                   ? 'Akurasi GPS: ±${currentPosition!.accuracy.toStringAsFixed(1)}m'
                   : 'Ambil titik dari posisi GPS saat ini secara akurat',
               onTap: () {
-                Navigator.pop(context);
-                if (currentPosition != null) {
-                  QuickMarkDialog.show(
-                    context,
-                    latitude: currentPosition!.latitude,
-                    longitude: currentPosition!.longitude,
-                    altitude: currentPosition!.altitude,
-                    accuracy: currentPosition!.accuracy,
-                    heading: currentPosition!.heading >= 0 ? currentPosition!.heading : null,
-                    speed: currentPosition!.speed >= 0 ? currentPosition!.speed : null,
-                  );
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Menunggu sinyal GPS fix... Harap pastikan GPS aktif.'),
-                      backgroundColor: Color(0xFFF59E0B),
-                    ),
-                  );
-                }
+                Navigator.pop(context, PointCreatorAction.quickGpsMark);
               },
             ),
             const SizedBox(height: 8),
@@ -148,14 +207,7 @@ class PointCreatorSheet extends ConsumerWidget {
               title: '2. Titik Koordinat Manual',
               subtitle: 'Input nilai Latitude & Longitude / UTM secara presisi',
               onTap: () {
-                Navigator.pop(context);
-                WaypointDialog.show(
-                  context,
-                  latitude: currentPosition?.latitude ?? mapCenter?.latitude ?? 0.0,
-                  longitude: currentPosition?.longitude ?? mapCenter?.longitude ?? 0.0,
-                  altitude: currentPosition?.altitude,
-                  accuracy: currentPosition?.accuracy,
-                );
+                Navigator.pop(context, PointCreatorAction.manualWaypoint);
               },
             ),
             const SizedBox(height: 8),
@@ -169,25 +221,7 @@ class PointCreatorSheet extends ConsumerWidget {
               title: '3. Titik + Foto Lapangan',
               subtitle: 'Ambil titik GPS & lampirkan foto ber-watermark otomatis',
               onTap: () {
-                Navigator.pop(context);
-                if (currentPosition != null) {
-                  QuickMarkDialog.show(
-                    context,
-                    latitude: currentPosition!.latitude,
-                    longitude: currentPosition!.longitude,
-                    altitude: currentPosition!.altitude,
-                    accuracy: currentPosition!.accuracy,
-                    heading: currentPosition!.heading >= 0 ? currentPosition!.heading : null,
-                    speed: currentPosition!.speed >= 0 ? currentPosition!.speed : null,
-                  );
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Menunggu sinyal GPS untuk foto geotagged...'),
-                      backgroundColor: Color(0xFF0284C7),
-                    ),
-                  );
-                }
+                Navigator.pop(context, PointCreatorAction.markWithPhoto);
               },
             ),
             const SizedBox(height: 8),
@@ -201,12 +235,7 @@ class PointCreatorSheet extends ConsumerWidget {
               title: '4. Titik dari Peta (Pilih di Peta)',
               subtitle: 'Pilih dan tentukan posisi titik langsung dengan tap pada peta',
               onTap: () {
-                Navigator.pop(context);
-                if (onSelectFromMap != null) {
-                  onSelectFromMap!();
-                } else {
-                  ref.read(locationPickerProvider.notifier).startPicking();
-                }
+                Navigator.pop(context, PointCreatorAction.pickFromMap);
               },
             ),
           ],

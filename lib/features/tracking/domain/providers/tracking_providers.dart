@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../models/track.dart';
 import '../services/background_tracking_service.dart';
 import '../../data/track_database.dart';
@@ -24,6 +25,7 @@ class TrackingStats {
   final int pointCount;
   final List<TrackPoint> points;
   final List<TrackPoint>? _cleanPointsCached;
+  final List<LatLng>? _cleanPolylineCached;
 
   TrackingStats({
     this.status = TrackingStatus.idle,
@@ -38,7 +40,9 @@ class TrackingStats {
     this.pointCount = 0,
     this.points = const [],
     List<TrackPoint>? cleanPoints,
-  }) : _cleanPointsCached = cleanPoints;
+    List<LatLng>? cleanPolyline,
+  })  : _cleanPointsCached = cleanPoints,
+        _cleanPolylineCached = cleanPolyline;
 
   TrackingStats.empty()
       : status = TrackingStatus.idle,
@@ -52,19 +56,23 @@ class TrackingStats {
         currentAccuracy = 0.0,
         pointCount = 0,
         points = const [],
-        _cleanPointsCached = const [];
+        _cleanPointsCached = const [],
+        _cleanPolylineCached = const [];
 
   bool get isRecording => status == TrackingStatus.recording;
   bool get isPaused => status == TrackingStatus.paused;
   bool get isIdle => status == TrackingStatus.idle;
 
   /// Derived high-quality track points with spikes & anomalies filtered out.
+  /// Uses cached derived list when available to prevent repeated O(N) calculations.
   /// RAW points remain completely intact in [points].
   List<TrackPoint> get cleanPoints =>
       _cleanPointsCached ?? TrackQualityEngine.instance.cleanPoints(points);
 
   /// Derived continuous polyline coordinates for map canvas rendering.
+  /// Uses cached coordinates when available for zero-allocation frame rendering.
   List<LatLng> get cleanPolyline =>
+      _cleanPolylineCached ??
       cleanPoints.map((p) => LatLng(p.latitude, p.longitude)).toList();
 }
 
@@ -113,6 +121,8 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
       final trackName = event['track_name'] as String? ?? state.trackName;
 
       List<TrackPoint> updatedPoints = state.points;
+      List<TrackPoint>? updatedCleanPoints = state._cleanPointsCached;
+      List<LatLng>? updatedCleanPolyline = state._cleanPolylineCached;
       bool hasGap = false;
 
       // 1. Detect missing intermediate points gap (e.g. after screen sleep or process resume)
@@ -140,6 +150,9 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
 
           if (!isDuplicate) {
             updatedPoints = [...state.points, newPt];
+            // Compute clean points & polyline once outside of widget build phase
+            updatedCleanPoints = TrackQualityEngine.instance.cleanPoints(updatedPoints);
+            updatedCleanPolyline = updatedCleanPoints.map((p) => LatLng(p.latitude, p.longitude)).toList();
           }
           debugPrint('[SERVICE EVENT] update: trackId=$trackId, newPoint=(${newPt.latitude}, ${newPt.longitude}), pointCount=$pointCount, totalPoints=${updatedPoints.length}, distance=${distance.toStringAsFixed(1)}m');
         } catch (e) {
@@ -147,6 +160,7 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         }
       }
 
+      // LEVEL 1 OPTIMIZATION: If no new point arrived, reuse previous cleanPoints & cleanPolyline cache
       state = TrackingStats(
         status: status,
         trackId: trackId,
@@ -159,6 +173,8 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         currentAccuracy: accuracy,
         pointCount: max(pointCount, updatedPoints.length),
         points: updatedPoints,
+        cleanPoints: updatedCleanPoints ?? state.cleanPoints,
+        cleanPolyline: updatedCleanPolyline ?? state.cleanPolyline,
       );
     });
 
@@ -176,6 +192,8 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         currentAccuracy: 0.0,
         pointCount: 0,
         points: const [],
+        cleanPoints: const [],
+        cleanPolyline: const [],
       );
     });
 
@@ -229,6 +247,10 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
 
       final int resolvedCount = max(state.pointCount, merged.length);
 
+      // Compute clean points and clean polyline once during hydration
+      final clean = TrackQualityEngine.instance.cleanPoints(merged);
+      final poly = clean.map((p) => LatLng(p.latitude, p.longitude)).toList();
+
       state = TrackingStats(
         status: state.status,
         trackId: trackId,
@@ -241,6 +263,8 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         currentAccuracy: state.currentAccuracy,
         pointCount: resolvedCount,
         points: merged,
+        cleanPoints: clean,
+        cleanPolyline: poly,
       );
 
       debugPrint('[TRACK RESYNC] Completed for trackId=$trackId: hydrated ${merged.length} points from SQLite.');
@@ -254,11 +278,37 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
   }
 
   Future<void> start(String trackName, {String? projectId}) async {
+    // 1. Verify required background tracking permissions
+    if (Platform.isAndroid || Platform.isIOS) {
+      try {
+        final locationStatus = await Permission.location.status;
+        if (!locationStatus.isGranted) {
+          await Permission.location.request();
+        }
+
+        if (Platform.isAndroid) {
+          if (await Permission.notification.isDenied) {
+            await Permission.notification.request();
+          }
+
+          final bgStatus = await Permission.locationAlways.status;
+          if (bgStatus.isDenied) {
+            await Permission.locationAlways.request();
+          }
+        }
+      } catch (e) {
+        debugPrint('[TRACKING PERMISSION] Error verifying background permissions: $e');
+      }
+    }
+
+    // 2. Set recording state and launch background tracking service
     final effectiveProjectId = projectId ?? ref?.read(activeProjectIdProvider);
     state = TrackingStats(
       status: TrackingStatus.recording,
       trackName: trackName,
       points: const [],
+      cleanPoints: const [],
+      cleanPolyline: const [],
     );
     await BackgroundTrackingService.startTrack(
       name: trackName,
@@ -280,6 +330,8 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
       currentAccuracy: state.currentAccuracy,
       pointCount: state.pointCount,
       points: state.points,
+      cleanPoints: state.cleanPoints,
+      cleanPolyline: state.cleanPolyline,
     );
   }
 
@@ -297,6 +349,8 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
       currentAccuracy: state.currentAccuracy,
       pointCount: state.pointCount,
       points: state.points,
+      cleanPoints: state.cleanPoints,
+      cleanPolyline: state.cleanPolyline,
     );
   }
 

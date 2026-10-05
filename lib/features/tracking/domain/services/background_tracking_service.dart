@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
@@ -12,10 +13,16 @@ import '../engine/adaptive_gps_engine.dart';
 import '../engine/tracking_profile.dart';
 import '../../../projects/domain/models/project.dart';
 
+enum GpsPowerMode {
+  moving,
+  stationary,
+}
+
 @pragma('vm:entry-point')
 class BackgroundTrackingService {
   static const String channelId = 'geotrack_tracking';
   static const String channelName = 'DigiMapper Tracking';
+  static const String checkpointKey = 'active_tracking_session_checkpoint';
 
   static Future<void> initialize() async {
     if (!Platform.isAndroid && !Platform.isIOS) return;
@@ -104,321 +111,732 @@ Future<bool> onIosBackground(ServiceInstance service) async {
 
 @pragma('vm:entry-point')
 void onStart(ServiceInstance service) async {
-    DartPluginRegistrant.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
 
-    if (service is AndroidServiceInstance) {
-      service.on('setAsForeground').listen((event) {
-        service.setAsForegroundService();
-      });
-      service.on('setAsBackground').listen((event) {
-        service.setAsBackgroundService();
-      });
-    }
-
-    TrackingStatus status = TrackingStatus.idle;
-    int? currentTrackId;
-    String currentTrackProjectId = Project.defaultProjectId;
-    String currentTrackName = 'New Track';
-    DateTime? trackStartTime;
-    DateTime? lastResumeTime;
-    Duration accumulatedDuration = Duration.zero;
-    Duration accumulatedMovingTime = Duration.zero;
-    double totalDistance = 0.0;
-    DateTime? lastPositionTime;
-    double lastAccuracy = 0.0;
-    double lastSpeed = 0.0;
-    int totalPointsCount = 0;
-
-    final AdaptiveGpsEngine adaptiveEngine = AdaptiveGpsEngine(
-      profile: const TrackingProfile(),
-    );
-
-    final List<TrackPoint> pointBuffer = [];
-    const int maxBufferPoints = 20;
-
-    StreamSubscription<Position>? positionSubscription;
-    Timer? tickerTimer;
-
-    // Helper to flush points to SQLite
-    Future<void> flushBuffer() async {
-      if (pointBuffer.isEmpty || currentTrackId == null) return;
-      final pointsToFlush = List<TrackPoint>.from(pointBuffer);
-      pointBuffer.clear();
-      try {
-        await TrackDatabase.instance.insertPointsBatch(pointsToFlush, currentTrackId!);
-      } catch (e) {
-        debugPrint('Error flushing points buffer: $e');
-      }
-    }
-
-    // Helper to broadcast stats to UI
-    void broadcastStats({TrackPoint? newPoint, SamplingMode? mode}) {
-      Duration currentDuration = accumulatedDuration;
-      if (status == TrackingStatus.recording && lastResumeTime != null) {
-        currentDuration += DateTime.now().difference(lastResumeTime!);
-      }
-      final double durationHours = currentDuration.inSeconds / 3600.0;
-      final double avgSpeedKmh = durationHours > 0 ? (totalDistance / 1000.0) / durationHours : 0.0;
-
-      service.invoke('update', {
-        'status': status.name,
-        'track_id': currentTrackId,
-        'track_name': currentTrackName,
-        'distance': totalDistance,
-        'duration_seconds': currentDuration.inSeconds,
-        'moving_time_seconds': accumulatedMovingTime.inSeconds,
-        'speed': lastSpeed,
-        'speed_kmh': lastSpeed * 3.6,
-        'avg_speed_kmh': avgSpeedKmh,
-        'accuracy': lastAccuracy,
-        'points_count': totalPointsCount,
-        'sampling_mode': mode?.name,
-        if (newPoint != null) 'new_point': newPoint.toMap(currentTrackId ?? 0),
-      });
-
-      if (service is AndroidServiceInstance) {
-        String notifTitle = "DigiMapper Recording";
-        String notifContent = "Distance: ${(totalDistance / 1000).toStringAsFixed(2)} km";
-        if (status == TrackingStatus.paused) {
-          notifTitle = "DigiMapper Paused";
-          notifContent = "Tracking paused • ${(totalDistance / 1000).toStringAsFixed(2)} km";
-        }
-        service.setForegroundNotificationInfo(
-          title: notifTitle,
-          content: notifContent,
-        );
-      }
-    }
-
-    service.on('start_track').listen((event) async {
-      if (status == TrackingStatus.recording) return;
-
-      final prefs = await SharedPreferences.getInstance();
-      final distanceFilter = prefs.getInt('distance_filter') ?? 0;
-      final activeProjectId = event?['project_id'] as String? ??
-          prefs.getString('active_project_id') ??
-          Project.defaultProjectId;
-
-      currentTrackProjectId = activeProjectId;
-      currentTrackName = event?['name'] ?? 'New Track';
-      trackStartTime = DateTime.now();
-      lastResumeTime = DateTime.now();
-      lastPositionTime = null;
-      accumulatedDuration = Duration.zero;
-      accumulatedMovingTime = Duration.zero;
-      totalDistance = 0.0;
-      lastAccuracy = 0.0;
-      lastSpeed = 0.0;
-      totalPointsCount = 0;
-      pointBuffer.clear();
-      adaptiveEngine.reset();
-      status = TrackingStatus.recording;
-
-      // 1. Insert track header into SQLite
-      try {
-        final track = Track(
-          projectId: currentTrackProjectId,
-          name: currentTrackName,
-          startTime: trackStartTime!,
-          distance: 0,
-          duration: Duration.zero,
-        );
-        currentTrackId = await TrackDatabase.instance.insertTrack(track);
-      } catch (e) {
-        debugPrint('Error inserting track header: $e');
-      }
-
-      debugPrint('[TRACK] start_track received');
-      debugPrint('[TRACK] state = RECORDING');
-      debugPrint('[TRACK] trackId = $currentTrackId');
-
-      service.invoke('track_started', {'id': currentTrackId, 'name': currentTrackName});
-
-      // 2. Start GPS Stream with high frequency (engine handles adaptive decimation)
-      debugPrint('[GPS] stream started');
-      positionSubscription?.cancel();
-      positionSubscription = Geolocator.getPositionStream(
-        locationSettings: AndroidSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: distanceFilter,
-          intervalDuration: const Duration(seconds: 1),
-        ),
-      ).listen((Position position) async {
-        if (status != TrackingStatus.recording || currentTrackId == null) return;
-
-        debugPrint('[GPS] lat: ${position.latitude}, lon: ${position.longitude}, acc: ${position.accuracy}, spd: ${position.speed}, time: ${position.timestamp}');
-
-        // Process through Phase 4 High Accuracy GNSS & Adaptive Engine
-        final result = adaptiveEngine.processPosition(position);
-
-        if (!result.isAccepted) {
-          debugPrint('[GPS] rejected: ${result.rejectionReason}');
-          return;
-        }
-
-        totalDistance = adaptiveEngine.totalDistance;
-        lastAccuracy = result.accuracy;
-        lastSpeed = result.speed;
-
-        if (result.speed > 0.5 || result.distanceDelta > 1.0) {
-          if (lastPositionTime != null) {
-            accumulatedMovingTime += DateTime.now().difference(lastPositionTime!);
-          }
-          lastPositionTime = DateTime.now();
-        }
-
-        if (result.shouldRecordPoint) {
-          final point = TrackPoint(
-            trackId: currentTrackId,
-            latitude: result.filteredLatitude,
-            longitude: result.filteredLongitude,
-            rawLatitude: result.rawLatitude,
-            rawLongitude: result.rawLongitude,
-            altitude: result.altitude,
-            accuracy: result.accuracy,
-            speed: result.speed,
-            heading: result.heading,
-            isFiltered: true,
-            isOutlier: false,
-            timestamp: result.timestamp,
-          );
-
-          pointBuffer.add(point);
-          totalPointsCount++;
-
-          debugPrint('[TRACKPOINT] trackId: $currentTrackId, lat: ${result.filteredLatitude}, lon: ${result.filteredLongitude}, acc: ${result.accuracy}, recorded: true, pointCount: $totalPointsCount');
-
-          if (pointBuffer.length >= maxBufferPoints) {
-            await flushBuffer();
-          }
-
-          broadcastStats(newPoint: point, mode: result.mode);
-        } else {
-          // Decimated / stationary point: broadcast stats without bloating DB
-          broadcastStats(mode: result.mode);
-        }
-      }, onError: (err) {
-        debugPrint('GPS stream error in BackgroundTrackingService: $err');
-      });
-
-      // 3. Start 1-sec ticker timer for duration updates
-      tickerTimer?.cancel();
-      tickerTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (status == TrackingStatus.recording) {
-          broadcastStats();
-        }
-      });
+  if (service is AndroidServiceInstance) {
+    service.on('setAsForeground').listen((event) {
+      service.setAsForegroundService();
     });
-
-    service.on('pause_track').listen((event) async {
-      if (status != TrackingStatus.recording) return;
-
-      if (lastResumeTime != null) {
-        accumulatedDuration += DateTime.now().difference(lastResumeTime!);
-      }
-      status = TrackingStatus.paused;
-      adaptiveEngine.onPause();
-
-      await flushBuffer();
-
-      if (currentTrackId != null) {
-        try {
-          final currentTrack = Track(
-            id: currentTrackId,
-            projectId: currentTrackProjectId,
-            name: currentTrackName,
-            startTime: trackStartTime ?? DateTime.now(),
-            distance: totalDistance,
-            duration: accumulatedDuration,
-          );
-          await TrackDatabase.instance.updateTrack(currentTrack);
-        } catch (e) {
-          debugPrint('Error updating track on pause: $e');
-        }
-      }
-
-      broadcastStats();
-    });
-
-    service.on('resume_track').listen((event) {
-      if (status != TrackingStatus.paused) return;
-
-      lastResumeTime = DateTime.now();
-      lastPositionTime = DateTime.now();
-      adaptiveEngine.onResume();
-      status = TrackingStatus.recording;
-
-      broadcastStats();
-    });
-
-    service.on('stop_track').listen((event) async {
-      if (status == TrackingStatus.idle && currentTrackId == null) {
-        service.stopSelf();
-        return;
-      }
-
-      if (status == TrackingStatus.recording && lastResumeTime != null) {
-        accumulatedDuration += DateTime.now().difference(lastResumeTime!);
-      }
-      status = TrackingStatus.idle;
-      adaptiveEngine.reset();
-
-      positionSubscription?.cancel();
-      positionSubscription = null;
-      tickerTimer?.cancel();
-      tickerTimer = null;
-
-      await flushBuffer();
-
-      if (currentTrackId != null) {
-        try {
-          final finalTrack = Track(
-            id: currentTrackId,
-            projectId: currentTrackProjectId,
-            name: currentTrackName,
-            startTime: trackStartTime ?? DateTime.now(),
-            endTime: DateTime.now(),
-            distance: totalDistance,
-            duration: accumulatedDuration,
-          );
-          await TrackDatabase.instance.updateTrack(finalTrack);
-        } catch (e) {
-          debugPrint('Error updating track on stop: $e');
-        }
-      }
-
-      debugPrint('[TRACK] stop_track received');
-      debugPrint('[TRACK] state = IDLE');
-      debugPrint('[TRACK] buffer flushed, track finalized: id=$currentTrackId, distance=$totalDistance, points=$totalPointsCount');
-
-      service.invoke('track_stopped', {
-        'track_id': currentTrackId,
-        'distance': totalDistance,
-        'duration_seconds': accumulatedDuration.inSeconds,
-        'points_count': totalPointsCount,
-      });
-
-      currentTrackId = null;
-      pointBuffer.clear();
-      service.stopSelf();
-    });
-
-    service.on('get_status').listen((event) async {
-      await flushBuffer();
-      broadcastStats();
-      service.invoke('buffer_flushed', {'track_id': currentTrackId});
-    });
-
-    service.on('flush_buffer').listen((event) async {
-      await flushBuffer();
-      broadcastStats();
-      service.invoke('buffer_flushed', {'track_id': currentTrackId});
-    });
-
-    service.on('resync_request').listen((event) async {
-      await flushBuffer();
-      broadcastStats();
-      service.invoke('buffer_flushed', {'track_id': currentTrackId});
+    service.on('setAsBackground').listen((event) {
+      service.setAsBackgroundService();
     });
   }
 
+  TrackingStatus status = TrackingStatus.idle;
+  int? currentTrackId;
+  String currentTrackProjectId = Project.defaultProjectId;
+  String currentTrackName = 'New Track';
+  DateTime? trackStartTime;
+  DateTime? lastResumeTime;
+  Duration accumulatedDuration = Duration.zero;
+  Duration accumulatedMovingTime = Duration.zero;
+  double totalDistance = 0.0;
+  DateTime? lastPositionTime;
+  double lastAccuracy = 0.0;
+  double lastSpeed = 0.0;
+  int totalPointsCount = 0;
+
+  final AdaptiveGpsEngine adaptiveEngine = AdaptiveGpsEngine(
+    profile: const TrackingProfile(),
+  );
+
+  final List<TrackPoint> pointBuffer = [];
+  const int maxBufferPoints = 20;
+  bool isFlushing = false;
+
+  StreamSubscription<Position>? positionSubscription;
+  Timer? tickerTimer;
+
+  int currentDistanceFilter = 0;
+  GpsPowerMode currentPowerMode = GpsPowerMode.moving;
+  DateTime? stationaryStartTime;
+  const Duration stationaryHoldThreshold = Duration(seconds: 15);
+
+  DateTime? lastFixReceivedTime;
+  Timer? watchdogTimer;
+  DateTime? lastRestartAttemptTime;
+  const Duration watchdogCheckInterval = Duration(seconds: 5);
+  const Duration watchdogTimeout = Duration(seconds: 20);
+  const Duration minRestartInterval = Duration(seconds: 5);
+
+  late final void Function() startGpsStream;
+  late final void Function(String reason) recoverGpsStream;
+  late final void Function(GpsPowerMode newMode) setGpsPowerMode;
+
+  // Helper: Serialize TrackPoint for checkpoint JSON
+  Map<String, dynamic> pointToCheckpointMap(TrackPoint p, int trackId) {
+    return {
+      'track_id': trackId,
+      'latitude': p.latitude,
+      'longitude': p.longitude,
+      'raw_latitude': p.rawLatitude,
+      'raw_longitude': p.rawLongitude,
+      'altitude': p.altitude,
+      'accuracy': p.accuracy,
+      'speed': p.speed,
+      'heading': p.heading,
+      'is_filtered': p.isFiltered ? 1 : 0,
+      'is_outlier': p.isOutlier ? 1 : 0,
+      'timestamp': p.timestamp.toIso8601String(),
+    };
+  }
+
+  // Helper: Deserialize TrackPoint from checkpoint JSON
+  TrackPoint pointFromCheckpointMap(Map<String, dynamic> m, int defaultTrackId) {
+    return TrackPoint(
+      trackId: m['track_id'] as int? ?? defaultTrackId,
+      latitude: (m['latitude'] as num).toDouble(),
+      longitude: (m['longitude'] as num).toDouble(),
+      rawLatitude: (m['raw_latitude'] as num?)?.toDouble(),
+      rawLongitude: (m['raw_longitude'] as num?)?.toDouble(),
+      altitude: (m['altitude'] as num?)?.toDouble(),
+      accuracy: (m['accuracy'] as num?)?.toDouble(),
+      speed: (m['speed'] as num?)?.toDouble(),
+      heading: (m['heading'] as num?)?.toDouble(),
+      isFiltered: m['is_filtered'] == null || m['is_filtered'] == 1,
+      isOutlier: (m['is_outlier'] ?? 0) == 1,
+      timestamp: DateTime.parse(m['timestamp'] as String),
+    );
+  }
+
+  // Helper: Save active session metadata & durable pending points to SharedPreferences
+  Future<void> saveCheckpoint({List<TrackPoint>? pendingSnapshot}) async {
+    if (currentTrackId == null || status == TrackingStatus.idle) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final pointsList = (pendingSnapshot ?? pointBuffer)
+          .map((p) => pointToCheckpointMap(p, currentTrackId!))
+          .toList();
+
+      final checkpointData = {
+        'version': 1,
+        'track_id': currentTrackId,
+        'project_id': currentTrackProjectId,
+        'track_name': currentTrackName,
+        'status': status.name,
+        'start_time': trackStartTime?.toIso8601String(),
+        'last_resume_time': lastResumeTime?.toIso8601String(),
+        'accumulated_duration_ms': accumulatedDuration.inMilliseconds,
+        'accumulated_moving_time_ms': accumulatedMovingTime.inMilliseconds,
+        'total_distance': totalDistance,
+        'total_points_count': totalPointsCount,
+        'power_mode': currentPowerMode.name,
+        'updated_at': DateTime.now().toIso8601String(),
+        'pending_points': pointsList,
+      };
+
+      await prefs.setString(BackgroundTrackingService.checkpointKey, jsonEncode(checkpointData));
+    } catch (e) {
+      debugPrint('[CHECKPOINT] Error saving checkpoint: $e');
+    }
+  }
+
+  // Helper: Clear active session checkpoint upon normal stop
+  Future<void> clearCheckpoint() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(BackgroundTrackingService.checkpointKey);
+      debugPrint('[CHECKPOINT] Cleared active tracking session checkpoint.');
+    } catch (e) {
+      debugPrint('[CHECKPOINT] Error clearing checkpoint: $e');
+    }
+  }
+
+  // Helper to flush points to SQLite with Safe Buffer Retention & Retry
+  Future<void> flushBuffer() async {
+    if (pointBuffer.isEmpty || currentTrackId == null || isFlushing) return;
+    isFlushing = true;
+    final int countToFlush = pointBuffer.length;
+    final List<TrackPoint> pointsToFlush = pointBuffer.sublist(0, countToFlush);
+
+    try {
+      await TrackDatabase.instance.insertPointsBatch(pointsToFlush, currentTrackId!);
+
+      // SAFE BUFFER RETENTION: Only remove the exact slice that was successfully inserted
+      if (pointBuffer.length >= countToFlush) {
+        pointBuffer.removeRange(0, countToFlush);
+      } else {
+        pointBuffer.clear();
+      }
+      debugPrint('[FLUSH SUCCESS] Persisted $countToFlush points to SQLite. Remaining in buffer: ${pointBuffer.length}');
+
+      // Update checkpoint: remove persisted points from pending_points
+      await saveCheckpoint();
+    } catch (e) {
+      debugPrint('[FLUSH FAILED] Error flushing points buffer: $e. Retaining $countToFlush points in buffer for next retry.');
+      // Do NOT remove anything from pointBuffer. It will be retried on next flush.
+    } finally {
+      isFlushing = false;
+    }
+  }
+
+  // Helper to broadcast stats to UI
+  void broadcastStats({TrackPoint? newPoint, SamplingMode? mode}) {
+    Duration currentDuration = accumulatedDuration;
+    if (status == TrackingStatus.recording && lastResumeTime != null) {
+      currentDuration += DateTime.now().difference(lastResumeTime!);
+    }
+    final double durationHours = currentDuration.inSeconds / 3600.0;
+    final double avgSpeedKmh = durationHours > 0 ? (totalDistance / 1000.0) / durationHours : 0.0;
+
+    service.invoke('update', {
+      'status': status.name,
+      'track_id': currentTrackId,
+      'track_name': currentTrackName,
+      'distance': totalDistance,
+      'duration_seconds': currentDuration.inSeconds,
+      'moving_time_seconds': accumulatedMovingTime.inSeconds,
+      'speed': lastSpeed,
+      'speed_kmh': lastSpeed * 3.6,
+      'avg_speed_kmh': avgSpeedKmh,
+      'accuracy': lastAccuracy,
+      'points_count': totalPointsCount,
+      'sampling_mode': mode?.name,
+      if (newPoint != null) 'new_point': newPoint.toMap(currentTrackId ?? 0),
+    });
+
+    if (service is AndroidServiceInstance) {
+      String notifTitle = "DigiMapper Recording";
+      String notifContent = "Distance: ${(totalDistance / 1000).toStringAsFixed(2)} km";
+      if (status == TrackingStatus.paused) {
+        notifTitle = "DigiMapper Paused";
+        notifContent = "Tracking paused • ${(totalDistance / 1000).toStringAsFixed(2)} km";
+      }
+      service.setForegroundNotificationInfo(
+        title: notifTitle,
+        content: notifContent,
+      );
+    }
+  }
+
+  void startWatchdog() {
+    watchdogTimer?.cancel();
+    lastFixReceivedTime = DateTime.now();
+    watchdogTimer = Timer.periodic(watchdogCheckInterval, (_) {
+      if (status != TrackingStatus.recording || currentTrackId == null) return;
+      if (lastFixReceivedTime != null) {
+        final timeSinceLastFix = DateTime.now().difference(lastFixReceivedTime!);
+        if (timeSinceLastFix >= watchdogTimeout) {
+          debugPrint('[GPS WATCHDOG] Stalled: no GPS fix for ${timeSinceLastFix.inSeconds}s (>= 20s). Triggering recovery...');
+          recoverGpsStream('Watchdog timeout (${timeSinceLastFix.inSeconds}s without fix)');
+        }
+      }
+    });
+  }
+
+  void stopWatchdog() {
+    watchdogTimer?.cancel();
+    watchdogTimer = null;
+    lastFixReceivedTime = null;
+  }
+
+  setGpsPowerMode = (GpsPowerMode newMode) {
+    if (currentPowerMode == newMode) return;
+    if (status != TrackingStatus.recording || currentTrackId == null) return;
+
+    currentPowerMode = newMode;
+    debugPrint('[GPS POWER MODE] Switched to: ${newMode == GpsPowerMode.moving ? "MOVING (1s)" : "STATIONARY (2s)"}');
+
+    // Recreate GPS stream with new intervalDuration
+    startGpsStream();
+  };
+
+  recoverGpsStream = (String reason) {
+    if (status != TrackingStatus.recording || currentTrackId == null) return;
+    final now = DateTime.now();
+    if (lastRestartAttemptTime != null && now.difference(lastRestartAttemptTime!) < minRestartInterval) {
+      debugPrint('[GPS RECOVERY] Throttled: restart requested ($reason) but minimum debounce interval (5s) not elapsed.');
+      return;
+    }
+    lastRestartAttemptTime = now;
+    lastFixReceivedTime = now;
+    currentPowerMode = GpsPowerMode.moving;
+    stationaryStartTime = null;
+
+    debugPrint('[GPS RECOVERY] Executing self-healing stream recreation. Reason: $reason');
+    try {
+      positionSubscription?.cancel();
+    } catch (e) {
+      debugPrint('[GPS RECOVERY] Error cancelling existing subscription: $e');
+    }
+    positionSubscription = null;
+
+    // Reset temporal deltas in adaptive engine to avoid false jumps upon stream reconnection
+    adaptiveEngine.onResume();
+
+    startGpsStream();
+  };
+
+  startGpsStream = () {
+    positionSubscription?.cancel();
+    final Duration activeInterval = (currentPowerMode == GpsPowerMode.moving)
+        ? const Duration(seconds: 1)
+        : const Duration(seconds: 2);
+
+    debugPrint('[GPS] stream started (Mode: ${currentPowerMode.name.toUpperCase()}, Interval: ${activeInterval.inSeconds}s, WakeLock active, distanceFilter: $currentDistanceFilter)');
+    positionSubscription = Geolocator.getPositionStream(
+      locationSettings: AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: currentDistanceFilter,
+        intervalDuration: activeInterval,
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'DigiMapper Tracking',
+          notificationText: 'Perekaman jejak aktif di background',
+          enableWakeLock: true,
+        ),
+      ),
+    ).listen((Position position) async {
+      lastFixReceivedTime = DateTime.now();
+      if (status != TrackingStatus.recording || currentTrackId == null) return;
+
+      debugPrint('[GPS] lat: ${position.latitude}, lon: ${position.longitude}, acc: ${position.accuracy}, spd: ${position.speed}, time: ${position.timestamp}');
+
+      // Process through Phase 4 High Accuracy GNSS & Adaptive Engine
+      final result = adaptiveEngine.processPosition(position);
+
+      if (!result.isAccepted) {
+        debugPrint('[GPS] rejected: ${result.rejectionReason}');
+        return;
+      }
+
+      totalDistance = adaptiveEngine.totalDistance;
+      lastAccuracy = result.accuracy;
+      lastSpeed = result.speed;
+
+      if (result.speed > 0.5 || result.distanceDelta > 1.0) {
+        if (lastPositionTime != null) {
+          accumulatedMovingTime += DateTime.now().difference(lastPositionTime!);
+        }
+        lastPositionTime = DateTime.now();
+      }
+
+      // Adaptive GPS Request Interval evaluation (Phase 2)
+      final bool isStationaryCondition = result.mode == SamplingMode.stationary || (result.speed < 0.5 && result.distanceDelta < 1.0);
+
+      if (isStationaryCondition) {
+        stationaryStartTime ??= DateTime.now();
+        if (currentPowerMode == GpsPowerMode.moving &&
+            DateTime.now().difference(stationaryStartTime!) >= stationaryHoldThreshold) {
+          setGpsPowerMode(GpsPowerMode.stationary);
+        }
+      } else {
+        // Movement detected: immediately reset stationary timer and switch back to MOVING if in stationary mode
+        stationaryStartTime = null;
+        if (currentPowerMode == GpsPowerMode.stationary) {
+          setGpsPowerMode(GpsPowerMode.moving);
+        }
+      }
+
+      if (result.shouldRecordPoint) {
+        final point = TrackPoint(
+          trackId: currentTrackId,
+          latitude: result.filteredLatitude,
+          longitude: result.filteredLongitude,
+          rawLatitude: result.rawLatitude,
+          rawLongitude: result.rawLongitude,
+          altitude: result.altitude,
+          accuracy: result.accuracy,
+          speed: result.speed,
+          heading: result.heading,
+          isFiltered: true,
+          isOutlier: false,
+          timestamp: result.timestamp,
+        );
+
+        pointBuffer.add(point);
+        totalPointsCount++;
+
+        debugPrint('[TRACKPOINT] trackId: $currentTrackId, lat: ${result.filteredLatitude}, lon: ${result.filteredLongitude}, acc: ${result.accuracy}, recorded: true, pointCount: $totalPointsCount');
+
+        // Immediately update durable checkpoint with new pending point
+        await saveCheckpoint();
+
+        if (pointBuffer.length >= maxBufferPoints) {
+          await flushBuffer();
+        }
+
+        broadcastStats(newPoint: point, mode: result.mode);
+      } else {
+        // Decimated / stationary point: broadcast stats without bloating DB
+        broadcastStats(mode: result.mode);
+      }
+    }, onError: (err) {
+      debugPrint('[GPS ERROR] Stream error in BackgroundTrackingService: $err. Triggering self-healing recovery...');
+      recoverGpsStream('Stream onError: $err');
+    });
+  };
+
+  // Helper: Fallback recovery from unclosed SQLite track when checkpoint is corrupt
+  Future<void> fallbackSqliteRecovery() async {
+    try {
+      final db = await TrackDatabase.instance.database;
+      final unclosed = await db.query(
+        'tracks',
+        where: 'end_time IS NULL',
+        orderBy: 'id DESC',
+        limit: 1,
+      );
+      if (unclosed.isNotEmpty) {
+        final track = Track.fromMap(unclosed.first);
+        currentTrackId = track.id;
+        currentTrackProjectId = track.projectId;
+        currentTrackName = track.name;
+        trackStartTime = track.startTime;
+        totalDistance = track.distance;
+        accumulatedDuration = track.duration;
+        status = TrackingStatus.paused; // Default to paused for safety
+        await saveCheckpoint();
+        debugPrint('[SESSION RECOVERY] Fallback recovered unclosed track ${track.id} from SQLite.');
+      } else {
+        await clearCheckpoint();
+      }
+    } catch (e) {
+      debugPrint('[SESSION RECOVERY] Fallback recovery error: $e');
+    }
+  }
+
+  // Helper: Check and restore interrupted active tracking session on service start
+  Future<void> checkAndRecoverInterruptedSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final String? checkpointJson = prefs.getString(BackgroundTrackingService.checkpointKey);
+      if (checkpointJson == null || checkpointJson.isEmpty) {
+        debugPrint('[SESSION RECOVERY] No active checkpoint found.');
+        return;
+      }
+
+      final Map<String, dynamic> cp;
+      try {
+        cp = jsonDecode(checkpointJson) as Map<String, dynamic>;
+      } catch (parseErr) {
+        debugPrint('[SESSION RECOVERY] Corrupt checkpoint JSON: $parseErr. Checking SQLite fallback...');
+        await fallbackSqliteRecovery();
+        return;
+      }
+
+      final int? trackId = cp['track_id'] as int?;
+      final String? statusStr = cp['status'] as String?;
+      if (trackId == null || statusStr == null) {
+        debugPrint('[SESSION RECOVERY] Invalid checkpoint structure.');
+        await clearCheckpoint();
+        return;
+      }
+
+      // Verify if track exists in SQLite
+      final existingTrack = await TrackDatabase.instance.getTrackById(trackId);
+      if (existingTrack == null) {
+        debugPrint('[SESSION RECOVERY] Track $trackId not found in SQLite. Clearing stale checkpoint.');
+        await clearCheckpoint();
+        return;
+      }
+
+      // If track is already ended in SQLite, it was finalized
+      if (existingTrack.endTime != null) {
+        debugPrint('[SESSION RECOVERY] Track $trackId is already finalized in SQLite. Clearing stale checkpoint.');
+        await clearCheckpoint();
+        return;
+      }
+
+      // Restore metadata
+      currentTrackId = trackId;
+      currentTrackProjectId = cp['project_id'] as String? ?? existingTrack.projectId;
+      currentTrackName = cp['track_name'] as String? ?? existingTrack.name;
+      trackStartTime = cp['start_time'] != null ? DateTime.tryParse(cp['start_time']) ?? existingTrack.startTime : existingTrack.startTime;
+      lastResumeTime = cp['last_resume_time'] != null ? DateTime.tryParse(cp['last_resume_time']) : null;
+      accumulatedDuration = Duration(milliseconds: cp['accumulated_duration_ms'] as int? ?? (existingTrack.duration.inSeconds * 1000));
+      accumulatedMovingTime = Duration(milliseconds: cp['accumulated_moving_time_ms'] as int? ?? 0);
+      totalDistance = (cp['total_distance'] as num?)?.toDouble() ?? existingTrack.distance;
+      totalPointsCount = cp['total_points_count'] as int? ?? 0;
+
+      currentPowerMode = GpsPowerMode.moving; // Phase 2: initial mode on recovery = MOVING
+      stationaryStartTime = null;
+
+      final TrackingStatus savedStatus = statusStr == TrackingStatus.recording.name
+          ? TrackingStatus.recording
+          : (statusStr == TrackingStatus.paused.name ? TrackingStatus.paused : TrackingStatus.idle);
+
+      if (savedStatus == TrackingStatus.idle) {
+        debugPrint('[SESSION RECOVERY] Checkpoint status was idle. Clearing checkpoint.');
+        await clearCheckpoint();
+        return;
+      }
+
+      // Recover pending points with duplicate protection against SQLite
+      final List<dynamic>? rawPendingList = cp['pending_points'] as List<dynamic>?;
+      if (rawPendingList != null && rawPendingList.isNotEmpty) {
+        debugPrint('[SESSION RECOVERY] Recovering ${rawPendingList.length} pending points for track $trackId...');
+        final List<TrackPoint> pendingPoints = [];
+        for (final item in rawPendingList) {
+          if (item is Map<String, dynamic>) {
+            pendingPoints.add(pointFromCheckpointMap(item, trackId));
+          }
+        }
+
+        if (pendingPoints.isNotEmpty) {
+          // Query existing points in SQLite to prevent duplicates
+          final existingDbPoints = await TrackDatabase.instance.getPointsForTrack(trackId);
+          final Set<String> existingKeys = existingDbPoints.map((p) => '${p.trackId}_${p.timestamp.toIso8601String()}').toSet();
+
+          final List<TrackPoint> pointsToInsert = [];
+          for (final p in pendingPoints) {
+            final key = '${p.trackId ?? trackId}_${p.timestamp.toIso8601String()}';
+            if (!existingKeys.contains(key)) {
+              pointsToInsert.add(p);
+              existingKeys.add(key);
+            }
+          }
+
+          if (pointsToInsert.isNotEmpty) {
+            try {
+              await TrackDatabase.instance.insertPointsBatch(pointsToInsert, trackId);
+              debugPrint('[SESSION RECOVERY] Successfully inserted ${pointsToInsert.length} pending points to SQLite.');
+            } catch (insertErr) {
+              debugPrint('[SESSION RECOVERY] Error inserting pending points: $insertErr');
+            }
+          }
+        }
+      }
+
+      pointBuffer.clear();
+      status = savedStatus;
+
+      if (status == TrackingStatus.recording) {
+        lastResumeTime ??= DateTime.now();
+        await saveCheckpoint();
+
+        debugPrint('[SESSION RECOVERY] Restored active RECORDING session for track $trackId ($currentTrackName). Resuming GPS stream...');
+
+        // Start GPS Stream with high frequency (1s) & WakeLock
+        startGpsStream();
+
+        // Start 20s GPS Watchdog
+        startWatchdog();
+
+        // Start 1-sec ticker timer for duration updates & periodic safety flush
+        tickerTimer?.cancel();
+        tickerTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+          if (status == TrackingStatus.recording) {
+            broadcastStats();
+            if (pointBuffer.isNotEmpty && !isFlushing) {
+              await flushBuffer();
+            }
+          }
+        });
+      } else if (status == TrackingStatus.paused) {
+        await saveCheckpoint();
+        debugPrint('[SESSION RECOVERY] Restored active PAUSED session for track $trackId ($currentTrackName).');
+      }
+
+      broadcastStats();
+      service.invoke('track_started', {'id': currentTrackId, 'name': currentTrackName});
+    } catch (e) {
+      debugPrint('[SESSION RECOVERY] Unexpected error during session recovery: $e');
+    }
+  }
+
+  // Trigger interrupted session recovery check on service startup
+  await checkAndRecoverInterruptedSession();
+
+  service.on('start_track').listen((event) async {
+    if (status == TrackingStatus.recording) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final distanceFilter = prefs.getInt('distance_filter') ?? 0;
+    final activeProjectId = event?['project_id'] as String? ??
+        prefs.getString('active_project_id') ??
+        Project.defaultProjectId;
+
+    currentDistanceFilter = distanceFilter;
+    currentPowerMode = GpsPowerMode.moving;
+    stationaryStartTime = null;
+    currentTrackProjectId = activeProjectId;
+    currentTrackName = event?['name'] ?? 'New Track';
+    trackStartTime = DateTime.now();
+    lastResumeTime = DateTime.now();
+    lastPositionTime = null;
+    accumulatedDuration = Duration.zero;
+    accumulatedMovingTime = Duration.zero;
+    totalDistance = 0.0;
+    lastAccuracy = 0.0;
+    lastSpeed = 0.0;
+    totalPointsCount = 0;
+    pointBuffer.clear();
+    adaptiveEngine.reset();
+    status = TrackingStatus.recording;
+
+    // 1. Insert track header into SQLite
+    try {
+      final track = Track(
+        projectId: currentTrackProjectId,
+        name: currentTrackName,
+        startTime: trackStartTime!,
+        distance: 0,
+        duration: Duration.zero,
+      );
+      currentTrackId = await TrackDatabase.instance.insertTrack(track);
+    } catch (e) {
+      debugPrint('Error inserting track header: $e');
+    }
+
+    debugPrint('[TRACK] start_track received');
+    debugPrint('[TRACK] state = RECORDING');
+    debugPrint('[TRACK] trackId = $currentTrackId');
+
+    // 2. Persist initial active session checkpoint
+    await saveCheckpoint();
+
+    service.invoke('track_started', {'id': currentTrackId, 'name': currentTrackName});
+
+    // 3. Start GPS Stream with high frequency (1s) & WakeLock
+    startGpsStream();
+
+    // 4. Start 20s GPS Watchdog
+    startWatchdog();
+
+    // 5. Start 1-sec ticker timer for duration updates & periodic safety flush
+    tickerTimer?.cancel();
+    tickerTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (status == TrackingStatus.recording) {
+        broadcastStats();
+        if (pointBuffer.isNotEmpty && !isFlushing) {
+          await flushBuffer();
+        }
+      }
+    });
+  });
+
+  service.on('pause_track').listen((event) async {
+    if (status != TrackingStatus.recording) return;
+
+    if (lastResumeTime != null) {
+      accumulatedDuration += DateTime.now().difference(lastResumeTime!);
+    }
+    status = TrackingStatus.paused;
+    adaptiveEngine.onPause();
+    stationaryStartTime = null;
+
+    // Cancel GPS stream to release WakeLock & sensor during pause
+    positionSubscription?.cancel();
+    positionSubscription = null;
+    stopWatchdog();
+
+    await flushBuffer();
+
+    if (currentTrackId != null) {
+      try {
+        final currentTrack = Track(
+          id: currentTrackId,
+          projectId: currentTrackProjectId,
+          name: currentTrackName,
+          startTime: trackStartTime ?? DateTime.now(),
+          distance: totalDistance,
+          duration: accumulatedDuration,
+        );
+        await TrackDatabase.instance.updateTrack(currentTrack);
+      } catch (e) {
+        debugPrint('Error updating track on pause: $e');
+      }
+    }
+
+    // Persist paused state in checkpoint (Checkpoint NOT cleared on pause)
+    await saveCheckpoint();
+
+    broadcastStats();
+  });
+
+  service.on('resume_track').listen((event) async {
+    if (status != TrackingStatus.paused) return;
+
+    lastResumeTime = DateTime.now();
+    lastPositionTime = DateTime.now();
+    adaptiveEngine.onResume();
+    currentPowerMode = GpsPowerMode.moving;
+    stationaryStartTime = null;
+    status = TrackingStatus.recording;
+
+    // Persist resume state in checkpoint
+    await saveCheckpoint();
+
+    // Restart GPS stream with WakeLock & Watchdog (Mode: MOVING 1s)
+    startGpsStream();
+    startWatchdog();
+
+    broadcastStats();
+  });
+
+  service.on('stop_track').listen((event) async {
+    if (status == TrackingStatus.idle && currentTrackId == null) {
+      service.stopSelf();
+      return;
+    }
+
+    if (status == TrackingStatus.recording && lastResumeTime != null) {
+      accumulatedDuration += DateTime.now().difference(lastResumeTime!);
+    }
+    status = TrackingStatus.idle;
+    adaptiveEngine.reset();
+    currentPowerMode = GpsPowerMode.moving;
+    stationaryStartTime = null;
+
+    positionSubscription?.cancel();
+    positionSubscription = null;
+    stopWatchdog();
+    tickerTimer?.cancel();
+    tickerTimer = null;
+
+    await flushBuffer();
+
+    if (currentTrackId != null) {
+      try {
+        final finalTrack = Track(
+          id: currentTrackId,
+          projectId: currentTrackProjectId,
+          name: currentTrackName,
+          startTime: trackStartTime ?? DateTime.now(),
+          endTime: DateTime.now(),
+          distance: totalDistance,
+          duration: accumulatedDuration,
+        );
+        await TrackDatabase.instance.updateTrack(finalTrack);
+      } catch (e) {
+        debugPrint('Error updating track on stop: $e');
+      }
+    }
+
+    debugPrint('[TRACK] stop_track received');
+    debugPrint('[TRACK] state = IDLE');
+    debugPrint('[TRACK] buffer flushed, track finalized: id=$currentTrackId, distance=$totalDistance, points=$totalPointsCount');
+
+    // Clean up active session checkpoint upon normal stop
+    await clearCheckpoint();
+
+    service.invoke('track_stopped', {
+      'track_id': currentTrackId,
+      'distance': totalDistance,
+      'duration_seconds': accumulatedDuration.inSeconds,
+      'points_count': totalPointsCount,
+    });
+
+    currentTrackId = null;
+    pointBuffer.clear();
+    service.stopSelf();
+  });
+
+  service.on('get_status').listen((event) async {
+    await flushBuffer();
+    broadcastStats();
+    service.invoke('buffer_flushed', {'track_id': currentTrackId});
+  });
+
+  service.on('flush_buffer').listen((event) async {
+    await flushBuffer();
+    broadcastStats();
+    service.invoke('buffer_flushed', {'track_id': currentTrackId});
+  });
+
+  service.on('resync_request').listen((event) async {
+    await flushBuffer();
+    broadcastStats();
+    service.invoke('buffer_flushed', {'track_id': currentTrackId});
+  });
+}

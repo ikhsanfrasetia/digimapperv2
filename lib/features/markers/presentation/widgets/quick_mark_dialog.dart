@@ -5,11 +5,23 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:geotrack/features/markers/domain/models/field_marking.dart';
 import 'package:geotrack/features/markers/domain/models/marker_category.dart';
-import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
 import 'package:geotrack/core/services/photo_watermark_service.dart';
 import 'package:geotrack/features/markers/presentation/widgets/photo_viewer_dialog.dart';
 import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
+
+/// Result returned when a field marking is saved successfully via QuickMarkDialog.
+class QuickMarkSaveResult {
+  final int markingId;
+  final String title;
+  final int photoCount;
+
+  const QuickMarkSaveResult({
+    required this.markingId,
+    required this.title,
+    required this.photoCount,
+  });
+}
 
 class QuickMarkDialog extends ConsumerStatefulWidget {
   final double latitude;
@@ -31,7 +43,7 @@ class QuickMarkDialog extends ConsumerStatefulWidget {
     this.trackId,
   });
 
-  static Future<void> show(
+  static Future<QuickMarkSaveResult?> show(
     BuildContext context, {
     required double latitude,
     required double longitude,
@@ -41,7 +53,7 @@ class QuickMarkDialog extends ConsumerStatefulWidget {
     double? speed,
     int? trackId,
   }) {
-    return showModalBottomSheet(
+    return showModalBottomSheet<QuickMarkSaveResult>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -85,6 +97,7 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
   }
 
   Future<void> _takePhoto({ImageSource source = ImageSource.camera}) async {
+    if (_isSaving) return;
     try {
       final pickedFile = await _picker.pickImage(
         source: source,
@@ -92,7 +105,7 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
         maxWidth: 2400,
         maxHeight: 2400,
       );
-      if (pickedFile != null) {
+      if (pickedFile != null && mounted) {
         setState(() {
           _capturedPhotos.add(File(pickedFile.path));
         });
@@ -114,66 +127,73 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
     if (_isSaving) return;
     setState(() => _isSaving = true);
 
-    final title = _titleController.text.trim().isEmpty
-        ? '${_selectedCategory.label} ${DateFormat('HH:mm').format(DateTime.now())}'
-        : _titleController.text.trim();
+    try {
+      final title = _titleController.text.trim().isEmpty
+          ? '${_selectedCategory.label} ${DateFormat('HH:mm').format(DateTime.now())}'
+          : _titleController.text.trim();
 
-    final note = _noteController.text.trim().isEmpty ? null : _noteController.text.trim();
-    final now = DateTime.now();
-    final activeProjectId = ref.read(activeProjectIdProvider);
+      final note = _noteController.text.trim().isEmpty ? null : _noteController.text.trim();
+      final now = DateTime.now();
+      final activeProjectId = ref.read(activeProjectIdProvider);
 
-    final marking = FieldMarking(
-      projectId: activeProjectId,
-      trackId: widget.trackId,
-      title: title,
-      category: _selectedCategory.label,
-      note: note,
-      latitude: widget.latitude,
-      longitude: widget.longitude,
-      altitude: widget.altitude,
-      accuracy: widget.accuracy,
-      heading: widget.heading,
-      speed: widget.speed,
-      createdAt: now,
-    );
-
-    // 1. Insert marking into DB
-    final markingId = await TrackDatabase.instance.insertFieldMarking(marking);
-
-    // 2. Process and save associated photos if any
-    for (final photoFile in _capturedPhotos) {
-      try {
-        final processedPhoto = await PhotoWatermarkService.processAndSavePhoto(
-          sourceFile: photoFile,
-          markingId: markingId,
-          latitude: widget.latitude,
-          longitude: widget.longitude,
-          altitude: widget.altitude,
-          accuracy: widget.accuracy,
-          heading: widget.heading,
-          speed: widget.speed,
-          timestamp: now,
-        );
-        await TrackDatabase.instance.insertFieldMarkingPhoto(processedPhoto);
-      } catch (e) {
-        debugPrint('Error saving photo for marking $markingId: $e');
-      }
-    }
-
-    ref.invalidate(fieldMarkingsProvider);
-
-    if (mounted) {
-      Navigator.pop(context);
-      final photoCountText = _capturedPhotos.isNotEmpty
-          ? ' with ${_capturedPhotos.length} photo${_capturedPhotos.length > 1 ? "s" : ""}'
-          : '';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Field Mark "$title" saved$photoCountText'),
-          duration: const Duration(seconds: 2),
-          backgroundColor: Colors.green[800],
-        ),
+      final marking = FieldMarking(
+        projectId: activeProjectId,
+        trackId: widget.trackId,
+        title: title,
+        category: _selectedCategory.label,
+        note: note,
+        latitude: widget.latitude,
+        longitude: widget.longitude,
+        altitude: widget.altitude,
+        accuracy: widget.accuracy,
+        heading: widget.heading,
+        speed: widget.speed,
+        createdAt: now,
       );
+
+      // 1. Insert marking into DB
+      final markingId = await TrackDatabase.instance.insertFieldMarking(marking);
+
+      // 2. Process and save associated photos if any
+      for (final photoFile in _capturedPhotos) {
+        try {
+          final processedPhoto = await PhotoWatermarkService.processAndSavePhoto(
+            sourceFile: photoFile,
+            markingId: markingId,
+            latitude: widget.latitude,
+            longitude: widget.longitude,
+            altitude: widget.altitude,
+            accuracy: widget.accuracy,
+            heading: widget.heading,
+            speed: widget.speed,
+            timestamp: now,
+          );
+          await TrackDatabase.instance.insertFieldMarkingPhoto(processedPhoto);
+        } catch (e) {
+          debugPrint('Error saving photo for marking $markingId: $e');
+        }
+      }
+
+      if (mounted) {
+        Navigator.of(context).pop(
+          QuickMarkSaveResult(
+            markingId: markingId,
+            title: title,
+            photoCount: _capturedPhotos.length,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Error saving field marking: $e');
+      if (mounted) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to save field mark: $e'),
+            backgroundColor: Colors.red[800],
+          ),
+        );
+      }
     }
   }
 
@@ -420,11 +440,13 @@ class _QuickMarkDialogState extends ConsumerState<QuickMarkDialog> {
                               top: 4,
                               right: 4,
                               child: GestureDetector(
-                                onTap: () {
-                                  setState(() {
-                                    _capturedPhotos.removeAt(index);
-                                  });
-                                },
+                                onTap: _isSaving
+                                    ? null
+                                    : () {
+                                        setState(() {
+                                          _capturedPhotos.removeAt(index);
+                                        });
+                                      },
                                 child: Container(
                                   padding: const EdgeInsets.all(2),
                                   decoration: const BoxDecoration(

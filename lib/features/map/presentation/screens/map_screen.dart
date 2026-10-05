@@ -150,28 +150,52 @@ class _MapScreenState extends ConsumerState<MapScreen>
               leading: const Icon(Icons.add_location, color: Colors.amberAccent),
               title: const Text('Create Field Mark here'),
               subtitle: Text('${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}'),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(ctx);
                 final activeTrack = ref.read(trackingStatsProvider);
-                QuickMarkDialog.show(
+                final result = await QuickMarkDialog.show(
                   context,
                   latitude: point.latitude,
                   longitude: point.longitude,
                   trackId: activeTrack.isRecording ? activeTrack.trackId : null,
                 );
+                if (result != null && mounted) {
+                  ref.invalidate(fieldMarkingsProvider);
+                  final photoCountText = result.photoCount > 0
+                      ? ' with ${result.photoCount} photo${result.photoCount > 1 ? "s" : ""}'
+                      : '';
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Field Mark "${result.title}" saved$photoCountText'),
+                      duration: const Duration(seconds: 2),
+                      backgroundColor: Colors.green[800],
+                    ),
+                  );
+                }
               },
             ),
             ListTile(
               leading: const Icon(Icons.flag, color: Colors.greenAccent),
               title: const Text('Create Waypoint here'),
               subtitle: Text('${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}'),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(ctx);
-                WaypointDialog.show(
+                final result = await WaypointDialog.show(
                   context,
                   latitude: point.latitude,
                   longitude: point.longitude,
                 );
+                if (result != null && mounted) {
+                  ref.invalidate(waypointsProvider);
+                  final photoCountText = result.photoCount > 0 ? ' dengan ${result.photoCount} foto' : '';
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Waypoint "${result.name}" berhasil disimpan$photoCountText'),
+                      backgroundColor: const Color(0xFF059669),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
               },
             ),
             const Divider(height: 1),
@@ -231,6 +255,45 @@ class _MapScreenState extends ConsumerState<MapScreen>
     if (mode == MapOrientationMode.northUp) {
       _resetToNorthUp();
     }
+  }
+
+  void _resetCanvasView() {
+    // 1. Clear temporary presentation selections & tools
+    ref.read(selectedTrackProvider.notifier).state = null;
+
+    if (ref.read(measurementProvider).isActive) {
+      ref.read(measurementProvider.notifier).stop();
+    }
+    if (ref.read(polygonMarkingProvider).isActive) {
+      ref.read(polygonMarkingProvider.notifier).cancel();
+    }
+    if (ref.read(geometryEditorProvider).isActive) {
+      ref.read(geometryEditorProvider.notifier).cancel();
+    }
+    if (ref.read(locationPickerProvider).isActive) {
+      ref.read(locationPickerProvider.notifier).cancel();
+    }
+
+    // 2. Reset map orientation mode and rotation to initial state
+    _resetToNorthUp();
+    ref.read(isFollowingUserProvider.notifier).state = true;
+
+    // 3. Move camera to initial state: current GPS location (zoom 16.0) or default project center (zoom 15.0)
+    final currentPos = ref.read(currentLocationProvider).valueOrNull;
+    if (currentPos != null) {
+      _animatedMapMove(LatLng(currentPos.latitude, currentPos.longitude), 16.0, destRotation: 0.0);
+    } else {
+      _animatedMapMove(const LatLng(3.5951, 98.6722), 15.0, destRotation: 0.0);
+    }
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Tampilan canvas berhasil dimuat ulang ke kondisi awal'),
+        duration: Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   void _fitTrackBounds(List<TrackPoint> points) {
@@ -829,37 +892,38 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           final cat = m.markerCategory;
                           return Marker(
                             point: LatLng(m.latitude, m.longitude),
-                            width: 36,
-                            height: 36,
+                            width: 48,
+                            height: 48,
                             child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
                               onTap: () => UnifiedFeatureInspectorSheet.showFieldMarking(context, ref, m),
                               child: Stack(
                                 alignment: Alignment.center,
                                 children: [
                                   Container(
-                                    width: 32,
-                                    height: 32,
+                                    width: 40,
+                                    height: 40,
                                     decoration: BoxDecoration(
                                       color: cat.color,
                                       shape: BoxShape.circle,
-                                      border: Border.all(color: Colors.white, width: 2),
+                                      border: Border.all(color: Colors.white, width: 2.2),
                                       boxShadow: const [
-                                        BoxShadow(color: Colors.black45, blurRadius: 4, offset: Offset(0, 2)),
+                                        BoxShadow(color: Colors.black45, blurRadius: 5, offset: Offset(0, 2)),
                                       ],
                                     ),
-                                    child: Icon(cat.icon, color: Colors.black87, size: 16),
+                                    child: Icon(cat.icon, color: Colors.black87, size: 20),
                                   ),
                                   if (layerState.showGeoPhotosBadge)
                                     Positioned(
                                       top: 0,
                                       right: 0,
                                       child: Container(
-                                        padding: const EdgeInsets.all(2),
+                                        padding: const EdgeInsets.all(3),
                                         decoration: const BoxDecoration(
                                           color: Colors.black,
                                           shape: BoxShape.circle,
                                         ),
-                                        child: const Icon(Icons.camera_alt, size: 9, color: Colors.tealAccent),
+                                        child: const Icon(Icons.camera_alt, size: 11, color: Colors.tealAccent),
                                       ),
                                     ),
                                 ],
@@ -940,14 +1004,15 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   polylines: [
                     if (activeTrack.cleanPoints.length >= 2 || (activeTrack.cleanPoints.isNotEmpty && currentLocationAsync.valueOrNull != null))
                       Polyline(
-                        points: [
-                          ...activeTrack.cleanPolyline,
-                          if (currentLocationAsync.valueOrNull != null &&
-                              (activeTrack.cleanPoints.isEmpty ||
-                               activeTrack.cleanPoints.last.latitude != currentLocationAsync.valueOrNull!.latitude ||
-                               activeTrack.cleanPoints.last.longitude != currentLocationAsync.valueOrNull!.longitude))
-                            LatLng(currentLocationAsync.valueOrNull!.latitude, currentLocationAsync.valueOrNull!.longitude),
-                        ],
+                        points: (currentLocationAsync.valueOrNull != null &&
+                                (activeTrack.cleanPoints.isEmpty ||
+                                 activeTrack.cleanPoints.last.latitude != currentLocationAsync.valueOrNull!.latitude ||
+                                 activeTrack.cleanPoints.last.longitude != currentLocationAsync.valueOrNull!.longitude))
+                            ? [
+                                ...activeTrack.cleanPolyline,
+                                LatLng(currentLocationAsync.valueOrNull!.latitude, currentLocationAsync.valueOrNull!.longitude),
+                              ]
+                            : activeTrack.cleanPolyline,
                         color: const Color(0xFF1E88E5),
                         strokeWidth: 4.5,
                       ),
@@ -1636,6 +1701,19 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     MapCompassButton(
                       onResetNorth: _resetToNorthUp,
                       onSelectMode: _setOrientationMode,
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Reset / Muat Ulang Tampilan Canvas Button
+                    FloatingActionButton.small(
+                      heroTag: 'reset_canvas_btn',
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF475569),
+                      elevation: 2,
+                      shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
+                      tooltip: 'Muat Ulang Tampilan Canvas',
+                      onPressed: _resetCanvasView,
+                      child: const Icon(Icons.restart_alt, size: 20),
                     ),
                     const SizedBox(height: 12),
 

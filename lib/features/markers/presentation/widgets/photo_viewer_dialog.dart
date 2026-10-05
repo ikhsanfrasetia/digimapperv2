@@ -16,13 +16,13 @@ class PhotoViewerDialog extends StatelessWidget {
     this.onDelete,
   });
 
-  static void show(
+  static Future<bool?> show(
     BuildContext context, {
     FieldMarkingPhoto? photo,
     String? localFilePath,
     VoidCallback? onDelete,
   }) {
-    Navigator.of(context).push(
+    return Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (ctx) => PhotoViewerDialog(
@@ -57,7 +57,7 @@ class PhotoViewerDialog extends StatelessWidget {
               icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
               onPressed: () {
                 onDelete!();
-                Navigator.pop(context);
+                Navigator.of(context).pop(true);
               },
             ),
         ],

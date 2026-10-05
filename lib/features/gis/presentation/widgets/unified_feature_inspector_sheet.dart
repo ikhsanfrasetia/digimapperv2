@@ -10,8 +10,10 @@ import 'package:geotrack/features/gis/domain/models/dynamic_attribute.dart';
 import 'package:geotrack/features/gis/domain/providers/geometry_editor_provider.dart';
 import 'package:geotrack/features/gis/domain/providers/gis_providers.dart';
 import 'package:geotrack/features/gis/domain/services/feature_conversion_service.dart';
+import 'package:geotrack/features/tracking/data/track_database.dart';
 import 'package:geotrack/features/markers/domain/models/waypoint.dart';
 import 'package:geotrack/features/markers/domain/models/field_marking.dart';
+import 'package:geotrack/features/markers/domain/models/field_marking_photo.dart';
 import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/features/markers/presentation/widgets/photo_viewer_dialog.dart';
 import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
@@ -63,8 +65,30 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
   }
 
   /// Convenience helper for Field Marking points.
-  static Future<void> showFieldMarking(BuildContext context, WidgetRef ref, FieldMarking marking) {
-    return show(context, ref, PointGisFeature.fromFieldMarking(marking));
+  static Future<void> showFieldMarking(
+    BuildContext context,
+    WidgetRef ref,
+    FieldMarking marking,
+  ) async {
+    List<FieldMarkingPhoto> photos = const [];
+    if (marking.id != null) {
+      try {
+        photos = await TrackDatabase.instance.getPhotosForMarking(marking.id!);
+      } catch (e, stackTrace) {
+        debugPrint(
+          '[UnifiedFeatureInspectorSheet] Error loading photos for marking ${marking.id}: $e\n$stackTrace',
+        );
+      }
+    }
+    if (!context.mounted) return;
+    return show(
+      context,
+      ref,
+      PointGisFeature.fromFieldMarking(
+        marking,
+        photos: photos,
+      ),
+    );
   }
 
   /// Convenience helper for Imported Vector Polygons.

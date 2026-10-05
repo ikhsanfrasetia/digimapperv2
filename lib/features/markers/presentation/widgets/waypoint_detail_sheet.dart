@@ -38,14 +38,14 @@ class WaypointDetailSheet extends ConsumerWidget {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red[700]),
             onPressed: () async {
+              final dialogNav = Navigator.of(ctx);
+              final sheetNav = Navigator.of(context);
               if (waypoint.id != null) {
                 await TrackDatabase.instance.deleteWaypoint(waypoint.id!);
                 ref.invalidate(waypointsProvider);
               }
-              if (context.mounted) {
-                Navigator.pop(ctx);
-                Navigator.pop(context); // Close detail sheet
-              }
+              dialogNav.pop();
+              sheetNav.pop();
             },
             child: const Text('Delete', style: TextStyle(color: Colors.white)),
           ),
@@ -123,14 +123,26 @@ class WaypointDetailSheet extends ConsumerWidget {
                 ),
                 IconButton(
                   icon: const Icon(Icons.edit_outlined),
-                  onPressed: () {
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
                     Navigator.pop(context);
-                    WaypointDialog.show(
+                    final result = await WaypointDialog.show(
                       context,
                       latitude: waypoint.latitude,
                       longitude: waypoint.longitude,
                       existingWaypoint: waypoint,
                     );
+                    if (result != null) {
+                      ref.invalidate(waypointsProvider);
+                      final photoCountText = result.photoCount > 0 ? ' dengan ${result.photoCount} foto' : '';
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text('Waypoint "${result.name}" berhasil diperbarui$photoCountText'),
+                          backgroundColor: const Color(0xFF059669),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    }
                   },
                 ),
                 IconButton(
@@ -235,11 +247,12 @@ class WaypointDetailSheet extends ConsumerWidget {
               height: 48,
               child: ElevatedButton.icon(
                 onPressed: () {
+                  final messenger = ScaffoldMessenger.of(context);
                   ref.read(navigationSessionProvider.notifier).startNavigation(
                     NavigationTarget.fromWaypoint(waypoint),
                   );
                   Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  messenger.showSnackBar(
                     SnackBar(
                       content: Text('Navigating to waypoint "${waypoint.name}"'),
                       backgroundColor: Colors.teal,
