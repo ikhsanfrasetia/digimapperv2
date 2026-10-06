@@ -18,6 +18,46 @@ enum GpsPowerMode {
   stationary,
 }
 
+/// Location request for the tracking service's GPS stream.
+///
+/// The stream is a plain Geolocator subscription inside the service isolate.
+/// It deliberately has NO `foregroundNotificationConfig`: with that option
+/// Geolocator runs a second foreground service of its own and ties the wake
+/// lock to the stream, so every stream restart (power-mode switch, watchdog
+/// recovery) tears both down and has to re-enter foreground mode while the
+/// app is in the background, which Android may refuse. The tracking
+/// foreground service started by [BackgroundTrackingService.startTrack]
+/// already owns the notification and a partial wake lock for the whole
+/// session, so the stream can be restarted freely underneath it.
+LocationSettings trackingLocationSettings({
+  required Duration interval,
+  required int distanceFilter,
+  bool forceLocationManager = false,
+}) {
+  if (Platform.isAndroid) {
+    return AndroidSettings(
+      accuracy: LocationAccuracy.bestForNavigation,
+      distanceFilter: distanceFilter,
+      intervalDuration: interval,
+      forceLocationManager: forceLocationManager,
+    );
+  }
+  if (Platform.isIOS || Platform.isMacOS) {
+    return AppleSettings(
+      accuracy: LocationAccuracy.bestForNavigation,
+      activityType: ActivityType.fitness,
+      distanceFilter: distanceFilter,
+      pauseLocationUpdatesAutomatically: false,
+      showBackgroundLocationIndicator: true,
+      allowBackgroundLocationUpdates: true,
+    );
+  }
+  return LocationSettings(
+    accuracy: LocationAccuracy.bestForNavigation,
+    distanceFilter: distanceFilter,
+  );
+}
+
 @pragma('vm:entry-point')
 class BackgroundTrackingService {
   static const String channelId = 'geotrack_tracking';
@@ -67,9 +107,24 @@ class BackgroundTrackingService {
     final service = FlutterBackgroundService();
     bool isRunning = await service.isRunning();
     if (!isRunning) {
-      isRunning = await service.startService();
-      // Ensure background isolate has initialized and bound listeners
-      await Future.delayed(const Duration(milliseconds: 350));
+      // The service isolate announces 'service_ready' once session recovery is
+      // done and every command listener is bound. Waiting for that (instead of
+      // a fixed delay) keeps 'start_track' from being dropped on a slow start.
+      final ready = Completer<void>();
+      final readySubscription = service.on('service_ready').listen((_) {
+        if (!ready.isCompleted) ready.complete();
+      });
+      try {
+        isRunning = await service.startService();
+        if (isRunning) {
+          await ready.future.timeout(
+            const Duration(seconds: 8),
+            onTimeout: () {},
+          );
+        }
+      } finally {
+        await readySubscription.cancel();
+      }
     }
     if (isRunning) {
       service.invoke('start_track', {'name': name, 'project_id': projectId});
@@ -93,12 +148,26 @@ class BackgroundTrackingService {
     FlutterBackgroundService().invoke('get_status');
   }
 
-  static Future<void> requestFlush() async {
+  /// Asks the service to write its pending points to SQLite and waits (up to
+  /// [timeout]) for its 'buffer_flushed' confirmation, so a caller that reads
+  /// the track right afterwards sees the newest points.
+  static Future<void> requestFlush({
+    Duration timeout = const Duration(milliseconds: 1500),
+  }) async {
     if (!Platform.isAndroid && !Platform.isIOS) return;
     try {
       final service = FlutterBackgroundService();
-      if (await service.isRunning()) {
+      if (!await service.isRunning()) return;
+
+      final flushed = Completer<void>();
+      final flushedSubscription = service.on('buffer_flushed').listen((_) {
+        if (!flushed.isCompleted) flushed.complete();
+      });
+      try {
         service.invoke('flush_buffer');
+        await flushed.future.timeout(timeout, onTimeout: () {});
+      } finally {
+        await flushedSubscription.cancel();
       }
     } catch (_) {}
   }
@@ -158,6 +227,11 @@ void onStart(ServiceInstance service) async {
   const Duration watchdogCheckInterval = Duration(seconds: 5);
   const Duration watchdogTimeout = Duration(seconds: 20);
   const Duration minRestartInterval = Duration(seconds: 5);
+
+  // Fallback location source: when two stream restarts in a row bring no fix,
+  // switch between the fused provider and Android's LocationManager.
+  bool useLocationManager = false;
+  int stalledRecoveries = 0;
 
   late final void Function() startGpsStream;
   late final void Function(String reason) recoverGpsStream;
@@ -318,6 +392,12 @@ void onStart(ServiceInstance service) async {
         final timeSinceLastFix = DateTime.now().difference(lastFixReceivedTime!);
         if (timeSinceLastFix >= watchdogTimeout) {
           debugPrint('[GPS WATCHDOG] Stalled: no GPS fix for ${timeSinceLastFix.inSeconds}s (>= 20s). Triggering recovery...');
+          stalledRecoveries++;
+          if (stalledRecoveries >= 2) {
+            useLocationManager = !useLocationManager;
+            stalledRecoveries = 0;
+            debugPrint('[GPS WATCHDOG] Still no fix after restart. Switching location source to ${useLocationManager ? "LocationManager" : "fused provider"}.');
+          }
           recoverGpsStream('Watchdog timeout (${timeSinceLastFix.inSeconds}s without fix)');
         }
       }
@@ -373,20 +453,16 @@ void onStart(ServiceInstance service) async {
         ? const Duration(seconds: 1)
         : const Duration(seconds: 2);
 
-    debugPrint('[GPS] stream started (Mode: ${currentPowerMode.name.toUpperCase()}, Interval: ${activeInterval.inSeconds}s, WakeLock active, distanceFilter: $currentDistanceFilter)');
+    debugPrint('[GPS] stream started (Mode: ${currentPowerMode.name.toUpperCase()}, Interval: ${activeInterval.inSeconds}s, Source: ${useLocationManager ? "LocationManager" : "fused"}, distanceFilter: $currentDistanceFilter)');
     positionSubscription = Geolocator.getPositionStream(
-      locationSettings: AndroidSettings(
-        accuracy: LocationAccuracy.high,
+      locationSettings: trackingLocationSettings(
+        interval: activeInterval,
         distanceFilter: currentDistanceFilter,
-        intervalDuration: activeInterval,
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'DigiMapper Tracking',
-          notificationText: 'Perekaman jejak aktif di background',
-          enableWakeLock: true,
-        ),
+        forceLocationManager: useLocationManager,
       ),
     ).listen((Position position) async {
       lastFixReceivedTime = DateTime.now();
+      stalledRecoveries = 0;
       if (status != TrackingStatus.recording || currentTrackId == null) return;
 
       debugPrint('[GPS] lat: ${position.latitude}, lon: ${position.longitude}, acc: ${position.accuracy}, spd: ${position.speed}, time: ${position.timestamp}');
@@ -483,6 +559,7 @@ void onStart(ServiceInstance service) async {
         currentTrackName = track.name;
         trackStartTime = track.startTime;
         totalDistance = track.distance;
+        adaptiveEngine.restoreTotalDistance(totalDistance);
         accumulatedDuration = track.duration;
         status = TrackingStatus.paused; // Default to paused for safety
         await saveCheckpoint();
@@ -546,6 +623,7 @@ void onStart(ServiceInstance service) async {
       accumulatedDuration = Duration(milliseconds: cp['accumulated_duration_ms'] as int? ?? (existingTrack.duration.inSeconds * 1000));
       accumulatedMovingTime = Duration(milliseconds: cp['accumulated_moving_time_ms'] as int? ?? 0);
       totalDistance = (cp['total_distance'] as num?)?.toDouble() ?? existingTrack.distance;
+      adaptiveEngine.restoreTotalDistance(totalDistance);
       totalPointsCount = cp['total_points_count'] as int? ?? 0;
 
       currentPowerMode = GpsPowerMode.moving; // Phase 2: initial mode on recovery = MOVING
@@ -606,7 +684,7 @@ void onStart(ServiceInstance service) async {
 
         debugPrint('[SESSION RECOVERY] Restored active RECORDING session for track $trackId ($currentTrackName). Resuming GPS stream...');
 
-        // Start GPS Stream with high frequency (1s) & WakeLock
+        // Start GPS Stream with high frequency (1s)
         startGpsStream();
 
         // Start 20s GPS Watchdog
@@ -649,6 +727,8 @@ void onStart(ServiceInstance service) async {
     currentDistanceFilter = distanceFilter;
     currentPowerMode = GpsPowerMode.moving;
     stationaryStartTime = null;
+    useLocationManager = false;
+    stalledRecoveries = 0;
     currentTrackProjectId = activeProjectId;
     currentTrackName = event?['name'] ?? 'New Track';
     trackStartTime = DateTime.now();
@@ -687,7 +767,7 @@ void onStart(ServiceInstance service) async {
 
     service.invoke('track_started', {'id': currentTrackId, 'name': currentTrackName});
 
-    // 3. Start GPS Stream with high frequency (1s) & WakeLock
+    // 3. Start GPS Stream with high frequency (1s)
     startGpsStream();
 
     // 4. Start 20s GPS Watchdog
@@ -715,7 +795,7 @@ void onStart(ServiceInstance service) async {
     adaptiveEngine.onPause();
     stationaryStartTime = null;
 
-    // Cancel GPS stream to release WakeLock & sensor during pause
+    // Cancel GPS stream to release the GPS sensor during pause
     positionSubscription?.cancel();
     positionSubscription = null;
     stopWatchdog();
@@ -757,7 +837,7 @@ void onStart(ServiceInstance service) async {
     // Persist resume state in checkpoint
     await saveCheckpoint();
 
-    // Restart GPS stream with WakeLock & Watchdog (Mode: MOVING 1s)
+    // Restart GPS stream & Watchdog (Mode: MOVING 1s)
     startGpsStream();
     startWatchdog();
 
@@ -839,4 +919,8 @@ void onStart(ServiceInstance service) async {
     broadcastStats();
     service.invoke('buffer_flushed', {'track_id': currentTrackId});
   });
+
+  // Session recovery is done and every command listener is bound: the UI may
+  // now send 'start_track' without it being dropped.
+  service.invoke('service_ready');
 }

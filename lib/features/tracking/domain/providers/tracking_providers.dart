@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../models/track.dart';
 import '../services/background_tracking_service.dart';
@@ -74,6 +75,43 @@ class TrackingStats {
   List<LatLng> get cleanPolyline =>
       _cleanPolylineCached ??
       cleanPoints.map((p) => LatLng(p.latitude, p.longitude)).toList();
+}
+
+/// Why a tracking session could not be started.
+enum TrackingStartFailure {
+  locationServiceDisabled,
+  locationPermissionDenied,
+  notificationPermissionDenied,
+  backgroundLocationDenied,
+  serviceStartFailed,
+}
+
+/// Outcome of [TrackingStatsNotifier.start].
+class TrackingStartResult {
+  final TrackingStartFailure? failure;
+
+  const TrackingStartResult.started() : failure = null;
+  const TrackingStartResult.failed(TrackingStartFailure reason) : failure = reason;
+
+  bool get isStarted => failure == null;
+
+  /// User-facing explanation, or null when tracking started.
+  String? get message {
+    switch (failure) {
+      case null:
+        return null;
+      case TrackingStartFailure.locationServiceDisabled:
+        return 'GPS/Lokasi belum aktif. Aktifkan lokasi dengan mode akurasi tinggi sebelum memulai perekaman.';
+      case TrackingStartFailure.locationPermissionDenied:
+        return 'Izin lokasi diperlukan untuk merekam jejak.';
+      case TrackingStartFailure.notificationPermissionDenied:
+        return 'Izin notifikasi diperlukan agar perekaman tetap berjalan di background.';
+      case TrackingStartFailure.backgroundLocationDenied:
+        return 'Pilih izin lokasi "Izinkan sepanjang waktu" agar jejak tidak terputus saat layar mati.';
+      case TrackingStartFailure.serviceStartFailed:
+        return 'Layanan perekaman gagal dijalankan. Coba lagi.';
+    }
+  }
 }
 
 final trackingStatsProvider = StateNotifierProvider<TrackingStatsNotifier, TrackingStats>((ref) {
@@ -277,27 +315,52 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
     }
   }
 
-  Future<void> start(String trackName, {String? projectId}) async {
+  /// Everything background tracking needs must be in place BEFORE the
+  /// foreground service starts. Without "allow all the time" location access
+  /// Android gives no fixes to a tracking service that is restarted while the
+  /// app is in the background (after the system killed it, for example), which
+  /// shows up as a cut track. So a missing prerequisite blocks the start
+  /// instead of being silently skipped.
+  Future<TrackingStartFailure?> _checkBackgroundTrackingReady() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        return TrackingStartFailure.locationServiceDisabled;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return TrackingStartFailure.locationPermissionDenied;
+      }
+
+      if (Platform.isAndroid) {
+        final notificationStatus = await Permission.notification.request();
+        if (!notificationStatus.isGranted) {
+          return TrackingStartFailure.notificationPermissionDenied;
+        }
+
+        // Requested after foreground location on purpose: Android only offers
+        // "allow all the time" once foreground location has been granted.
+        final backgroundStatus = await Permission.locationAlways.request();
+        if (!backgroundStatus.isGranted) {
+          return TrackingStartFailure.backgroundLocationDenied;
+        }
+      }
+    } catch (e) {
+      debugPrint('[TRACKING PERMISSION] Error verifying background permissions: $e');
+    }
+    return null;
+  }
+
+  Future<TrackingStartResult> start(String trackName, {String? projectId}) async {
     // 1. Verify required background tracking permissions
     if (Platform.isAndroid || Platform.isIOS) {
-      try {
-        final locationStatus = await Permission.location.status;
-        if (!locationStatus.isGranted) {
-          await Permission.location.request();
-        }
-
-        if (Platform.isAndroid) {
-          if (await Permission.notification.isDenied) {
-            await Permission.notification.request();
-          }
-
-          final bgStatus = await Permission.locationAlways.status;
-          if (bgStatus.isDenied) {
-            await Permission.locationAlways.request();
-          }
-        }
-      } catch (e) {
-        debugPrint('[TRACKING PERMISSION] Error verifying background permissions: $e');
+      final failure = await _checkBackgroundTrackingReady();
+      if (failure != null) {
+        return TrackingStartResult.failed(failure);
       }
     }
 
@@ -310,10 +373,16 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
       cleanPoints: const [],
       cleanPolyline: const [],
     );
-    await BackgroundTrackingService.startTrack(
+    final started = await BackgroundTrackingService.startTrack(
       name: trackName,
       projectId: effectiveProjectId,
     );
+    if (!started) {
+      // Nothing is recording: do not leave the UI in a fake "recording" state.
+      state = TrackingStats.empty();
+      return const TrackingStartResult.failed(TrackingStartFailure.serviceStartFailed);
+    }
+    return const TrackingStartResult.started();
   }
 
   void pause() {

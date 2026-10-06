@@ -110,6 +110,13 @@ class AdaptiveGpsEngine {
 
   double get totalDistance => _totalDistance;
 
+  /// Seeds the accumulated distance when a recording session is restored after
+  /// the background service was restarted. A fresh engine starts at zero and
+  /// would otherwise overwrite the distance already recorded for the track.
+  void restoreTotalDistance(double meters) {
+    _totalDistance = meters.isFinite && meters > 0 ? meters : 0.0;
+  }
+
   void reset() {
     _lastTimestamp = null;
     _lastRecordedLat = null;
