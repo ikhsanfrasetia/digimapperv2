@@ -84,7 +84,7 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
     final isTooLarge = _estimatedTiles > 15000;
 
     return Dialog(
-      backgroundColor: const Color(0xFF141F2C),
+      backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480, maxHeight: 680),
@@ -100,10 +100,10 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: Colors.lightBlueAccent.withValues(alpha: 0.15),
+                      color: const Color(0xFFDCFCE7),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.download_for_offline, color: Colors.lightBlueAccent, size: 24),
+                    child: const Icon(Icons.download_for_offline, color: Color(0xFF059669), size: 24),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
@@ -112,41 +112,41 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
                       children: [
                         Text(
                           'Unduh Peta Offline',
-                          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                          style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         Text(
                           'Format MBTiles Lokal (Offline-First)',
-                          style: TextStyle(color: Colors.white60, fontSize: 11),
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                         ),
                       ],
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white60, size: 20),
+                    icon: const Icon(Icons.close, color: Color(0xFF64748B), size: 20),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
-              const Divider(color: Colors.white12, height: 24),
+              const Divider(color: Color(0xFFE2E8F0), height: 24),
 
               // Nama Peta
               const Text(
                 'NAMA BASEMAP OFFLINE',
-                style: TextStyle(color: Colors.tealAccent, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                style: TextStyle(color: Color(0xFF059669), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
               ),
               const SizedBox(height: 6),
               TextField(
                 controller: _nameController,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13),
                 decoration: InputDecoration(
                   filled: true,
-                  fillColor: const Color(0xFF0D141D),
+                  fillColor: const Color(0xFFF8FAFC),
                   hintText: 'Masukkan nama peta...',
-                  hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Colors.white24)),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Colors.white24)),
-                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Colors.lightBlueAccent)),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFFE2E8F0))),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: Color(0xFF10B981))),
                 ),
               ),
               const SizedBox(height: 14),
@@ -154,28 +154,28 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
               // Sumber Tile
               const Text(
                 'SUMBER TILE RASTER (APPROVED PROVIDER)',
-                style: TextStyle(color: Colors.tealAccent, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                style: TextStyle(color: Color(0xFF059669), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
               ),
               const SizedBox(height: 6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0D141D),
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.white24),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<DownloadableTileSource>(
                     value: _selectedSource,
                     isExpanded: true,
-                    dropdownColor: const Color(0xFF141F2C),
-                    icon: const Icon(Icons.arrow_drop_down, color: Colors.white70),
+                    dropdownColor: Colors.white,
+                    icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF64748B)),
                     items: TileSourceConfig.approvedSources.map((source) {
                       return DropdownMenuItem<DownloadableTileSource>(
                         value: source,
                         child: Text(
                           '${source.name} (${source.attribution})',
-                          style: const TextStyle(color: Colors.white, fontSize: 12),
+                          style: const TextStyle(color: Color(0xFF0F172A), fontSize: 12),
                           overflow: TextOverflow.ellipsis,
                         ),
                       );
@@ -196,18 +196,18 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
-                    color: Colors.orange.withValues(alpha: 0.15),
+                    color: const Color(0xFFFFF7ED),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.4)),
+                    border: Border.all(color: const Color(0xFFFDBA74)),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.vpn_key_off_outlined, color: Colors.orangeAccent, size: 16),
+                      const Icon(Icons.vpn_key_off_outlined, color: Color(0xFFEA580C), size: 16),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           _selectedSource.validateConfiguration()!,
-                          style: const TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                          style: const TextStyle(color: Color(0xFFEA580C), fontSize: 11),
                         ),
                       ),
                     ],
@@ -222,11 +222,11 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
                 children: [
                   const Text(
                     'TINGKAT ZOOM (DETAIL)',
-                    style: TextStyle(color: Colors.tealAccent, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                    style: TextStyle(color: Color(0xFF059669), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
                   ),
                   Text(
                     'Zoom ${_zoomRange.start.round()} - ${_zoomRange.end.round()}',
-                    style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 12, fontWeight: FontWeight.bold),
+                    style: const TextStyle(color: Color(0xFF0284C7), fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
@@ -236,8 +236,8 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
                 min: 8,
                 max: 18,
                 divisions: 10,
-                activeColor: Colors.lightBlueAccent,
-                inactiveColor: Colors.white12,
+                activeColor: const Color(0xFF0284C7),
+                inactiveColor: const Color(0xFFE2E8F0),
                 labels: RangeLabels(
                   'z${_zoomRange.start.round()}',
                   'z${_zoomRange.end.round()}',
@@ -252,9 +252,9 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: const [
-                  Text('z8 (Regional)', style: TextStyle(color: Colors.white38, fontSize: 10)),
-                  Text('z14 (Desa/Jalan)', style: TextStyle(color: Colors.white38, fontSize: 10)),
-                  Text('z18 (Blok/Pohon)', style: TextStyle(color: Colors.white38, fontSize: 10)),
+                  Text('z8 (Regional)', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                  Text('z14 (Desa/Jalan)', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                  Text('z18 (Blok/Pohon)', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -263,76 +263,76 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0D141D),
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.crop_free, color: Colors.tealAccent, size: 14),
+                        const Icon(Icons.crop_free, color: Color(0xFF059669), size: 14),
                         const SizedBox(width: 6),
                         const Text(
                           'Cakupan Area Viewport:',
-                          style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold),
+                          style: TextStyle(color: Color(0xFF475569), fontSize: 11, fontWeight: FontWeight.bold),
                         ),
                         const Spacer(),
                         Text(
                           '~${_areaHectares.toStringAsFixed(1)} Ha',
-                          style: const TextStyle(color: Colors.tealAccent, fontSize: 11, fontWeight: FontWeight.bold),
+                          style: const TextStyle(color: Color(0xFF059669), fontSize: 11, fontWeight: FontWeight.bold),
                         ),
                       ],
                     ),
                     const SizedBox(height: 6),
                     Text(
                       'BBOX: [${_bounds.southWest.latitude.toStringAsFixed(4)}, ${_bounds.southWest.longitude.toStringAsFixed(4)}] s/d [${_bounds.northEast.latitude.toStringAsFixed(4)}, ${_bounds.northEast.longitude.toStringAsFixed(4)}]',
-                      style: const TextStyle(color: Colors.white38, fontSize: 10, fontFamily: 'monospace'),
+                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 10, fontFamily: 'monospace'),
                     ),
-                    const Divider(color: Colors.white10, height: 16),
+                    const Divider(color: Color(0xFFE2E8F0), height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
                         Column(
                           children: [
-                            const Text('Estimasi Tile', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                            const Text('Estimasi Tile', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                             const SizedBox(height: 2),
                             Text(
                               '$_estimatedTiles',
                               style: TextStyle(
-                                color: isTooLarge ? Colors.orangeAccent : Colors.white,
+                                color: isTooLarge ? const Color(0xFFEA580C) : const Color(0xFF0F172A),
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                           ],
                         ),
-                        Container(width: 1, height: 28, color: Colors.white12),
+                        Container(width: 1, height: 28, color: const Color(0xFFCBD5E1)),
                         Column(
                           children: [
-                            const Text('Estimasi Storage', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                            const Text('Estimasi Storage', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                             const SizedBox(height: 2),
                             Text(
                               _estimatedSize,
                               style: TextStyle(
-                                color: isTooLarge ? Colors.orangeAccent : Colors.lightBlueAccent,
+                                color: isTooLarge ? const Color(0xFFEA580C) : const Color(0xFF0284C7),
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                           ],
                         ),
-                        Container(width: 1, height: 28, color: Colors.white12),
+                        Container(width: 1, height: 28, color: const Color(0xFFCBD5E1)),
                         Column(
                           children: [
-                            const Text('Proyek Target', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                            const Text('Proyek Target', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                             const SizedBox(height: 2),
                             ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 80),
                               child: Text(
                                 activeProject?.name ?? 'Default',
-                                style: const TextStyle(color: Colors.tealAccent, fontSize: 12, fontWeight: FontWeight.bold),
+                                style: const TextStyle(color: Color(0xFF059669), fontSize: 12, fontWeight: FontWeight.bold),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -349,18 +349,18 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.orange.withValues(alpha: 0.15),
+                    color: const Color(0xFFFFF7ED),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.4)),
+                    border: Border.all(color: const Color(0xFFFDBA74)),
                   ),
                   child: const Row(
                     children: [
-                      Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent, size: 16),
+                      Icon(Icons.warning_amber_rounded, color: Color(0xFFEA580C), size: 16),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Jumlah tile cukup banyak (>15.000). Disarankan memperkecil rentang zoom atau area agar unduhan lebih cepat.',
-                          style: TextStyle(color: Colors.orangeAccent, fontSize: 10.5),
+                          style: TextStyle(color: Color(0xFFEA580C), fontSize: 10.5),
                         ),
                       ),
                     ],
@@ -376,13 +376,14 @@ class _OfflineMapDownloadDialogState extends ConsumerState<OfflineMapDownloadDia
                 children: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Batal', style: TextStyle(color: Colors.white60)),
+                    child: const Text('Batal', style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.bold)),
                   ),
                   const SizedBox(width: 8),
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.teal.shade700,
+                      backgroundColor: const Color(0xFF10B981),
                       foregroundColor: Colors.white,
+                      elevation: 0,
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),

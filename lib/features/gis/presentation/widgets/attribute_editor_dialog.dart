@@ -77,6 +77,7 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
   void _initWorkingCopy() {
     final customAttrs = widget.feature.customAttributes;
     customAttrs.forEach((k, v) {
+      if (k == 'photos' || k.startsWith('_')) return; // Skip internal system attributes
       final type = DynamicAttributeValidator.inferType(v);
       _rows.add(_AttributeEditableRow(
         initialKey: k,
@@ -163,6 +164,13 @@ class _AttributeEditorDialogState extends ConsumerState<AttributeEditorDialog> {
 
     try {
       final Map<String, dynamic> resultAttrs = {};
+      // Preserve internal system attributes like 'photos'
+      widget.feature.customAttributes.forEach((k, v) {
+        if (k == 'photos' || k.startsWith('_')) {
+          resultAttrs[k] = v;
+        }
+      });
+
       for (final row in _rows) {
         final key = row.keyController.text.trim();
         dynamic parsedVal;

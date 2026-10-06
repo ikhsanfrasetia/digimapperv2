@@ -47,20 +47,23 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
     final featureCount = isSelectedMode ? widget.selectedFeatures!.length : null;
 
     return AlertDialog(
-      backgroundColor: const Color(0xFF101820),
+      backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Colors.tealAccent, width: 1.2),
+        side: const BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
       ),
+      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       title: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.teal.withValues(alpha: 0.2),
+            decoration: const BoxDecoration(
+              color: Color(0xFFDCFCE7),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.share_location, color: Colors.tealAccent, size: 22),
+            child: const Icon(Icons.share_location, color: Color(0xFF059669), size: 20),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -69,13 +72,13 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
               children: [
                 Text(
                   widget.title ?? (isSelectedMode ? 'EKSPOR FITUR TERPILIH' : 'EKSPOR DATA GIS PROYEK'),
-                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14, fontWeight: FontWeight.bold),
                 ),
                 Text(
                   isSelectedMode
                       ? '$featureCount fitur dipilih'
                       : (activeProject.valueOrNull?.name ?? 'Proyek Aktif'),
-                  style: const TextStyle(color: Colors.white60, fontSize: 11),
+                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
@@ -90,7 +93,7 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
           children: [
             const Text(
               'Pilih format file ekspor:',
-              style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+              style: TextStyle(color: Color(0xFF475569), fontSize: 12, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
             ...GisExportFormat.values.map((fmt) {
@@ -98,10 +101,10 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFF142834) : const Color(0xFF141F2C),
+                  color: isSelected ? const Color(0xFFF0FDF4) : const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: isSelected ? Colors.tealAccent : Colors.white12,
+                    color: isSelected ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
                     width: isSelected ? 1.5 : 1.0,
                   ),
                 ),
@@ -111,18 +114,21 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
                   value: fmt,
                   // ignore: deprecated_member_use
                   groupValue: _selectedFormat,
-                  activeColor: Colors.tealAccent,
+                  activeColor: const Color(0xFF10B981),
                   title: Text(
                     fmt.label,
                     style: TextStyle(
-                      color: isSelected ? Colors.white : Colors.white70,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected ? const Color(0xFF0F172A) : const Color(0xFF334155),
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                       fontSize: 12.5,
                     ),
                   ),
                   subtitle: Text(
                     _getFormatSubtitle(fmt),
-                    style: TextStyle(color: Colors.grey[400], fontSize: 10.5),
+                    style: TextStyle(
+                      color: isSelected ? const Color(0xFF047857) : const Color(0xFF64748B),
+                      fontSize: 10.5,
+                    ),
                   ),
                   // ignore: deprecated_member_use
                   onChanged: (val) {
@@ -135,7 +141,7 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
               const SizedBox(height: 8),
               Text(
                 _errorMessage!,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 11),
+                style: const TextStyle(color: Color(0xFFEF4444), fontSize: 11),
               ),
             ],
           ],
@@ -144,14 +150,14 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
       actions: [
         TextButton(
           onPressed: _isExporting ? null : () => Navigator.pop(context),
-          child: const Text('BATAL', style: TextStyle(color: Colors.grey)),
+          child: const Text('BATAL', style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.bold)),
         ),
         ElevatedButton.icon(
           icon: _isExporting
               ? const SizedBox(
                   width: 16,
                   height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 )
               : const Icon(Icons.file_download, size: 18),
           label: Text(
@@ -159,8 +165,10 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.tealAccent,
-            foregroundColor: Colors.black,
+            backgroundColor: const Color(0xFF10B981),
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           ),
           onPressed: _isExporting ? null : _handleExport,

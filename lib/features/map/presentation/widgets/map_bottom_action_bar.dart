@@ -74,8 +74,8 @@ class MapBottomActionBar extends ConsumerWidget {
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: const Color(0xFFFEF3C7), shape: BoxShape.circle),
-                    child: const Icon(Icons.add_location_alt, color: Color(0xFFD97706), size: 20),
+                    decoration: const BoxDecoration(color: Color(0xFFDCFCE7), shape: BoxShape.circle),
+                    child: const Icon(Icons.add_location_alt, color: Color(0xFF059669), size: 20),
                   ),
                   title: const Text('Digitasi Titik (Point)', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 14)),
                   subtitle: const Text('Ambil titik survei lokasi GPS atau koordinat waypoint', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
@@ -424,8 +424,8 @@ class MapBottomActionBar extends ConsumerWidget {
                       icon: Icons.add_location_alt,
                       label: '+ TITIK',
                       onPressed: () => _showAddPointActionSheet(context, ref),
-                      iconColor: const Color(0xFFD97706),
-                      textColor: const Color(0xFFB45309),
+                      iconColor: const Color(0xFF059669),
+                      textColor: const Color(0xFF047857),
                     ),
                   ),
                   const SizedBox(width: 5),

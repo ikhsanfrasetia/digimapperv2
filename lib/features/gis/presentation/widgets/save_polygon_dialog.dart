@@ -141,26 +141,29 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: const Color(0xFF101820),
+      backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Colors.tealAccent, width: 1.2),
+        side: const BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
       ),
+      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       title: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.teal.withValues(alpha: 0.3),
+            decoration: const BoxDecoration(
+              color: Color(0xFFECFDF5),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.crop_square, color: Colors.tealAccent, size: 20),
+            child: const Icon(Icons.crop_square, color: Color(0xFF10B981), size: 20),
           ),
           const SizedBox(width: 10),
           const Text(
             'SIMPAN POLYGON',
             style: TextStyle(
-              color: Colors.white,
+              color: Color(0xFF0F172A),
               fontWeight: FontWeight.bold,
               fontSize: 16,
               letterSpacing: 0.8,
@@ -179,9 +182,9 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0D141D),
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -190,13 +193,13 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
                       children: [
                         const Text(
                           'LUAS AREA',
-                          style: TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.bold),
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 9, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           widget.markingState.formattedAreaHa,
                           style: const TextStyle(
-                            color: Colors.tealAccent,
+                            color: Color(0xFF059669),
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             fontFamily: 'monospace',
@@ -204,18 +207,18 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
                         ),
                       ],
                     ),
-                    Container(height: 24, width: 1, color: Colors.white24),
+                    Container(height: 24, width: 1, color: const Color(0xFFCBD5E1)),
                     Column(
                       children: [
                         const Text(
                           'KELILING',
-                          style: TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.bold),
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 9, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           widget.markingState.formattedPerimeter,
                           style: const TextStyle(
-                            color: Colors.amberAccent,
+                            color: Color(0xFFD97706),
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             fontFamily: 'monospace',
@@ -223,18 +226,18 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
                         ),
                       ],
                     ),
-                    Container(height: 24, width: 1, color: Colors.white24),
+                    Container(height: 24, width: 1, color: const Color(0xFFCBD5E1)),
                     Column(
                       children: [
                         const Text(
                           'TITIK',
-                          style: TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.bold),
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 9, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           '${widget.markingState.pointCount}',
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: Color(0xFF0F172A),
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             fontFamily: 'monospace',
@@ -251,20 +254,20 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
               // Name Field
               TextFormField(
                 controller: _nameController,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13),
                 decoration: InputDecoration(
                   labelText: 'Nama Polygon',
-                  labelStyle: const TextStyle(color: Colors.tealAccent, fontSize: 12),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                   filled: true,
-                  fillColor: const Color(0xFF141F2C),
+                  fillColor: const Color(0xFFF8FAFC),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Colors.white24),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Colors.tealAccent),
+                    borderSide: const BorderSide(color: Color(0xFF10B981)),
                   ),
                 ),
                 validator: (val) {
@@ -280,17 +283,21 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
               // Category Selector
               DropdownButtonFormField<String>(
                 initialValue: _selectedCategory,
-                dropdownColor: const Color(0xFF141F2C),
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+                dropdownColor: Colors.white,
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13),
                 decoration: InputDecoration(
                   labelText: 'Kategori',
-                  labelStyle: const TextStyle(color: Colors.tealAccent, fontSize: 12),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                   filled: true,
-                  fillColor: const Color(0xFF141F2C),
+                  fillColor: const Color(0xFFF8FAFC),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Colors.white24),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981)),
                   ),
                 ),
                 items: _categories.map((cat) {
@@ -306,17 +313,21 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
               // Description Field
               TextFormField(
                 controller: _descController,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13),
                 maxLines: 2,
                 decoration: InputDecoration(
                   labelText: 'Deskripsi / Catatan (Opsional)',
-                  labelStyle: const TextStyle(color: Colors.white60, fontSize: 12),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                   filled: true,
-                  fillColor: const Color(0xFF141F2C),
+                  fillColor: const Color(0xFFF8FAFC),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Colors.white24),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981)),
                   ),
                 ),
               ),
@@ -326,7 +337,7 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
               // Color Preset Picker
               const Text(
                 'Warna Polygon',
-                style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold),
+                style: TextStyle(color: Color(0xFF475569), fontSize: 11, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
               Row(
@@ -342,15 +353,15 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
                         color: col,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: isSelected ? Colors.white : Colors.transparent,
+                          color: isSelected ? const Color(0xFF0F172A) : Colors.transparent,
                           width: 2.5,
                         ),
                         boxShadow: isSelected
-                            ? [BoxShadow(color: col.withValues(alpha: 0.8), blurRadius: 8)]
+                            ? [BoxShadow(color: col.withValues(alpha: 0.6), blurRadius: 6)]
                             : null,
                       ),
                       child: isSelected
-                          ? const Icon(Icons.check, size: 16, color: Colors.black87)
+                          ? const Icon(Icons.check, size: 16, color: Colors.white)
                           : null,
                     ),
                   );
@@ -362,7 +373,7 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
               // Opacity Slider
               Row(
                 children: [
-                  const Text('Transparansi', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                  const Text('Transparansi', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                   Expanded(
                     child: Slider(
                       value: _opacity,
@@ -375,7 +386,7 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
                   ),
                   Text(
                     '${(_opacity * 100).toInt()}%',
-                    style: const TextStyle(color: Colors.white70, fontSize: 11, fontFamily: 'monospace'),
+                    style: const TextStyle(color: Color(0xFF475569), fontSize: 11, fontFamily: 'monospace'),
                   ),
                 ],
               ),
@@ -386,7 +397,7 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
       actions: [
         TextButton(
           onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
-          child: const Text('BATAL', style: TextStyle(color: Colors.white54)),
+          child: const Text('BATAL', style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.bold)),
         ),
         ElevatedButton.icon(
           onPressed: _isSaving ? null : _save,
@@ -399,8 +410,9 @@ class _SavePolygonDialogState extends ConsumerState<SavePolygonDialog> {
               : const Icon(Icons.save, size: 16),
           label: const Text('SIMPAN POLYGON', style: TextStyle(fontWeight: FontWeight.bold)),
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.teal,
+            backgroundColor: const Color(0xFF10B981),
             foregroundColor: Colors.white,
+            elevation: 0,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
         ),

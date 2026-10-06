@@ -188,7 +188,7 @@ class PointCreatorSheet extends ConsumerWidget {
               icon: Icons.my_location,
               iconColor: const Color(0xFF059669),
               bgColor: const Color(0xFFDCFCE7),
-              title: '1. Titik GPS Cepat',
+              title: 'Titik GPS Cepat',
               subtitle: currentPosition != null
                   ? 'Akurasi GPS: ±${currentPosition!.accuracy.toStringAsFixed(1)}m'
                   : 'Ambil titik dari posisi GPS saat ini secara akurat',
@@ -204,7 +204,7 @@ class PointCreatorSheet extends ConsumerWidget {
               icon: Icons.edit_location_alt,
               iconColor: const Color(0xFF0D9488),
               bgColor: const Color(0xFFCCFBF1),
-              title: '2. Titik Koordinat Manual',
+              title: 'Titik Koordinat Manual',
               subtitle: 'Input nilai Latitude & Longitude / UTM secara presisi',
               onTap: () {
                 Navigator.pop(context, PointCreatorAction.manualWaypoint);
@@ -218,7 +218,7 @@ class PointCreatorSheet extends ConsumerWidget {
               icon: Icons.camera_alt,
               iconColor: const Color(0xFF0284C7),
               bgColor: const Color(0xFFE0F2FE),
-              title: '3. Titik + Foto Lapangan',
+              title: 'Titik + Foto Lapangan',
               subtitle: 'Ambil titik GPS & lampirkan foto ber-watermark otomatis',
               onTap: () {
                 Navigator.pop(context, PointCreatorAction.markWithPhoto);
@@ -232,7 +232,7 @@ class PointCreatorSheet extends ConsumerWidget {
               icon: Icons.touch_app,
               iconColor: const Color(0xFF2563EB),
               bgColor: const Color(0xFFEFF6FF),
-              title: '4. Titik dari Peta (Pilih di Peta)',
+              title: 'Titik dari Peta (Pilih di Peta)',
               subtitle: 'Pilih dan tentukan posisi titik langsung dengan tap pada peta',
               onTap: () {
                 Navigator.pop(context, PointCreatorAction.pickFromMap);

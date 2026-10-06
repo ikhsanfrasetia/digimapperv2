@@ -101,18 +101,25 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: const Color(0xFF1E293B),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Colors.white12),
       ),
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.create_new_folder_outlined, color: Colors.tealAccent, size: 24),
-          SizedBox(width: 8),
+          Container(
+            padding: EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: Color(0xFFECFDF5),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.create_new_folder_outlined, color: Color(0xFF10B981), size: 20),
+          ),
+          SizedBox(width: 10),
           Text(
             'Buat Proyek Baru',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+            style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 16),
           ),
         ],
       ),
@@ -126,14 +133,27 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
               TextFormField(
                 controller: _nameController,
                 autofocus: true,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: const InputDecoration(
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5, fontWeight: FontWeight.w500),
+                decoration: InputDecoration(
                   labelText: 'Nama Proyek *',
-                  labelStyle: TextStyle(color: Colors.white70),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
                   hintText: 'Contoh: Kebun Sei Putih Blok A',
-                  hintStyle: TextStyle(color: Colors.white30),
-                  border: OutlineInputBorder(),
-                  focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.tealAccent)),
+                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                  ),
                   isDense: true,
                 ),
                 validator: (value) {
@@ -146,14 +166,27 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _locationController,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: const InputDecoration(
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5, fontWeight: FontWeight.w500),
+                decoration: InputDecoration(
                   labelText: 'Lokasi / Estate (Opsional)',
-                  labelStyle: TextStyle(color: Colors.white70),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
                   hintText: 'Contoh: Divisi I, Afdeling 2',
-                  hintStyle: TextStyle(color: Colors.white30),
-                  border: OutlineInputBorder(),
-                  focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.tealAccent)),
+                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                  ),
                   isDense: true,
                 ),
               ),
@@ -161,14 +194,27 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
               TextFormField(
                 controller: _descController,
                 maxLines: 2,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: const InputDecoration(
+                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5, fontWeight: FontWeight.w500),
+                decoration: InputDecoration(
                   labelText: 'Deskripsi (Opsional)',
-                  labelStyle: TextStyle(color: Colors.white70),
+                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
                   hintText: 'Contoh: Survei batas dan sensus pokok 2026',
-                  hintStyle: TextStyle(color: Colors.white30),
-                  border: OutlineInputBorder(),
-                  focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.tealAccent)),
+                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                  ),
                   isDense: true,
                 ),
               ),
@@ -178,7 +224,7 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
               const Text(
                 'PILIH TEMPLATE / MODE DOMAIN',
                 style: TextStyle(
-                  color: Colors.white70,
+                  color: Color(0xFF64748B),
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 0.5,
@@ -229,21 +275,21 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0F172A),
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.tealAccent.withValues(alpha: 0.3)),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Row(
                         children: [
-                          Icon(Icons.spa_outlined, color: Colors.tealAccent, size: 16),
+                          Icon(Icons.spa_outlined, color: Color(0xFF10B981), size: 16),
                           SizedBox(width: 6),
                           Text(
                             'JENIS KOMODITAS',
                             style: TextStyle(
-                              color: Colors.tealAccent,
+                              color: Color(0xFF059669),
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 0.5,
@@ -290,14 +336,14 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
                     children: [
                       Checkbox(
                         value: _setAsActive,
-                        activeColor: Colors.tealAccent,
-                        checkColor: Colors.black,
+                        activeColor: const Color(0xFF10B981),
+                        checkColor: Colors.white,
                         onChanged: (v) => setState(() => _setAsActive = v ?? true),
                       ),
                       const Expanded(
                         child: Text(
                           'Jadikan Proyek Aktif Sekarang',
-                          style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+                          style: TextStyle(color: Color(0xFF0F172A), fontSize: 13, fontWeight: FontWeight.w500),
                         ),
                       ),
                     ],
@@ -313,23 +359,24 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
           onPressed: _isSaving ? null : () => Navigator.pop(context),
           style: TextButton.styleFrom(
             minimumSize: const Size(80, 48),
-            foregroundColor: Colors.white70,
+            foregroundColor: const Color(0xFF64748B),
           ),
-          child: const Text('BATAL'),
+          child: const Text('BATAL', style: TextStyle(fontWeight: FontWeight.w600)),
         ),
         ElevatedButton(
           onPressed: _isSaving ? null : _handleSave,
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(100, 48),
-            backgroundColor: Colors.tealAccent,
-            foregroundColor: Colors.black,
+            backgroundColor: const Color(0xFF10B981),
+            foregroundColor: Colors.white,
+            elevation: 0,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
           child: _isSaving
               ? const SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 )
               : const Text('SIMPAN', style: TextStyle(fontWeight: FontWeight.bold)),
         ),
@@ -354,11 +401,11 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
           decoration: BoxDecoration(
             color: isSelected
-                ? Colors.tealAccent.withValues(alpha: 0.12)
-                : const Color(0xFF0F172A),
+                ? const Color(0xFFECFDF5)
+                : const Color(0xFFF8FAFC),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isSelected ? Colors.tealAccent : Colors.white12,
+              color: isSelected ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
               width: isSelected ? 1.5 : 1.0,
             ),
           ),
@@ -370,20 +417,20 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
                   Icon(
                     icon,
                     size: 18,
-                    color: isSelected ? Colors.tealAccent : Colors.white70,
+                    color: isSelected ? const Color(0xFF10B981) : const Color(0xFF64748B),
                   ),
                   const Spacer(),
                   if (isSelected)
-                    const Icon(Icons.check_circle, size: 16, color: Colors.tealAccent)
+                    const Icon(Icons.check_circle, size: 16, color: Color(0xFF10B981))
                   else
-                    const Icon(Icons.circle_outlined, size: 16, color: Colors.white24),
+                    const Icon(Icons.circle_outlined, size: 16, color: Color(0xFFCBD5E1)),
                 ],
               ),
               const SizedBox(height: 6),
               Text(
                 title,
                 style: TextStyle(
-                  color: isSelected ? Colors.white : Colors.white70,
+                  color: isSelected ? const Color(0xFF065F46) : const Color(0xFF0F172A),
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                 ),
@@ -392,7 +439,7 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
               Text(
                 subtitle,
                 style: TextStyle(
-                  color: isSelected ? Colors.tealAccent.withValues(alpha: 0.9) : Colors.white38,
+                  color: isSelected ? const Color(0xFF059669) : const Color(0xFF64748B),
                   fontSize: 10,
                 ),
                 maxLines: 1,
@@ -421,11 +468,11 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
           decoration: BoxDecoration(
             color: isSelected
-                ? Colors.tealAccent.withValues(alpha: 0.15)
-                : const Color(0xFF1E293B),
+                ? const Color(0xFFECFDF5)
+                : Colors.white,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: isSelected ? Colors.tealAccent : Colors.white12,
+              color: isSelected ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
               width: isSelected ? 1.5 : 1.0,
             ),
           ),
@@ -434,21 +481,21 @@ class _CreateProjectDialogState extends ConsumerState<CreateProjectDialog> {
               Icon(
                 icon,
                 size: 16,
-                color: isSelected ? Colors.tealAccent : Colors.white60,
+                color: isSelected ? const Color(0xFF10B981) : const Color(0xFF64748B),
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
-                    color: isSelected ? Colors.white : Colors.white70,
+                    color: isSelected ? const Color(0xFF065F46) : const Color(0xFF0F172A),
                     fontSize: 12,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                   ),
                 ),
               ),
               if (isSelected)
-                const Icon(Icons.check, size: 14, color: Colors.tealAccent),
+                const Icon(Icons.check, size: 14, color: Color(0xFF10B981)),
             ],
           ),
         ),

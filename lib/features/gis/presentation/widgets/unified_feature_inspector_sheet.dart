@@ -115,7 +115,8 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
     final isPolygon = feature.geometryType == GisGeometryType.polygon;
     final isPoint = feature.geometryType == GisGeometryType.point;
     final isImported = feature.isImported;
-    final customAttrs = feature.customAttributes;
+    final customAttrs = Map<String, dynamic>.from(feature.customAttributes)
+      ..removeWhere((k, _) => k == 'photos' || k.startsWith('_'));
 
     return Container(
       constraints: BoxConstraints(

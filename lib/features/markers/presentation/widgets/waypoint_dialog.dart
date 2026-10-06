@@ -505,131 +505,133 @@ class _WaypointDialogState extends ConsumerState<WaypointDialog> {
                 const SizedBox(height: 6),
                 SizedBox(
                   height: 76,
-                  child: ListView(
+                  child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    children: [
-                      // 1. Existing Saved Photos
-                      ..._existingPhotos.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final photoData = entry.value;
-                        final filePath = photoData['file_path'] as String?;
-                        final file = filePath != null ? File(filePath) : null;
-                        final exists = file != null && file.existsSync();
+                    child: Row(
+                      children: [
+                        // 1. Existing Saved Photos
+                        ..._existingPhotos.asMap().entries.map((entry) {
+                          final idx = entry.key;
+                          final photoData = entry.value;
+                          final filePath = photoData['file_path'] as String?;
+                          final file = filePath != null ? File(filePath) : null;
+                          final exists = file != null && file.existsSync();
 
-                        return Container(
-                          width: 76,
-                          margin: const EdgeInsets.only(right: 8),
-                          child: Stack(
-                            children: [
-                              GestureDetector(
-                                onTap: () {
-                                  if (filePath != null) {
+                          return Container(
+                            width: 76,
+                            margin: const EdgeInsets.only(right: 8),
+                            child: Stack(
+                              children: [
+                                GestureDetector(
+                                  onTap: () {
+                                    if (filePath != null) {
+                                      PhotoViewerDialog.show(
+                                        context,
+                                        localFilePath: filePath,
+                                      );
+                                    }
+                                  },
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
+                                      width: 76,
+                                      height: 76,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                                      ),
+                                      child: exists
+                                          ? Image.file(file, fit: BoxFit.cover)
+                                          : const Center(
+                                              child: Icon(Icons.broken_image_outlined, size: 24, color: Color(0xFF94A3B8)),
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 2,
+                                  right: 2,
+                                  child: GestureDetector(
+                                    onTap: _isSaving
+                                        ? null
+                                        : () {
+                                            setState(() {
+                                              _existingPhotos.removeAt(idx);
+                                            });
+                                          },
+                                    child: Container(
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFFEF4444),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(Icons.close, size: 12, color: Colors.white),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                        // 2. Newly Captured Photos
+                        ..._capturedPhotos.asMap().entries.map((entry) {
+                          final idx = entry.key;
+                          final file = entry.value;
+
+                          return Container(
+                            width: 76,
+                            margin: const EdgeInsets.only(right: 8),
+                            child: Stack(
+                              children: [
+                                GestureDetector(
+                                  onTap: () {
                                     PhotoViewerDialog.show(
                                       context,
-                                      localFilePath: filePath,
+                                      localFilePath: file.path,
                                     );
-                                  }
-                                },
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    width: 76,
-                                    height: 76,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF1F5F9),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  },
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
+                                      width: 76,
+                                      height: 76,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                                      ),
+                                      child: Image.file(file, fit: BoxFit.cover),
                                     ),
-                                    child: exists
-                                        ? Image.file(file, fit: BoxFit.cover)
-                                        : const Center(
-                                            child: Icon(Icons.broken_image_outlined, size: 24, color: Color(0xFF94A3B8)),
-                                          ),
                                   ),
                                 ),
-                              ),
-                              Positioned(
-                                top: 2,
-                                right: 2,
-                                child: GestureDetector(
-                                  onTap: _isSaving
-                                      ? null
-                                      : () {
-                                          setState(() {
-                                            _existingPhotos.removeAt(idx);
-                                          });
-                                        },
-                                  child: Container(
-                                    padding: const EdgeInsets.all(2),
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xFFEF4444),
-                                      shape: BoxShape.circle,
+                                Positioned(
+                                  top: 2,
+                                  right: 2,
+                                  child: GestureDetector(
+                                    onTap: _isSaving
+                                        ? null
+                                        : () {
+                                            setState(() {
+                                              _capturedPhotos.removeAt(idx);
+                                            });
+                                          },
+                                    child: Container(
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFFEF4444),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(Icons.close, size: 12, color: Colors.white),
                                     ),
-                                    child: const Icon(Icons.close, size: 12, color: Colors.white),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                      // 2. Newly Captured Photos
-                      ..._capturedPhotos.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final file = entry.value;
-
-                        return Container(
-                          width: 76,
-                          margin: const EdgeInsets.only(right: 8),
-                          child: Stack(
-                            children: [
-                              GestureDetector(
-                                onTap: () {
-                                  PhotoViewerDialog.show(
-                                    context,
-                                    localFilePath: file.path,
-                                  );
-                                },
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    width: 76,
-                                    height: 76,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF1F5F9),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                                    ),
-                                    child: Image.file(file, fit: BoxFit.cover),
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                top: 2,
-                                right: 2,
-                                child: GestureDetector(
-                                  onTap: _isSaving
-                                      ? null
-                                      : () {
-                                          setState(() {
-                                            _capturedPhotos.removeAt(idx);
-                                          });
-                                        },
-                                  child: Container(
-                                    padding: const EdgeInsets.all(2),
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xFFEF4444),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(Icons.close, size: 12, color: Colors.white),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                    ],
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
                   ),
                 ),
               ],

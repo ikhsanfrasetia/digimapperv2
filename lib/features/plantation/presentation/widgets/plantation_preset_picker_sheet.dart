@@ -167,19 +167,19 @@ class PlantationPresetPickerSheet extends ConsumerWidget {
                                         decoration: BoxDecoration(
                                           color: isLine
                                               ? const Color(0xFFE0F2FE)
-                                              : const Color(0xFFFEF3C7),
+                                              : const Color(0xFFDCFCE7),
                                           borderRadius: BorderRadius.circular(4),
                                           border: Border.all(
                                             color: isLine
                                                 ? const Color(0xFFBAE6FD)
-                                                : const Color(0xFFFDE68A),
+                                                : const Color(0xFFBBF7D0),
                                             width: 0.8,
                                           ),
                                         ),
                                         child: Text(
                                           isLine ? 'GARIS' : 'TITIK',
                                           style: TextStyle(
-                                            color: isLine ? const Color(0xFF0284C7) : const Color(0xFFD97706),
+                                            color: isLine ? const Color(0xFF0284C7) : const Color(0xFF059669),
                                             fontSize: 9,
                                             fontWeight: FontWeight.bold,
                                           ),

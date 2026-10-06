@@ -19,6 +19,7 @@ import 'package:geotrack/features/map/domain/providers/layer_manager_provider.da
 import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
 import 'package:geotrack/features/tracking/domain/services/track_quality_engine.dart';
+import 'package:geotrack/features/markers/domain/models/marker_category.dart';
 import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/features/markers/presentation/widgets/quick_mark_dialog.dart';
 import 'package:geotrack/features/markers/presentation/widgets/waypoint_dialog.dart';
@@ -814,23 +815,100 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       data: (waypoints) => MarkerLayer(
                         markers: waypoints.map((w) {
                           final cat = w.markerCategory;
+                          String? photoPath;
+                          if (w.hasPhotos) {
+                            for (final p in w.photos) {
+                              final path = (p['file_path'] ?? p['original_file_path']) as String?;
+                              if (path != null && path.trim().isNotEmpty) {
+                                photoPath = path.trim();
+                                break;
+                              }
+                            }
+                          }
+                          final photoFile = photoPath != null ? File(photoPath) : null;
+                          final hasPhoto = photoFile != null && photoFile.existsSync();
+                          // Titik + Foto -> 0xFF0284C7 (Sky Blue), Titik Manual -> 0xFF0D9488 (Teal)
+                          final pointThemeColor = hasPhoto
+                              ? (cat != MarkerCategory.other ? cat.color : const Color(0xFF0284C7))
+                              : (cat != MarkerCategory.other ? cat.color : const Color(0xFF0D9488));
+
                           return Marker(
                             point: LatLng(w.latitude, w.longitude),
-                            width: 36,
-                            height: 36,
+                            width: hasPhoto ? 46 : 36,
+                            height: hasPhoto ? 46 : 36,
                             child: GestureDetector(
                               onTap: () => UnifiedFeatureInspectorSheet.showWaypoint(context, ref, w),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: cat.color,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white, width: 2),
-                                  boxShadow: const [
-                                    BoxShadow(color: Colors.black45, blurRadius: 4, offset: Offset(0, 2)),
-                                  ],
-                                ),
-                                child: const Icon(Icons.flag, color: Colors.white, size: 18),
-                              ),
+                              child: hasPhoto
+                                  ? Stack(
+                                      clipBehavior: Clip.none,
+                                      alignment: Alignment.center,
+                                      children: [
+                                        Container(
+                                          width: 46,
+                                          height: 46,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            border: Border.all(color: pointThemeColor, width: 2.5),
+                                            boxShadow: const [
+                                              BoxShadow(
+                                                color: Colors.black45,
+                                                blurRadius: 5,
+                                                offset: Offset(0, 2),
+                                              ),
+                                            ],
+                                          ),
+                                          child: ClipOval(
+                                            child: Image.file(
+                                              photoFile,
+                                              width: 46,
+                                              height: 46,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) => Container(
+                                                color: pointThemeColor,
+                                                child: const Icon(Icons.camera_alt, color: Colors.white, size: 18),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        Positioned(
+                                          bottom: -2,
+                                          right: -2,
+                                          child: Container(
+                                            padding: const EdgeInsets.all(3),
+                                            decoration: BoxDecoration(
+                                              color: pointThemeColor,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(color: Colors.white, width: 1.5),
+                                              boxShadow: const [
+                                                BoxShadow(color: Colors.black26, blurRadius: 2),
+                                              ],
+                                            ),
+                                            child: w.photos.length > 1
+                                                ? Text(
+                                                    '${w.photos.length}',
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 8.5,
+                                                      fontWeight: FontWeight.bold,
+                                                      height: 1.0,
+                                                    ),
+                                                  )
+                                                : const Icon(Icons.camera_alt, size: 9, color: Colors.white),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Container(
+                                      decoration: BoxDecoration(
+                                        color: pointThemeColor,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Colors.white, width: 2),
+                                        boxShadow: const [
+                                          BoxShadow(color: Colors.black45, blurRadius: 4, offset: Offset(0, 2)),
+                                        ],
+                                      ),
+                                      child: const Icon(Icons.edit_location_alt, color: Colors.white, size: 18),
+                                    ),
                             ),
                           );
                         }).toList(),
@@ -839,7 +917,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       error: (e, s) => const SizedBox.shrink(),
                     ),
 
-              // Temporary Marker for Map Tap Location Picker (Phase: Enhance Waypoint Creation)
+              // Temporary Marker for Map Tap Location Picker (Pilih di Peta - Royal Blue)
               if (locationPicker.isActive && locationPicker.selectedPoint != null)
                 MarkerLayer(
                   markers: [
@@ -855,12 +933,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
                             height: 44,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: Colors.amberAccent.withValues(alpha: 0.3),
-                              border: Border.all(color: Colors.amberAccent, width: 2),
+                              color: const Color(0xFF2563EB).withValues(alpha: 0.25),
+                              border: Border.all(color: const Color(0xFF2563EB), width: 2),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.amberAccent.withValues(alpha: 0.6),
-                                  blurRadius: 12,
+                                  color: const Color(0xFF2563EB).withValues(alpha: 0.45),
+                                  blurRadius: 10,
                                   spreadRadius: 2,
                                 ),
                               ],
@@ -869,13 +947,13 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           Container(
                             padding: const EdgeInsets.all(6),
                             decoration: const BoxDecoration(
-                              color: Color(0xFF101820),
+                              color: Color(0xFF2563EB),
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(
-                              Icons.add_location_alt,
-                              color: Colors.amberAccent,
-                              size: 22,
+                              Icons.touch_app,
+                              color: Colors.white,
+                              size: 20,
                             ),
                           ),
                         ],
@@ -890,6 +968,26 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       data: (markings) => MarkerLayer(
                         markers: markings.map((m) {
                           final cat = m.markerCategory;
+                          String? photoPath;
+                          final rawPhotos = m.customAttributes['photos'];
+                          if (rawPhotos is List) {
+                            for (final p in rawPhotos) {
+                              if (p is Map) {
+                                final path = (p['file_path'] ?? p['original_file_path']) as String?;
+                                if (path != null && path.trim().isNotEmpty) {
+                                  photoPath = path.trim();
+                                  break;
+                                }
+                              }
+                            }
+                          }
+                          final photoFile = photoPath != null ? File(photoPath) : null;
+                          final hasPhoto = photoFile != null && photoFile.existsSync();
+                          // Titik GPS Cepat -> 0xFF059669 (Emerald), Titik + Foto -> 0xFF0284C7 (Sky Blue)
+                          final pointThemeColor = hasPhoto
+                              ? (cat != MarkerCategory.other ? cat.color : const Color(0xFF0284C7))
+                              : (cat != MarkerCategory.other ? cat.color : const Color(0xFF059669));
+
                           return Marker(
                             point: LatLng(m.latitude, m.longitude),
                             width: 48,
@@ -904,26 +1002,36 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                     width: 40,
                                     height: 40,
                                     decoration: BoxDecoration(
-                                      color: cat.color,
+                                      color: pointThemeColor,
                                       shape: BoxShape.circle,
                                       border: Border.all(color: Colors.white, width: 2.2),
                                       boxShadow: const [
                                         BoxShadow(color: Colors.black45, blurRadius: 5, offset: Offset(0, 2)),
                                       ],
                                     ),
-                                    child: Icon(cat.icon, color: Colors.black87, size: 20),
+                                    child: hasPhoto
+                                        ? ClipOval(
+                                            child: Image.file(
+                                              photoFile,
+                                              width: 40,
+                                              height: 40,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) => const Icon(Icons.camera_alt, color: Colors.white, size: 20),
+                                            ),
+                                          )
+                                        : Icon(cat == MarkerCategory.other ? Icons.my_location : cat.icon, color: Colors.white, size: 20),
                                   ),
-                                  if (layerState.showGeoPhotosBadge)
+                                  if (layerState.showGeoPhotosBadge && hasPhoto)
                                     Positioned(
                                       top: 0,
                                       right: 0,
                                       child: Container(
                                         padding: const EdgeInsets.all(3),
                                         decoration: const BoxDecoration(
-                                          color: Colors.black,
+                                          color: Color(0xFF0284C7),
                                           shape: BoxShape.circle,
                                         ),
-                                        child: const Icon(Icons.camera_alt, size: 11, color: Colors.tealAccent),
+                                        child: const Icon(Icons.camera_alt, size: 10, color: Colors.white),
                                       ),
                                     ),
                                 ],
@@ -973,7 +1081,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                     width: 100,
                                     height: 24,
                                     alignment: const Alignment(0.0, 2.2),
-                                    child: _buildFeatureLabelChip(w.name.trim(), borderColor: w.markerCategory.color),
+                                    child: _buildFeatureLabelChip(
+                                      w.name.trim(),
+                                      borderColor: w.hasPhotos
+                                          ? (w.markerCategory != MarkerCategory.other ? w.markerCategory.color : const Color(0xFF0284C7))
+                                          : (w.markerCategory != MarkerCategory.other ? w.markerCategory.color : const Color(0xFF0D9488)),
+                                    ),
                                   ),
                             ],
                             orElse: () => const <Marker>[],
@@ -990,7 +1103,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                     width: 100,
                                     height: 24,
                                     alignment: const Alignment(0.0, 2.2),
-                                    child: _buildFeatureLabelChip(m.title.trim(), borderColor: m.markerCategory.color),
+                                    child: _buildFeatureLabelChip(
+                                      m.title.trim(),
+                                      borderColor: (m.customAttributes['photos'] is List && (m.customAttributes['photos'] as List).isNotEmpty)
+                                          ? (m.markerCategory != MarkerCategory.other ? m.markerCategory.color : const Color(0xFF0284C7))
+                                          : (m.markerCategory != MarkerCategory.other ? m.markerCategory.color : const Color(0xFF059669)),
+                                    ),
                                   ),
                             ],
                             orElse: () => const <Marker>[],

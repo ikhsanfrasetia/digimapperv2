@@ -36,8 +36,12 @@ class FeatureAttributeService {
     if (feature is PointGisFeature) {
       if (feature.isWaypoint && feature.underlyingWaypoint != null) {
         final wp = feature.underlyingWaypoint!;
+        final mergedAttributes = Map<String, dynamic>.from(newCustomAttributes);
+        if (wp.customAttributes.containsKey('photos') && !mergedAttributes.containsKey('photos')) {
+          mergedAttributes['photos'] = wp.customAttributes['photos'];
+        }
         final updated = wp.copyWith(
-          customAttributes: newCustomAttributes,
+          customAttributes: mergedAttributes,
           updatedAt: now,
         );
         await _db.updateWaypointScoped(updated, activeProjectId);
@@ -45,8 +49,12 @@ class FeatureAttributeService {
         return;
       } else if (feature.isFieldMarking && feature.underlyingFieldMarking != null) {
         final fm = feature.underlyingFieldMarking!;
+        final mergedAttributes = Map<String, dynamic>.from(newCustomAttributes);
+        if (fm.customAttributes.containsKey('photos') && !mergedAttributes.containsKey('photos')) {
+          mergedAttributes['photos'] = fm.customAttributes['photos'];
+        }
         final updated = fm.copyWith(
-          customAttributes: newCustomAttributes,
+          customAttributes: mergedAttributes,
           updatedAt: now,
         );
         await _db.updateFieldMarkingScoped(updated, activeProjectId);
