@@ -111,8 +111,12 @@ final currentLicenseProvider = StreamProvider<LicenseModel?>((ref) {
 
 // Verified Offline Entitlement State Provider
 final offlineEntitlementVerificationProvider = FutureProvider<EntitlementVerificationResult>((ref) async {
+  final authUserAsync = ref.watch(authStateProvider);
+  final user = authUserAsync.value;
   final entitlementService = ref.watch(offlineEntitlementServiceProvider);
-  return await entitlementService.verifyOfflineEntitlement();
+  return await entitlementService.verifyOfflineEntitlement(
+    expectedUserId: user?.uid,
+  );
 });
 
 // Current User's Latest Trial Request Provider
@@ -161,7 +165,7 @@ final appGateStatusProvider = Provider<AppGateStatus>((ref) {
       return profileAsync.when(
         loading: () => AppGateStatus.loading,
         error: (err, stack) {
-          // Offline fallback: Evaluate verified offline entitlement
+          // Offline fallback: Evaluate verified offline entitlement for this user
           final offlineAsync = ref.watch(offlineEntitlementVerificationProvider);
           return offlineAsync.when(
             loading: () => AppGateStatus.loading,
@@ -214,13 +218,9 @@ final appGateStatusProvider = Provider<AppGateStatus>((ref) {
             );
           }
 
-          // If no active license in profile, check offline cache as well
-          final offlineAsync = ref.watch(offlineEntitlementVerificationProvider);
-          if (offlineAsync.hasValue && offlineAsync.value!.isValid) {
-            return AppGateStatus.licenseActive;
-          }
-
-          // Check latest trial request status
+          // When profile is loaded ONLINE and activeLicenseId == null,
+          // online Firestore is the source of truth (user has no active license).
+          // Evaluate latest trial request status:
           final trialAsync = ref.watch(currentTrialRequestProvider);
           return trialAsync.when(
             loading: () => AppGateStatus.loading,
