@@ -764,7 +764,7 @@ class LayerManagerSheet extends ConsumerWidget {
                           final isMissing = l.hasMissingFile;
                           final isGeoPdf = l.isGeoPdf;
                           final countStr = isGeoPdf
-                              ? 'Hal. ${(l.pageIndex ?? 0) + 1} • ${l.crs ?? "Georeferenced"}'
+                              ? 'Hal. ${(l.pageIndex ?? 0) + 1}'
                               : '${l.polygonCount} poly • ${l.lineCount} lines • ${l.pointCount} pts';
 
                           return Container(
@@ -1532,6 +1532,12 @@ class LayerManagerSheet extends ConsumerWidget {
               content: Text('Berhasil mengimpor "${layer.name}" (${layer.totalFeatureCount} fitur)!'),
             ),
           );
+          // Take the user straight to the imported data: close the sheet and
+          // move the map to the layer, so they do not have to search for it.
+          if (onZoomToLayer != null && layer.bounds != null) {
+            Navigator.pop(context);
+            onZoomToLayer!(layer);
+          }
         }
       } catch (e) {
         if (context.mounted) {

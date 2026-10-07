@@ -320,6 +320,31 @@ class _MapScreenState extends ConsumerState<MapScreen>
     );
   }
 
+  /// Moves the map to an imported layer (after import, or from the layer
+  /// sheet's Zoom button).
+  void _zoomToImportedLayer(ImportedMapLayer layer) {
+    final bounds = layer.bounds;
+    if (bounds == null) return;
+
+    // Otherwise the next GPS fix would pull the map back to the user.
+    _firstFocusDone = true;
+    _cameraAnimController?.stop();
+    ref.read(isFollowingUserProvider.notifier).state = false;
+
+    try {
+      _mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: bounds,
+          padding: const EdgeInsets.all(50),
+          // A layer with a single point would otherwise zoom in all the way.
+          maxZoom: 18,
+        ),
+      );
+    } catch (e) {
+      debugPrint('[MAP] zoom to imported layer failed: $e');
+    }
+  }
+
   double _calculateSidebarTopOffset({
     required bool isPolygonMarking,
     required bool isMeasuring,
@@ -382,12 +407,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
           path.endsWith('.zip')) {
         try {
           final imported = await ref.read(importedLayersProvider.notifier).importFile(path);
-          final bounds = imported.bounds;
-          if (bounds != null) {
-            _mapController.fitCamera(
-              CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(50)),
-            );
-          }
+          _zoomToImportedLayer(imported);
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -1778,7 +1798,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                   onTap: () {
                                     Navigator.pop(ctx);
                                     final bounds = _mapController.camera.visibleBounds;
-                                    LayerManagerSheet.show(context, currentBounds: bounds);
+                                    LayerManagerSheet.show(
+                                      context,
+                                      currentBounds: bounds,
+                                      onZoomToLayer: _zoomToImportedLayer,
+                                    );
                                   },
                                 ),
                                 ListTile(
