@@ -15,6 +15,7 @@ enum EntitlementStatus {
   keyMissing,
   corrupted,
   deviceMismatch,
+  userMismatch,
   tampered,
   clockRollback,
   statusNotActive,
@@ -107,6 +108,7 @@ class OfflineEntitlementService {
 
   /// Verifies offline entitlement cache against Keystore secret, HMAC, and clock defense.
   Future<EntitlementVerificationResult> verifyOfflineEntitlement({
+    String? expectedUserId,
     String? customInstallationId,
     DateTime? customCurrentTime,
     DateTime? gnssUtcTime,
@@ -140,6 +142,21 @@ class OfflineEntitlementService {
         status: EntitlementStatus.corrupted,
         message: 'Data lisensi lokal rusak atau skema tidak didukung.',
       );
+    }
+
+    // Verify User Identity Binding (userId)
+    if (expectedUserId != null && expectedUserId.trim().isNotEmpty) {
+      final payloadUserId = payloadMap['userId'] as String? ?? '';
+      if (expectedUserId.trim() != payloadUserId.trim()) {
+        if (kDebugMode) {
+          debugPrint('[OfflineEntitlement] User ID mismatch: expected=$expectedUserId vs payload=$payloadUserId');
+        }
+        return const EntitlementVerificationResult(
+          isValid: false,
+          status: EntitlementStatus.userMismatch,
+          message: 'Lisensi offline ini terikat pada akun pengguna lain.',
+        );
+      }
     }
 
     // Verify Device Binding (installationId)

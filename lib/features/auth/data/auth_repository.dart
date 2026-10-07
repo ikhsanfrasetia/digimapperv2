@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import '../../../core/services/firebase_service.dart';
+import '../domain/services/offline_entitlement_service.dart';
 
 /// Repository wrapping Firebase Authentication.
 ///
@@ -98,12 +99,20 @@ class AuthRepository {
     }
   }
 
-  /// Signs out the current user.
+  /// Signs out the current user and purges local cached entitlement to prevent cross-user leakage.
   Future<void> signOut() async {
     final auth = _auth;
     if (auth == null) return;
 
     try {
+      try {
+        final entitlementService = OfflineEntitlementService();
+        await entitlementService.clearEntitlementCache();
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[AuthRepository] Failed to clear entitlement cache on sign out: $e');
+        }
+      }
       await auth.signOut();
     } catch (e) {
       if (kDebugMode) {
