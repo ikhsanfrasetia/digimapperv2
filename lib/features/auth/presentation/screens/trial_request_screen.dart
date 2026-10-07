@@ -155,9 +155,11 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
     final trialRequestAsync = ref.watch(currentTrialRequestProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: const Color(0xFFFFFFFF),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0F172A),
+        backgroundColor: const Color(0xFFFFFFFF),
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
         title: const Text(
           'LISENSI DIGIMAPPER',
@@ -165,12 +167,12 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
             fontSize: 15,
             fontWeight: FontWeight.bold,
             letterSpacing: 1,
-            color: Colors.white,
+            color: Color(0xFF0F172A),
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout, color: Color(0xFF94A3B8), size: 20),
+            icon: const Icon(Icons.logout, color: Color(0xFF64748B), size: 20),
             tooltip: 'Keluar',
             onPressed: () {
               ref.read(authRepositoryProvider).signOut();
@@ -217,7 +219,7 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
+                    color: const Color(0xFFF8FAFC),
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: const Color(0xFF10B981).withValues(alpha: 0.3),
@@ -245,14 +247,14 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: Colors.white,
+                  color: Color(0xFF0F172A),
                 ),
               ),
               const SizedBox(height: 8),
               const Text(
                 'Permohonan lisensi trial Anda telah diterima oleh sistem dan sedang menunggu persetujuan administrator.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13.5, color: Color(0xFF94A3B8), height: 1.5),
+                style: TextStyle(fontSize: 13.5, color: Color(0xFF64748B), height: 1.5),
               ),
               const SizedBox(height: 24),
 
@@ -260,9 +262,9 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B),
+                  color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF334155)),
+                  border: Border.all(color: const Color(0xFFCBD5E1)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -286,12 +288,12 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 ),
                 child: const Row(
                   children: [
-                    Icon(Icons.autorenew, color: Color(0xFF60A5FA), size: 18),
+                    Icon(Icons.autorenew, color: Color(0xFF2563EB), size: 18),
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Status diperbarui otomatis saat admin menyetujui permohonan.',
-                        style: TextStyle(color: Color(0xFF93C5FD), fontSize: 12),
+                        style: TextStyle(color: Color(0xFF1D4ED8), fontSize: 12),
                       ),
                     ),
                   ],
@@ -318,7 +320,7 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
+                    color: const Color(0xFFF8FAFC),
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: const Color(0xFFEF4444).withValues(alpha: 0.3),
@@ -339,14 +341,14 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: Colors.white,
+                  color: Color(0xFF0F172A),
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Alasan: ${request.rejectionReason ?? 'Permohonan ditolak oleh Administrator.'}',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13.5, color: Color(0xFFFCA5A5), height: 1.4),
+                style: const TextStyle(fontSize: 13.5, color: Color(0xFFB91C1C), height: 1.4),
               ),
               const SizedBox(height: 28),
               ElevatedButton(
@@ -390,13 +392,13 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: Color(0xFF0F172A),
                   ),
                 ),
                 const SizedBox(height: 6),
                 const Text(
                   'Lengkapi informasi perusahaan & kebutuhan pemetaan GIS Anda untuk mendapatkan akses lisensi DigiMapper.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8), height: 1.4),
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
                 ),
                 const SizedBox(height: 20),
 
@@ -410,7 +412,7 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                     ),
                     child: Text(
                       _errorMessage!,
-                      style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 12.5),
+                      style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12.5),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -419,12 +421,12 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 // Nama Perusahaan / Customer
                 const Text(
                   'NAMA PERUSAHAAN / CUSTOMER',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8), letterSpacing: 0.8),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _customerNameController,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                   decoration: _inputDecoration(hint: 'PT Sawit Makmur Lestari', icon: Icons.business_outlined),
                   validator: (val) => (val == null || val.trim().length < 2) ? 'Nama perusahaan wajib diisi' : null,
                 ),
@@ -433,12 +435,12 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 // Estate / Lokasi
                 const Text(
                   'ESTATE / LOKASI PERKEBUNAN',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8), letterSpacing: 0.8),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _estateNameController,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                   decoration: _inputDecoration(hint: 'Estate Bangun Bandar (Opsional)', icon: Icons.location_on_outlined),
                 ),
                 const SizedBox(height: 16),
@@ -446,12 +448,12 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 // Nama Kontak
                 const Text(
                   'NAMA KONTAK / SURVEYOR',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8), letterSpacing: 0.8),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _contactPersonController,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                   decoration: _inputDecoration(hint: 'Nama Lengkap Kontak', icon: Icons.person_outline),
                   validator: (val) => (val == null || val.trim().isEmpty) ? 'Nama kontak wajib diisi' : null,
                 ),
@@ -460,13 +462,13 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 // No Telepon
                 const Text(
                   'NO. TELEPON / WHATSAPP',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8), letterSpacing: 0.8),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _contactPhoneController,
                   keyboardType: TextInputType.phone,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                   decoration: _inputDecoration(hint: '+628123456789', icon: Icons.phone_outlined),
                   validator: (val) => (val == null || val.trim().length < 8) ? 'Nomor telepon wajib diisi' : null,
                 ),
@@ -475,13 +477,13 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 // Tujuan Penggunaan
                 const Text(
                   'TUJUAN PENGGUNAAN GIS',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8), letterSpacing: 0.8),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _purposeController,
                   maxLines: 3,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                   decoration: _inputDecoration(hint: 'Pemetaan blok sawit, tracking rute batas kebun, dan sensus lapangan...', icon: Icons.description_outlined),
                   validator: (val) => (val == null || val.trim().length < 5) ? 'Tujuan penggunaan minimal 5 karakter' : null,
                 ),
@@ -490,22 +492,23 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 // Durasi
                 const Text(
                   'DURASI LISENSI TRIAL',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8), letterSpacing: 0.8),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
                 ),
                 const SizedBox(height: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
+                    color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFF334155)),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
                   ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<int>(
                       value: _durationDays,
-                      dropdownColor: const Color(0xFF1E293B),
+                      dropdownColor: const Color(0xFFF8FAFC),
+                      iconEnabledColor: const Color(0xFF64748B),
                       isExpanded: true,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                       items: const [
                         DropdownMenuItem(value: 14, child: Text('14 Hari (Evaluasi Cepat)')),
                         DropdownMenuItem(value: 30, child: Text('30 Hari (Default Pilot Project)')),
@@ -572,13 +575,13 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
             width: 130,
             child: Text(
               label,
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5),
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+              style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -592,18 +595,18 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
-      prefixIcon: Icon(icon, color: const Color(0xFF94A3B8), size: 20),
+      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
+      prefixIcon: Icon(icon, color: const Color(0xFF64748B), size: 20),
       filled: true,
-      fillColor: const Color(0xFF1E293B),
+      fillColor: const Color(0xFFF8FAFC),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFF334155)),
+        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFF334155)),
+        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),

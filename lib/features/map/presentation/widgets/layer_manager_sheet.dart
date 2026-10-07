@@ -1208,20 +1208,13 @@ class LayerManagerSheet extends ConsumerWidget {
                   // 7. TERRAIN LAYERS (PHASE 7)
                   _buildSectionHeader('TERRAIN'),
                   _LayerTile(
-                    title: 'Contour 5 m',
-                    subtitle: 'Detailed 5m elevation isolines',
+                    title: 'Garis Kontur',
+                    subtitle: 'Kontur elevasi untuk area peta yang terlihat',
                     icon: Icons.terrain,
-                    value: layerState.showContour5m,
-                    onChanged: (_) => notifier.toggleContour5m(),
+                    value: layerState.showContour,
+                    onChanged: (_) => notifier.setContour(!layerState.showContour),
                   ),
-                  _LayerTile(
-                    title: 'Contour 10 m',
-                    subtitle: 'Standard 10m elevation isolines',
-                    icon: Icons.terrain_outlined,
-                    value: layerState.showContour10m,
-                    onChanged: (_) => notifier.toggleContour10m(),
-                  ),
-                  if (layerState.showContour5m || layerState.showContour10m) ...[
+                  if (layerState.showContour) ...[
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       child: Row(

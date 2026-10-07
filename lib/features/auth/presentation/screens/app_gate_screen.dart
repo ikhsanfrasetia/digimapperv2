@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/providers/auth_providers.dart';
 import 'login_screen.dart';
@@ -21,11 +22,19 @@ class AppGateScreen extends ConsumerWidget {
 
     switch (gateStatus) {
       case AppGateStatus.loading:
-        return const Scaffold(
-          backgroundColor: Color(0xFF0F172A),
-          body: Center(
-            child: CircularProgressIndicator(
-              color: Color(0xFF10B981),
+        return const AnnotatedRegion<SystemUiOverlayStyle>(
+          // Dark status bar icons on the white loading screen.
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+          ),
+          child: Scaffold(
+            backgroundColor: Color(0xFFFFFFFF),
+            body: Center(
+              child: CircularProgressIndicator(
+                color: Color(0xFF10B981),
+              ),
             ),
           ),
         );
