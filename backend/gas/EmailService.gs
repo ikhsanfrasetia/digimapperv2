@@ -92,7 +92,7 @@ const EmailService = {
 <body>
   <div class="card">
     <div class="header">
-      <h1>🌿 DigiMapper License Engine</h1>
+      <h1>DigiMapper License Engine</h1>
       <p>Notifikasi Permohonan Lisensi Trial Baru</p>
     </div>
     <div class="content">
@@ -144,7 +144,7 @@ const EmailService = {
     const customerName = this.sanitizeSubject(data.customerName || 'Customer');
     const contactPerson = this.sanitizeSubject(data.contactPerson || '');
     const subjectPrefix = contactPerson ? `${customerName} (${contactPerson})` : customerName;
-    const subject = `🌿 [DIGIMAPPER] Permohonan Trial Baru: ${subjectPrefix}`;
+    const subject = `[DIGIMAPPER] Permohonan Trial Baru: ${subjectPrefix}`;
 
     let webAppUrl = '';
     try {
