@@ -92,12 +92,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: const Color(0xFFFFFFFF),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0F172A),
+        backgroundColor: const Color(0xFFFFFFFF),
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: Color(0xFF0F172A)),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: const Text(
@@ -106,7 +108,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             fontSize: 15,
             fontWeight: FontWeight.bold,
             letterSpacing: 1,
-            color: Colors.white,
+            color: Color(0xFF0F172A),
           ),
         ),
       ),
@@ -126,7 +128,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: Color(0xFF0F172A),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -134,7 +136,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       'Lengkapi profil Anda untuk memulai permohonan lisensi Mobile GIS',
                       style: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -152,13 +154,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.error_outline, color: Color(0xFFF87171), size: 20),
+                            const Icon(Icons.error_outline, color: Color(0xFFDC2626), size: 20),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 _errorMessage!,
                                 style: const TextStyle(
-                                  color: Color(0xFFFCA5A5),
+                                  color: Color(0xFFB91C1C),
                                   fontSize: 12.5,
                                 ),
                               ),
@@ -175,14 +177,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                         letterSpacing: 0.8,
                       ),
                     ),
                     const SizedBox(height: 6),
                     TextFormField(
                       controller: _nameController,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                       decoration: _inputDecoration(
                         hint: 'Nama Lengkap Anda',
                         icon: Icons.person_outline,
@@ -202,7 +204,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -210,7 +212,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                       decoration: _inputDecoration(
                         hint: 'nama@perusahaan.com',
                         icon: Icons.email_outlined,
@@ -233,7 +235,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -241,7 +243,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     TextFormField(
                       controller: _phoneController,
                       keyboardType: TextInputType.phone,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                       decoration: _inputDecoration(
                         hint: '+628123456789',
                         icon: Icons.phone_outlined,
@@ -264,7 +266,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -272,14 +274,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     TextFormField(
                       controller: _passwordController,
                       obscureText: _obscurePassword,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                       decoration: _inputDecoration(
                         hint: 'Minimal 6 karakter',
                         icon: Icons.lock_outline,
                         suffix: IconButton(
                           icon: Icon(
                             _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                            color: const Color(0xFF94A3B8),
+                            color: const Color(0xFF64748B),
                             size: 20,
                           ),
                           onPressed: () {
@@ -307,7 +309,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -315,7 +317,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     TextFormField(
                       controller: _confirmPasswordController,
                       obscureText: _obscurePassword,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                       decoration: _inputDecoration(
                         hint: 'Ulangi kata sandi',
                         icon: Icons.lock_clock_outlined,
@@ -376,19 +378,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
-      prefixIcon: Icon(icon, color: const Color(0xFF94A3B8), size: 20),
+      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
+      prefixIcon: Icon(icon, color: const Color(0xFF64748B), size: 20),
       suffixIcon: suffix,
       filled: true,
-      fillColor: const Color(0xFF1E293B),
+      fillColor: const Color(0xFFF8FAFC),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFF334155)),
+        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFF334155)),
+        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
