@@ -485,11 +485,6 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
                   const ListTile(
-                    title: Text('Versi Aplikasi', style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    subtitle: Text('1.0.0 (DigiMapper Release)', style: TextStyle(color: _primaryEmerald, fontSize: 11, fontWeight: FontWeight.bold)),
-                  ),
-                  const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
-                  const ListTile(
                     title: Text('Pengembang', style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.w600)),
                     subtitle: Text('PT. IndoWebhost Kreasi', style: TextStyle(color: _textSecondary, fontSize: 11.5)),
                   ),

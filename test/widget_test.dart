@@ -35,7 +35,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('TENTANG APLIKASI'), 50);
     expect(find.text('TENTANG APLIKASI'), findsOneWidget);
     expect(find.text('DigiMapper'), findsOneWidget);
-    expect(find.text('Versi Aplikasi'), findsOneWidget);
+    expect(find.text('Versi Aplikasi'), findsNothing);
     expect(find.text('Pengembang'), findsOneWidget);
   });
 }
