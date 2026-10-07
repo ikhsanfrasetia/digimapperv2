@@ -77,6 +77,12 @@ class LayerManagerNotifier extends StateNotifier<MapLayerState> {
     state = state.copyWith(showContour5m: !state.showContour5m);
   }
 
+  /// Shows or hides the contour line layer. The layer has a single switch;
+  /// the 5 m / 10 m flags are kept only so existing state stays compatible.
+  void setContour(bool visible) {
+    state = state.copyWith(showContour5m: visible, showContour10m: false);
+  }
+
   void setContourOpacity(double opacity) {
     state = state.copyWith(contourOpacity: opacity.clamp(0.1, 1.0));
   }

@@ -764,7 +764,7 @@ class LayerManagerSheet extends ConsumerWidget {
                           final isMissing = l.hasMissingFile;
                           final isGeoPdf = l.isGeoPdf;
                           final countStr = isGeoPdf
-                              ? 'Hal. ${(l.pageIndex ?? 0) + 1} • ${l.crs ?? "Georeferenced"}'
+                              ? 'Hal. ${(l.pageIndex ?? 0) + 1}'
                               : '${l.polygonCount} poly • ${l.lineCount} lines • ${l.pointCount} pts';
 
                           return Container(
@@ -1208,20 +1208,13 @@ class LayerManagerSheet extends ConsumerWidget {
                   // 7. TERRAIN LAYERS (PHASE 7)
                   _buildSectionHeader('TERRAIN'),
                   _LayerTile(
-                    title: 'Contour 5 m',
-                    subtitle: 'Detailed 5m elevation isolines',
+                    title: 'Garis Kontur',
+                    subtitle: 'Kontur elevasi untuk area peta yang terlihat',
                     icon: Icons.terrain,
-                    value: layerState.showContour5m,
-                    onChanged: (_) => notifier.toggleContour5m(),
+                    value: layerState.showContour,
+                    onChanged: (_) => notifier.setContour(!layerState.showContour),
                   ),
-                  _LayerTile(
-                    title: 'Contour 10 m',
-                    subtitle: 'Standard 10m elevation isolines',
-                    icon: Icons.terrain_outlined,
-                    value: layerState.showContour10m,
-                    onChanged: (_) => notifier.toggleContour10m(),
-                  ),
-                  if (layerState.showContour5m || layerState.showContour10m) ...[
+                  if (layerState.showContour) ...[
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       child: Row(
@@ -1539,6 +1532,12 @@ class LayerManagerSheet extends ConsumerWidget {
               content: Text('Berhasil mengimpor "${layer.name}" (${layer.totalFeatureCount} fitur)!'),
             ),
           );
+          // Take the user straight to the imported data: close the sheet and
+          // move the map to the layer, so they do not have to search for it.
+          if (onZoomToLayer != null && layer.bounds != null) {
+            Navigator.pop(context);
+            onZoomToLayer!(layer);
+          }
         }
       } catch (e) {
         if (context.mounted) {

@@ -43,6 +43,8 @@ import 'package:geotrack/features/map/domain/providers/imported_layers_provider.
 import 'package:geotrack/features/map/domain/providers/basemap_provider.dart';
 import 'package:geotrack/features/map/presentation/widgets/polygon_marking_hud.dart';
 import 'package:geotrack/features/map/presentation/widgets/layer_manager_sheet.dart';
+import 'package:geotrack/features/map/presentation/widgets/contour_layers.dart';
+import 'package:geotrack/features/map/domain/providers/contour_provider.dart';
 import 'package:geotrack/features/map/presentation/widgets/offline_map_download_dialog.dart';
 import 'package:geotrack/features/markers/domain/providers/location_picker_provider.dart';
 import 'package:geotrack/features/markers/presentation/widgets/location_picker_hud.dart';
@@ -318,6 +320,31 @@ class _MapScreenState extends ConsumerState<MapScreen>
     );
   }
 
+  /// Moves the map to an imported layer (after import, or from the layer
+  /// sheet's Zoom button).
+  void _zoomToImportedLayer(ImportedMapLayer layer) {
+    final bounds = layer.bounds;
+    if (bounds == null) return;
+
+    // Otherwise the next GPS fix would pull the map back to the user.
+    _firstFocusDone = true;
+    _cameraAnimController?.stop();
+    ref.read(isFollowingUserProvider.notifier).state = false;
+
+    try {
+      _mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: bounds,
+          padding: const EdgeInsets.all(50),
+          // A layer with a single point would otherwise zoom in all the way.
+          maxZoom: 18,
+        ),
+      );
+    } catch (e) {
+      debugPrint('[MAP] zoom to imported layer failed: $e');
+    }
+  }
+
   double _calculateSidebarTopOffset({
     required bool isPolygonMarking,
     required bool isMeasuring,
@@ -380,12 +407,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
           path.endsWith('.zip')) {
         try {
           final imported = await ref.read(importedLayersProvider.notifier).importFile(path);
-          final bounds = imported.bounds;
-          if (bounds != null) {
-            _mapController.fitCamera(
-              CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(50)),
-            );
-          }
+          _zoomToImportedLayer(imported);
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -413,6 +435,33 @@ class _MapScreenState extends ConsumerState<MapScreen>
           );
         }
       }
+    }
+  }
+
+  /// Builds contour lines for the map area currently on screen.
+  ///
+  /// Without [force] nothing is requested when the lines already on the map
+  /// cover the centre of the view, so switching the layer off and on again
+  /// does not spend elevation requests.
+  void _buildContoursForView({bool force = false}) {
+    try {
+      final camera = _mapController.camera;
+      final bounds = camera.visibleBounds;
+      final contour = ref.read(contourProvider);
+      if (!force &&
+          contour.hasLines &&
+          contour.covers(camera.center.latitude, camera.center.longitude)) {
+        return;
+      }
+      ref.read(contourProvider.notifier).buildForView(
+            south: bounds.south,
+            north: bounds.north,
+            west: bounds.west,
+            east: bounds.east,
+          );
+    } catch (e) {
+      // The map camera is not available before the first layout.
+      debugPrint('[CONTOUR] map view not ready: $e');
     }
   }
 
@@ -483,6 +532,27 @@ class _MapScreenState extends ConsumerState<MapScreen>
           _fitTrackBounds(next.points);
         });
       }
+    });
+
+    // Contour lines are built when the layer is switched on (from the map
+    // button or the layer sheet), for the area on screen at that moment.
+    ref.listen<bool>(layerManagerProvider.select((s) => s.showContour), (previous, next) {
+      if (next && previous != true) {
+        _buildContoursForView();
+      }
+    });
+
+    ref.listen<int>(contourProvider.select((s) => s.messageSerial), (previous, next) {
+      final message = ref.read(contourProvider).message;
+      if (message == null || !mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(seconds: 3),
+          ),
+        );
     });
 
     return Scaffold(
@@ -637,18 +707,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ),
                 ),
 
-              // Terrain: Elevation Contours (5m / 10m)
-              if (layerState.showContour5m || layerState.showContour10m)
+              // Terrain: Elevation contour lines traced for the visible area
+              if (layerState.showContour) ...[
                 Opacity(
                   opacity: layerState.contourOpacity,
-                  child: TileLayer(
-                    tileProvider: FallbackTileProvider(
-                      sourceId: 'opentopomap_contours',
-                      urlTemplate: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
-                      userAgent: FallbackTileProvider.canonicalUserAgent,
-                    ),
-                  ),
+                  child: const ContourLinesLayer(),
                 ),
+                const ContourLabelsLayer(),
+              ],
 
               // LAYER GEOPDF: Georeferenced Raster Overlays
               for (final impLayer in importedLayers.where((l) => l.isVisible && !l.hasMissingFile && l.isGeoPdf && l.bounds != null)) ...[
@@ -1732,7 +1798,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                   onTap: () {
                                     Navigator.pop(ctx);
                                     final bounds = _mapController.camera.visibleBounds;
-                                    LayerManagerSheet.show(context, currentBounds: bounds);
+                                    LayerManagerSheet.show(
+                                      context,
+                                      currentBounds: bounds,
+                                      onZoomToLayer: _zoomToImportedLayer,
+                                    );
                                   },
                                 ),
                                 ListTile(
@@ -1851,6 +1921,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         }
                       },
                       child: const Icon(Icons.straighten, size: 18),
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Contour lines for the visible map area
+                    ContourMapButton(
+                      onRefresh: () => _buildContoursForView(force: true),
                     ),
                     const SizedBox(height: 8),
 
