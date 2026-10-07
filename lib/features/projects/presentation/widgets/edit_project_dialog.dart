@@ -36,13 +36,22 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.project.name);
-    _descController = TextEditingController(text: widget.project.description ?? '');
-    _locationController = TextEditingController(text: widget.project.locationDescription ?? '');
+    _descController = TextEditingController(
+      text: widget.project.description ?? '',
+    );
+    _locationController = TextEditingController(
+      text: widget.project.locationDescription ?? '',
+    );
 
-    final config = ProjectConfiguration.fromJsonString(widget.project.metadataJson);
+    final config = ProjectConfiguration.fromJsonString(
+      widget.project.metadataJson,
+    );
     _selectedDomain = config.domain;
-    _selectedCrop = config.cropType ??
-        (_selectedDomain == ProjectDomain.plantation ? PlantationCropType.oilPalm : null);
+    _selectedCrop =
+        config.cropType ??
+        (_selectedDomain == ProjectDomain.plantation
+            ? PlantationCropType.oilPalm
+            : null);
   }
 
   @override
@@ -68,8 +77,12 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
     }
 
     final name = _nameController.text.trim();
-    final description = _descController.text.trim().isEmpty ? null : _descController.text.trim();
-    final location = _locationController.text.trim().isEmpty ? null : _locationController.text.trim();
+    final description = _descController.text.trim().isEmpty
+        ? null
+        : _descController.text.trim();
+    final location = _locationController.text.trim().isEmpty
+        ? null
+        : _locationController.text.trim();
 
     final config = _selectedDomain == ProjectDomain.plantation
         ? ProjectConfiguration.plantation(cropType: _selectedCrop!)
@@ -86,7 +99,9 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
         updatedAt: DateTime.now(),
       );
 
-      final success = await ref.read(activeProjectProvider.notifier).updateProject(updated);
+      final success = await ref
+          .read(activeProjectProvider.notifier)
+          .updateProject(updated);
       ref.invalidate(projectsListProvider);
 
       if (mounted) {
@@ -120,9 +135,7 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
     return AlertDialog(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: Row(
         children: [
           Container(
@@ -131,12 +144,20 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
               color: Color(0xFFECFDF5),
               shape: BoxShape.circle,
             ),
-            child: Icon(Icons.edit_note_outlined, color: Color(0xFF10B981), size: 20),
+            child: Icon(
+              Icons.edit_note_outlined,
+              color: Color(0xFF10B981),
+              size: 20,
+            ),
           ),
           SizedBox(width: 10),
           Text(
             'Edit Metadata Proyek',
-            style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 16),
+            style: TextStyle(
+              color: Color(0xFF0F172A),
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
           ),
         ],
       ),
@@ -150,15 +171,28 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
               TextFormField(
                 controller: _nameController,
                 autofocus: true,
-                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5, fontWeight: FontWeight.w500),
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
                 decoration: InputDecoration(
                   labelText: 'Nama Proyek *',
-                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  labelStyle: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 13,
+                  ),
                   hintText: 'Contoh: Kebun Sei Putih Blok A',
-                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                  hintStyle: const TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 13,
+                  ),
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
@@ -169,7 +203,10 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF10B981),
+                      width: 1.5,
+                    ),
                   ),
                   isDense: true,
                 ),
@@ -183,15 +220,28 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _locationController,
-                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5, fontWeight: FontWeight.w500),
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
                 decoration: InputDecoration(
                   labelText: 'Lokasi / Estate',
-                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  labelStyle: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 13,
+                  ),
                   hintText: 'Contoh: Divisi I, Afdeling 2',
-                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                  hintStyle: const TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 13,
+                  ),
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
@@ -202,7 +252,10 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF10B981),
+                      width: 1.5,
+                    ),
                   ),
                   isDense: true,
                 ),
@@ -211,15 +264,28 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
               TextFormField(
                 controller: _descController,
                 maxLines: 2,
-                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5, fontWeight: FontWeight.w500),
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
                 decoration: InputDecoration(
                   labelText: 'Deskripsi',
-                  labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                  labelStyle: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 13,
+                  ),
                   hintText: 'Contoh: Survei batas dan sensus pokok 2026',
-                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                  hintStyle: const TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 13,
+                  ),
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
@@ -230,7 +296,10 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF10B981),
+                      width: 1.5,
+                    ),
                   ),
                   isDense: true,
                 ),
@@ -301,7 +370,11 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
                     children: [
                       const Row(
                         children: [
-                          Icon(Icons.spa_outlined, color: Color(0xFF10B981), size: 16),
+                          Icon(
+                            Icons.spa_outlined,
+                            color: Color(0xFF10B981),
+                            size: 16,
+                          ),
                           SizedBox(width: 6),
                           Text(
                             'JENIS KOMODITAS',
@@ -322,8 +395,12 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
                               cropType: PlantationCropType.oilPalm,
                               title: 'Kelapa Sawit',
                               icon: Icons.eco,
-                              isSelected: _selectedCrop == PlantationCropType.oilPalm,
-                              onTap: () => setState(() => _selectedCrop = PlantationCropType.oilPalm),
+                              isSelected:
+                                  _selectedCrop == PlantationCropType.oilPalm,
+                              onTap: () => setState(
+                                () =>
+                                    _selectedCrop = PlantationCropType.oilPalm,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -332,8 +409,11 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
                               cropType: PlantationCropType.rubber,
                               title: 'Karet',
                               icon: Icons.forest_outlined,
-                              isSelected: _selectedCrop == PlantationCropType.rubber,
-                              onTap: () => setState(() => _selectedCrop = PlantationCropType.rubber),
+                              isSelected:
+                                  _selectedCrop == PlantationCropType.rubber,
+                              onTap: () => setState(
+                                () => _selectedCrop = PlantationCropType.rubber,
+                              ),
                             ),
                           ),
                         ],
@@ -353,7 +433,10 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
             minimumSize: const Size(80, 48),
             foregroundColor: const Color(0xFF64748B),
           ),
-          child: const Text('BATAL', style: TextStyle(fontWeight: FontWeight.w600)),
+          child: const Text(
+            'BATAL',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
         ),
         ElevatedButton(
           onPressed: _isSaving ? null : _handleSave,
@@ -362,15 +445,23 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
             backgroundColor: const Color(0xFF10B981),
             foregroundColor: Colors.white,
             elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
           ),
           child: _isSaving
               ? const SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
                 )
-              : const Text('SIMPAN', style: TextStyle(fontWeight: FontWeight.bold)),
+              : const Text(
+                  'SIMPAN',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
         ),
       ],
     );
@@ -397,7 +488,9 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
                 : const Color(0xFFF8FAFC),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isSelected ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+              color: isSelected
+                  ? const Color(0xFF10B981)
+                  : const Color(0xFFE2E8F0),
               width: isSelected ? 1.5 : 1.0,
             ),
           ),
@@ -409,20 +502,32 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
                   Icon(
                     icon,
                     size: 18,
-                    color: isSelected ? const Color(0xFF10B981) : const Color(0xFF64748B),
+                    color: isSelected
+                        ? const Color(0xFF10B981)
+                        : const Color(0xFF64748B),
                   ),
                   const Spacer(),
                   if (isSelected)
-                    const Icon(Icons.check_circle, size: 16, color: Color(0xFF10B981))
+                    const Icon(
+                      Icons.check_circle,
+                      size: 16,
+                      color: Color(0xFF10B981),
+                    )
                   else
-                    const Icon(Icons.circle_outlined, size: 16, color: Color(0xFFCBD5E1)),
+                    const Icon(
+                      Icons.circle_outlined,
+                      size: 16,
+                      color: Color(0xFFCBD5E1),
+                    ),
                 ],
               ),
               const SizedBox(height: 6),
               Text(
                 title,
                 style: TextStyle(
-                  color: isSelected ? const Color(0xFF065F46) : const Color(0xFF0F172A),
+                  color: isSelected
+                      ? const Color(0xFF065F46)
+                      : const Color(0xFF0F172A),
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                 ),
@@ -431,7 +536,9 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
               Text(
                 subtitle,
                 style: TextStyle(
-                  color: isSelected ? const Color(0xFF059669) : const Color(0xFF64748B),
+                  color: isSelected
+                      ? const Color(0xFF059669)
+                      : const Color(0xFF64748B),
                   fontSize: 10,
                 ),
                 maxLines: 1,
@@ -459,12 +566,12 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
           decoration: BoxDecoration(
-            color: isSelected
-                ? const Color(0xFFECFDF5)
-                : Colors.white,
+            color: isSelected ? const Color(0xFFECFDF5) : Colors.white,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: isSelected ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+              color: isSelected
+                  ? const Color(0xFF10B981)
+                  : const Color(0xFFE2E8F0),
               width: isSelected ? 1.5 : 1.0,
             ),
           ),
@@ -473,14 +580,18 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
               Icon(
                 icon,
                 size: 16,
-                color: isSelected ? const Color(0xFF10B981) : const Color(0xFF64748B),
+                color: isSelected
+                    ? const Color(0xFF10B981)
+                    : const Color(0xFF64748B),
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
-                    color: isSelected ? const Color(0xFF065F46) : const Color(0xFF0F172A),
+                    color: isSelected
+                        ? const Color(0xFF065F46)
+                        : const Color(0xFF0F172A),
                     fontSize: 12,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                   ),
@@ -495,4 +606,3 @@ class _EditProjectDialogState extends ConsumerState<EditProjectDialog> {
     );
   }
 }
-

@@ -61,7 +61,7 @@ const EmailService = {
       actionButtonHtml = `
       <div style="text-align: center; margin: 28px 0 12px 0;">
         <a href="${reviewUrl}" target="_blank" style="background-color: #10B981; color: #FFFFFF; font-weight: 700; font-size: 14px; padding: 12px 28px; text-decoration: none; border-radius: 8px; display: inline-block; box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.4);">
-          🔍 REVIEW &amp; TERBITKAN LISENSI
+          REVIEW &amp; TERBITKAN LISENSI
         </a>
       </div>
       `;
