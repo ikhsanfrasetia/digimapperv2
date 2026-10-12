@@ -232,9 +232,11 @@ class FallbackTileImage extends ImageProvider<FallbackTileImage> {
         final client = customHttpClient ?? TileHttpClientManager.sharedClient;
 
         final request = await client.getUrl(Uri.parse(url));
-        request.headers.set('User-Agent', userAgent);
         request.headers.set('Accept', 'image/png,image/jpeg,image/webp,*/*');
         headers.forEach((k, v) => request.headers.set(k, v));
+        // Set last: TileLayer adds its own generic "flutter_map (...)"
+        // User-Agent to the provider headers, which must not replace ours.
+        request.headers.set('User-Agent', userAgent);
 
         final response = await request.close().timeout(const Duration(seconds: 10));
 

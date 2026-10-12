@@ -41,6 +41,8 @@ import 'package:geotrack/features/gis/domain/services/spatial_snap_engine.dart';
 import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
 import 'package:geotrack/features/map/domain/providers/imported_layers_provider.dart';
 import 'package:geotrack/features/map/domain/providers/basemap_provider.dart';
+import 'package:geotrack/features/map/domain/models/basemap_state.dart';
+import 'package:geotrack/features/map/domain/models/tile_source_config.dart';
 import 'package:geotrack/features/map/presentation/widgets/polygon_marking_hud.dart';
 import 'package:geotrack/features/map/presentation/widgets/layer_manager_sheet.dart';
 import 'package:geotrack/features/map/presentation/widgets/contour_layers.dart';
@@ -325,8 +327,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
   void _zoomToImportedLayer(ImportedMapLayer layer) {
     final bounds = layer.bounds;
     if (bounds == null) return;
+    _fitToBounds(bounds);
+  }
 
-    // Otherwise the next GPS fix would pull the map back to the user.
+  /// Fits the map to [bounds] and stops following the user, otherwise the
+  /// next GPS fix would pull the map back.
+  void _fitToBounds(LatLngBounds bounds, {double maxZoom = 18}) {
     _firstFocusDone = true;
     _cameraAnimController?.stop();
     ref.read(isFollowingUserProvider.notifier).state = false;
@@ -337,12 +343,46 @@ class _MapScreenState extends ConsumerState<MapScreen>
           bounds: bounds,
           padding: const EdgeInsets.all(50),
           // A layer with a single point would otherwise zoom in all the way.
-          maxZoom: 18,
+          maxZoom: maxZoom,
         ),
       );
     } catch (e) {
-      debugPrint('[MAP] zoom to imported layer failed: $e');
+      debugPrint('[MAP] fit to bounds failed: $e');
     }
+  }
+
+  /// Online basemap from the source chosen in the Layer Manager / Settings
+  /// (OSM, OpenTopoMap, MapTiler, ...), through the shared tile cache and
+  /// with DigiMapper's own User-Agent.
+  Widget _buildOnlineBasemapLayer(BasemapState basemap) {
+    var sourceId = basemap.onlineSourceId;
+    var urlTemplate = basemap.resolvedOnlineUrlTemplate;
+    var nativeMaxZoom = basemap.onlineMaxZoom ?? 19;
+    var nativeMinZoom = basemap.onlineMinZoom ?? 0;
+
+    // A source that needs an API key it does not have (or an empty custom
+    // URL) would leave the map blank, so show OpenStreetMap instead.
+    if (urlTemplate == null) {
+      final osm = DownloadableTileSource.getSourceById('osm');
+      sourceId = osm.id;
+      urlTemplate = osm.urlTemplate;
+      nativeMaxZoom = osm.maxZoom;
+      nativeMinZoom = osm.minZoom;
+    }
+
+    return TileLayer(
+      key: ValueKey('basemap_online_$sourceId'),
+      tileProvider: FallbackTileProvider(
+        sourceId: sourceId,
+        urlTemplate: urlTemplate,
+      ),
+      userAgentPackageName: 'com.ichsan.geotrack',
+      minNativeZoom: nativeMinZoom,
+      // Past the source's last zoom level its tiles are enlarged instead of
+      // the whole layer disappearing.
+      maxNativeZoom: nativeMaxZoom,
+      maxZoom: 22,
+    );
   }
 
   double _calculateSidebarTopOffset({
@@ -374,12 +414,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
         final success = await ref.read(basemapProvider.notifier).loadMbtiles(path);
         if (success) {
           final basemap = ref.read(basemapProvider);
-          final bounds = basemap.bounds;
-          if (bounds != null) {
-            _mapController.fitCamera(
-              CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(50)),
-            );
-          }
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -536,6 +570,19 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
     // Contour lines are built when the layer is switched on (from the map
     // button or the layer sheet), for the area on screen at that moment.
+    ref.listen<int>(basemapProvider.select((s) => s.focusSerial), (previous, next) {
+      if (previous == null || previous == next) return;
+      final activated = ref.read(basemapProvider);
+      final bounds = activated.bounds;
+      if (bounds == null) return;
+      final fileMaxZoom = (activated.maxZoom ?? 18).toDouble();
+      // After the frame, so a sheet that is closing does not interfere.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _fitToBounds(bounds, maxZoom: fileMaxZoom < 18 ? fileMaxZoom : 18);
+      });
+    });
+
     ref.listen<bool>(layerManagerProvider.select((s) => s.showContour), (previous, next) {
       if (next && previous != true) {
         _buildContoursForView();
@@ -670,22 +717,22 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           ? TileLayer(
                               key: ValueKey('basemap_offline_${basemap.activeMbtilesPath ?? 'default'}'),
                               tileProvider: FallbackTileProvider(
-                                sourceId: 'mbtiles_${basemap.activeMbtilesName ?? 'default'}',
+                                // Path, not name: two files can share a name.
+                                sourceId: 'mbtiles_${basemap.activeMbtilesPath ?? 'default'}',
                                 mbtilesReader: basemap.reader,
                                 isOfflineOnly: true,
                               ),
-                              maxZoom: (basemap.maxZoom ?? 22).toDouble(),
-                              minZoom: (basemap.minZoom ?? 0).toDouble(),
+                              minNativeZoom: basemap.minZoom ?? 0,
+                              maxNativeZoom: basemap.maxZoom ?? 19,
+                              // A little below the file's min zoom its tiles are
+                              // shrunk; further out would load too many tiles.
+                              minZoom: ((basemap.minZoom ?? 0) - 2).clamp(0, 22).toDouble(),
+                              maxZoom: 22,
                             )
                           : const SizedBox.shrink())
-                      : TileLayer(
-                          key: ValueKey('basemap_online_${basemap.onlineSourceId}'),
-                          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                          userAgentPackageName: 'com.smash.upkeep',
-                          subdomains: const ['a', 'b', 'c', 'd'],
-                          maxZoom: (basemap.onlineMaxZoom ?? 20).toDouble(),
-                          minZoom: (basemap.onlineMinZoom ?? 0).toDouble(),
-                        ),
+                      : basemap.sourceType == BasemapSourceType.none
+                          ? const SizedBox.shrink()
+                          : _buildOnlineBasemapLayer(basemap),
                 ),
 
               // Terrain: Hillshade Shaded Relief Layer

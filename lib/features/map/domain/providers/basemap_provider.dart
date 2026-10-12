@@ -323,6 +323,27 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
 
       final newReader = MBTilesReader(finalPath);
       await newReader.open();
+
+      // Only raster tiles can be drawn. Vector MBTiles (pbf) would load
+      // "successfully" and then show nothing at all.
+      final tileFormat = await newReader.detectTileFormat();
+      final metaFormat = (await newReader.getFormat())?.toLowerCase().trim();
+      if (tileFormat == null) {
+        await newReader.close();
+        throw const FormatException('File MBTiles kosong (tidak berisi tile).');
+      }
+      if (tileFormat == 'unknown') {
+        await newReader.close();
+        throw const FormatException('Format tile di dalam MBTiles tidak dikenali.');
+      }
+      if (tileFormat == 'pbf' || metaFormat == 'pbf' || metaFormat == 'mvt') {
+        await newReader.close();
+        throw const FormatException(
+          'MBTiles ini berisi vector tiles (pbf) dan belum bisa ditampilkan. '
+          'Gunakan MBTiles raster (PNG/JPG/WEBP).',
+        );
+      }
+
       final bounds = await newReader.getBounds();
       final minZ = await newReader.getMinZoom();
       final maxZ = await newReader.getMaxZoom();
@@ -353,7 +374,9 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
         return true;
       }
 
-      state = state.copyWith(
+      // Built directly (not copyWith) so values of the previous file, such
+      // as its bounds or zoom range, cannot leak into this one.
+      state = BasemapState(
         sourceType: newSource,
         activeMbtilesPath: finalPath,
         activeMbtilesName: name,
@@ -361,19 +384,39 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
         bounds: bounds,
         minZoom: minZ,
         maxZoom: maxZ,
-        format: format,
+        attribution: state.attribution,
+        format: format ?? tileFormat,
         reader: newReader,
         isLoading: false,
-        clearError: true,
+        projectId: state.projectId,
         projectOfflineMaps: projectMaps,
+        cacheSizeBytes: state.cacheSizeBytes,
+        cachedTileCount: state.cachedTileCount,
+        focusSerial: setAsActive ? state.focusSerial + 1 : state.focusSerial,
+        onlineSourceId: state.onlineSourceId,
+        onlineSourceName: state.onlineSourceName,
+        onlineUrlTemplate: state.onlineUrlTemplate,
+        onlineAttribution: state.onlineAttribution,
+        onlineMinZoom: state.onlineMinZoom,
+        onlineMaxZoom: state.onlineMaxZoom,
+        maptilerApiKey: state.maptilerApiKey,
+        isOnlineConfigured: state.isOnlineConfigured,
       );
       return true;
     } catch (e) {
       debugPrint('[BasemapNotifier] Error loading MBTiles "$sourcePath": $e');
+      // Do not leave a rejected copy behind in app storage.
+      if (finalPath != sourcePath) {
+        try {
+          final copy = File(finalPath);
+          if (copy.existsSync()) await copy.delete();
+        } catch (_) {}
+      }
       if (mounted) {
+        final reason = e is FormatException ? e.message : '$e';
         state = state.copyWith(
           isLoading: false,
-          errorMessage: 'Gagal memuat MBTiles: $e',
+          errorMessage: 'Gagal memuat MBTiles: $reason',
         );
       }
       return false;

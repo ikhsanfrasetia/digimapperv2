@@ -26,6 +26,10 @@ class BasemapState {
   final int cacheSizeBytes;
   final int cachedTileCount;
 
+  /// Increased each time an MBTiles file is newly activated, so the map can
+  /// move to it once (and not on every rebuild or app start).
+  final int focusSerial;
+
   // Data-driven Online Provider State
   final String onlineSourceId;
   final String? onlineSourceName;
@@ -53,6 +57,7 @@ class BasemapState {
     this.projectOfflineMaps = const [],
     this.cacheSizeBytes = 0,
     this.cachedTileCount = 0,
+    this.focusSerial = 0,
     this.onlineSourceId = 'osm',
     this.onlineSourceName = 'OpenStreetMap Standard',
     this.onlineUrlTemplate = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -134,6 +139,7 @@ class BasemapState {
     List<OfflineBasemapMeta>? projectOfflineMaps,
     int? cacheSizeBytes,
     int? cachedTileCount,
+    int? focusSerial,
     String? onlineSourceId,
     String? onlineSourceName,
     String? onlineUrlTemplate,
@@ -161,6 +167,7 @@ class BasemapState {
       projectOfflineMaps: projectOfflineMaps ?? this.projectOfflineMaps,
       cacheSizeBytes: cacheSizeBytes ?? this.cacheSizeBytes,
       cachedTileCount: cachedTileCount ?? this.cachedTileCount,
+      focusSerial: focusSerial ?? this.focusSerial,
       onlineSourceId: onlineSourceId ?? this.onlineSourceId,
       onlineSourceName: onlineSourceName ?? this.onlineSourceName,
       onlineUrlTemplate: onlineUrlTemplate ?? this.onlineUrlTemplate,
