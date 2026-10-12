@@ -42,12 +42,10 @@ import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
 import 'package:geotrack/features/map/domain/providers/imported_layers_provider.dart';
 import 'package:geotrack/features/map/domain/providers/basemap_provider.dart';
 import 'package:geotrack/features/map/domain/models/basemap_state.dart';
-import 'package:geotrack/features/map/domain/models/tile_source_config.dart';
 import 'package:geotrack/features/map/presentation/widgets/polygon_marking_hud.dart';
 import 'package:geotrack/features/map/presentation/widgets/layer_manager_sheet.dart';
 import 'package:geotrack/features/map/presentation/widgets/contour_layers.dart';
 import 'package:geotrack/features/map/domain/providers/contour_provider.dart';
-import 'package:geotrack/features/map/presentation/widgets/offline_map_download_dialog.dart';
 import 'package:geotrack/features/markers/domain/providers/location_picker_provider.dart';
 import 'package:geotrack/features/markers/presentation/widgets/location_picker_hud.dart';
 import 'package:geotrack/features/gis/domain/services/geojson_service.dart';
@@ -351,37 +349,16 @@ class _MapScreenState extends ConsumerState<MapScreen>
     }
   }
 
-  /// Online basemap from the source chosen in the Layer Manager / Settings
-  /// (OSM, OpenTopoMap, MapTiler, ...), through the shared tile cache and
-  /// with DigiMapper's own User-Agent.
+  /// Online basemap: plain OpenStreetMap TileLayer, identical to the reference app.
   Widget _buildOnlineBasemapLayer(BasemapState basemap) {
-    var sourceId = basemap.onlineSourceId;
-    var urlTemplate = basemap.resolvedOnlineUrlTemplate;
-    var nativeMaxZoom = basemap.onlineMaxZoom ?? 19;
-    var nativeMinZoom = basemap.onlineMinZoom ?? 0;
-
-    // A source that needs an API key it does not have (or an empty custom
-    // URL) would leave the map blank, so show OpenStreetMap instead.
-    if (urlTemplate == null) {
-      final osm = DownloadableTileSource.getSourceById('osm');
-      sourceId = osm.id;
-      urlTemplate = osm.urlTemplate;
-      nativeMaxZoom = osm.maxZoom;
-      nativeMinZoom = osm.minZoom;
-    }
-
     return TileLayer(
-      key: ValueKey('basemap_online_$sourceId'),
-      tileProvider: FallbackTileProvider(
-        sourceId: sourceId,
-        urlTemplate: urlTemplate,
-      ),
+      urlTemplate:
+          // 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+          // 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      // 'https://a.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
+      subdomains: ['a', 'b', 'c', 'd'],
       userAgentPackageName: 'com.ichsan.geotrack',
-      minNativeZoom: nativeMinZoom,
-      // Past the source's last zoom level its tiles are enlarged instead of
-      // the whole layer disappearing.
-      maxNativeZoom: nativeMaxZoom,
-      maxZoom: 22,
     );
   }
 
@@ -708,6 +685,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
               },
             ),
             children: [
+              // OpenStreetMap under an offline MBTiles basemap, so the area
+              // outside the file still shows a map (when there is internet).
+              if (layerState.showBaseMap && basemap.isOffline)
+                Opacity(
+                  opacity: layerState.baseMapOpacity,
+                  child: _buildOnlineBasemapLayer(basemap),
+                ),
+
               // Base Map Layer (Offline MBTiles vs Online OSM with Persistent Cache & Safe Fallback)
               if (layerState.showBaseMap)
                 Opacity(
@@ -740,11 +725,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 Opacity(
                   opacity: layerState.hillshadeOpacity,
                   child: TileLayer(
-                    tileProvider: FallbackTileProvider(
-                      sourceId: 'wmflabs_hillshade',
-                      urlTemplate: 'https://tiles.wmflabs.org/hillshading/{z}/{x}/{y}.png',
-                      userAgent: FallbackTileProvider.canonicalUserAgent,
-                    ),
+                    urlTemplate: 'https://tiles.wmflabs.org/hillshading/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.ichsan.geotrack',
                     tileBuilder: (context, tileWidget, tile) {
                       return ColorFiltered(
                         colorFilter: const ColorFilter.mode(Colors.black38, BlendMode.dstOut),
@@ -1850,20 +1832,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                       currentBounds: bounds,
                                       onZoomToLayer: _zoomToImportedLayer,
                                     );
-                                  },
-                                ),
-                                ListTile(
-                                  leading: Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(color: const Color(0xFFECFDF5), shape: BoxShape.circle),
-                                    child: const Icon(Icons.download_for_offline, color: Color(0xFF10B981), size: 20),
-                                  ),
-                                  title: const Text('Unduh Peta Offline (MBTiles)', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 13.5)),
-                                  subtitle: const Text('Pilih area viewport & tingkat zoom untuk disimpan lokal', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
-                                  onTap: () {
-                                    Navigator.pop(ctx);
-                                    final bounds = _mapController.camera.visibleBounds;
-                                    OfflineMapDownloadDialog.show(context, bounds: bounds);
                                   },
                                 ),
                                 ListTile(

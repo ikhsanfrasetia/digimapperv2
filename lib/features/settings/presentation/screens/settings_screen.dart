@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/providers/settings_provider.dart';
-import '../../../map/domain/providers/basemap_provider.dart';
 import '../../../auth/domain/providers/auth_providers.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -29,7 +28,6 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
-    final basemap = ref.watch(basemapProvider);
 
     return Scaffold(
       backgroundColor: _bgCanvas,
@@ -407,45 +405,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
 
-            // SECTION 3: PETA & PENYIMPANAN
-            const _SectionHeader(title: 'PETA & PENYIMPANAN'),
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _borderSlate),
-              ),
-              child: ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFEFF6FF),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.storage_outlined, color: Color(0xFF3B82F6), size: 20),
-                ),
-                title: const Text(
-                  'Hapus Cache Tile Peta',
-                  style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
-                ),
-                subtitle: Text(
-                  '${basemap.formattedCacheSize} (${basemap.cachedTileCount} tile tersimpan)',
-                  style: const TextStyle(color: _textSecondary, fontSize: 11.5),
-                ),
-                trailing: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFEF2F2),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.delete_outline, color: _dangerRed, size: 18),
-                ),
-                onTap: () => _confirmClearCache(context, ref),
-              ),
-            ),
-
-            // SECTION 4: TENTANG APLIKASI
+            // SECTION 3: TENTANG APLIKASI
             const _SectionHeader(title: 'TENTANG APLIKASI'),
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -635,64 +595,6 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _confirmClearCache(BuildContext context, WidgetRef ref) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: const [
-            Icon(Icons.cached, color: Color(0xFFF59E0B)),
-            SizedBox(width: 8),
-            Text('Hapus Cache Tile Peta?', style: TextStyle(color: _textPrimary, fontSize: 16, fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: const Text(
-          'Semua tile peta online yang tersimpan secara lokal akan dihapus.\n\nFile Peta Offline (MBTiles) dan data GIS/proyek TIDAK akan terhapus.',
-          style: TextStyle(color: _textSecondary, fontSize: 13.5, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal', style: TextStyle(color: _textSecondary)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFF59E0B),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus Cache', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      try {
-        await ref.read(basemapProvider.notifier).clearTileCache();
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              backgroundColor: Color(0xFF065F46),
-              content: Text('Cache tile peta berhasil dibersihkan'),
-            ),
-          );
-        }
-      } catch (e) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: const Color(0xFF991B1B),
-              content: Text('Gagal menghapus cache: $e'),
-            ),
-          );
-        }
-      }
-    }
-  }
 }
 
 class _SectionHeader extends StatelessWidget {

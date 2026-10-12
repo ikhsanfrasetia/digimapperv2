@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 import '../../domain/providers/layer_manager_provider.dart';
 import '../../domain/models/imported_map_layer.dart';
 import '../../domain/providers/imported_layers_provider.dart';
@@ -11,10 +10,6 @@ import '../../domain/models/tile_source_config.dart';
 import '../../domain/models/basemap_state.dart';
 import '../../domain/providers/basemap_provider.dart';
 import '../../domain/models/offline_basemap_meta.dart';
-import '../../domain/models/offline_download_job.dart';
-import '../../domain/providers/map_download_provider.dart';
-import 'offline_map_download_dialog.dart';
-import 'download_progress_sheet.dart';
 import '../../../gis/domain/providers/gis_providers.dart';
 import '../../../gis/domain/providers/polygon_marking_provider.dart';
 
@@ -50,7 +45,6 @@ class LayerManagerSheet extends ConsumerWidget {
     final notifier = ref.read(layerManagerProvider.notifier);
     final basemap = ref.watch(basemapProvider);
     final basemapNotifier = ref.read(basemapProvider.notifier);
-    final downloadJob = ref.watch(mapDownloadProvider);
     final importedLayersAsync = ref.watch(importedLayersProvider);
     final areasAsync = ref.watch(areasProvider);
 
@@ -402,101 +396,10 @@ class LayerManagerSheet extends ConsumerWidget {
                           if (basemap.isOffline) ...[
                             const SizedBox(height: 6),
 
-                            // Active Download Banner (if active/downloading/paused)
-                            if (downloadJob != null &&
-                                (downloadJob.status == OfflineDownloadStatus.downloading ||
-                                    downloadJob.status == OfflineDownloadStatus.paused)) ...[
-                              Container(
-                                margin: const EdgeInsets.only(bottom: 8),
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: (downloadJob.status == OfflineDownloadStatus.paused
-                                          ? const Color(0xFFFFFBEB)
-                                          : const Color(0xFFF0F9FF)),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: (downloadJob.status == OfflineDownloadStatus.paused
-                                        ? const Color(0xFFFDE68A)
-                                        : const Color(0xFFBAE6FD)),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      downloadJob.status == OfflineDownloadStatus.paused ? Icons.pause_circle_outline : Icons.downloading,
-                                      color: downloadJob.status == OfflineDownloadStatus.paused
-                                          ? const Color(0xFFD97706)
-                                          : const Color(0xFF0284C7),
-                                      size: 18,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Unduhan: ${downloadJob.name}',
-                                            style: const TextStyle(
-                                              color: Color(0xFF0F172A),
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '${downloadJob.progressPercentage.toStringAsFixed(0)}% • ${downloadJob.downloadedTiles}/${downloadJob.totalTiles} tile',
-                                            style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => DownloadProgressSheet.show(context),
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: const Color(0xFF0284C7),
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                        minimumSize: Size.zero,
-                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                      child: const Text('Lihat', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-
-                            // Action Buttons: Unduh Peta Offline & Impor File
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF10B981),
-                                      foregroundColor: Colors.white,
-                                      elevation: 0,
-                                      padding: const EdgeInsets.symmetric(vertical: 8),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                    ),
-                                    onPressed: () {
-                                      final bounds = currentBounds ??
-                                          LatLngBounds(
-                                            const LatLng(-6.25, 106.75),
-                                            const LatLng(-6.15, 106.85),
-                                          );
-                                      OfflineMapDownloadDialog.show(context, bounds: bounds);
-                                    },
-                                    icon: const Icon(Icons.download_for_offline, size: 15),
-                                    label: const Text(
-                                      'Unduh Peta',
-                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: OutlinedButton.icon(
+                            // Import an MBTiles file (the offline map download was removed)
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
                                     style: OutlinedButton.styleFrom(
                                       foregroundColor: const Color(0xFF0284C7),
                                       side: const BorderSide(color: Color(0xFF0284C7)),
@@ -509,9 +412,7 @@ class LayerManagerSheet extends ConsumerWidget {
                                       'Impor MBTiles',
                                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
                                     ),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                             const SizedBox(height: 10),
 
@@ -536,7 +437,7 @@ class LayerManagerSheet extends ConsumerWidget {
                                   border: Border.all(color: const Color(0xFFE2E8F0)),
                                 ),
                                 child: const Text(
-                                  'Belum ada peta offline untuk proyek ini.\nTekan "Unduh Peta" atau "Impor MBTiles" di atas.',
+                                  'Belum ada peta offline untuk proyek ini.\nTekan "Impor MBTiles" di atas.',
                                   style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                                   textAlign: TextAlign.center,
                                 ),
@@ -594,52 +495,6 @@ class LayerManagerSheet extends ConsumerWidget {
                           ],
 
                           const SizedBox(height: 8),
-
-                          // Cache Indicator
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.cached, size: 18, color: Color(0xFF10B981)),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Cache Basemap Otomatis',
-                                        style: TextStyle(
-                                          color: Color(0xFF0F172A),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Tersimpan: ${basemap.formattedCacheSize} (${basemap.cachedTileCount} tile)',
-                                        style: const TextStyle(color: Color(0xFF64748B), fontSize: 10),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (basemap.cachedTileCount > 0)
-                                  TextButton(
-                                    onPressed: () => _confirmClearCache(context, ref),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: const Color(0xFFD97706),
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      minimumSize: Size.zero,
-                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    ),
-                                    child: const Text('Hapus', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                  ),
-                              ],
-                            ),
-                          ),
 
                           // Attribution
                           Padding(
@@ -1165,57 +1020,6 @@ class LayerManagerSheet extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  Future<void> _confirmClearCache(BuildContext context, WidgetRef ref) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFFE2E8F0)),
-        ),
-        title: const Row(
-          children: [
-            Icon(Icons.cached, color: Color(0xFFD97706)),
-            SizedBox(width: 8),
-            Text('Hapus Cache Basemap?', style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: const Text(
-          'Semua tile basemap online yang tersimpan secara lokal akan dihapus.\n\nFile Peta Offline (MBTiles) TIDAK akan terhapus.',
-          style: TextStyle(color: Color(0xFF475569), fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal', style: TextStyle(color: Color(0xFF64748B))),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD97706),
-              foregroundColor: Colors.white,
-              elevation: 0,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus Cache', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      await ref.read(basemapProvider.notifier).clearTileCache();
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFF10B981),
-            content: const Text('Cache basemap online berhasil dibersihkan'),
-          ),
-        );
-      }
-    }
   }
 
   Future<void> _pickAndLoadMbtiles(BuildContext context, WidgetRef ref) async {

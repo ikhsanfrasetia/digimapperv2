@@ -100,9 +100,18 @@ class _TreeMappingMiniMapWidgetState extends ConsumerState<TreeMappingMiniMapWid
                 ),
               ),
               children: [
+                // OpenStreetMap under an offline MBTiles basemap, so the area
+                // outside the file still shows a map (when there is internet).
+                if (basemap.isOffline)
+                  TileLayer(
+                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.ichsan.geotrack',
+                    maxZoom: 22,
+                  ),
                 if (basemap.isOffline)
                   (basemap.reader != null
                       ? TileLayer(
+                          userAgentPackageName: 'com.ichsan.geotrack',
                           tileProvider: FallbackTileProvider(
                             sourceId: 'mbtiles_${basemap.activeMbtilesName ?? 'default'}',
                             mbtilesReader: basemap.reader,
@@ -113,11 +122,8 @@ class _TreeMappingMiniMapWidgetState extends ConsumerState<TreeMappingMiniMapWid
                       : const SizedBox.shrink())
                 else
                   TileLayer(
-                    tileProvider: FallbackTileProvider(
-                      sourceId: 'osm',
-                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgent: FallbackTileProvider.canonicalUserAgent,
-                    ),
+                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.ichsan.geotrack',
                     maxZoom: 22,
                   ),
                 MarkerLayer(

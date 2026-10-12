@@ -128,13 +128,10 @@ class _TreeMappingHistoryMapScreenState
               },
             ),
             children: [
-              // Base Map Layer (Offline-friendly OpenStreetMap with Persistent Cache)
+              // Base Map Layer (online OpenStreetMap)
               TileLayer(
-                tileProvider: FallbackTileProvider(
-                  sourceId: 'osm',
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgent: FallbackTileProvider.canonicalUserAgent,
-                ),
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.ichsan.geotrack',
                 maxZoom: 22,
               ),
 

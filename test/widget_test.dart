@@ -28,9 +28,8 @@ void main() {
     expect(find.text('Filter Jarak Pergerakan'), findsOneWidget);
     expect(find.text('Toleransi Deviasi Jalur'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('PETA & PENYIMPANAN'), 50);
-    expect(find.text('PETA & PENYIMPANAN'), findsOneWidget);
-    expect(find.text('Hapus Cache Tile Peta'), findsOneWidget);
+    expect(find.text('PETA & PENYIMPANAN'), findsNothing);
+    expect(find.text('Hapus Cache Tile Peta'), findsNothing);
 
     await tester.scrollUntilVisible(find.text('TENTANG APLIKASI'), 50);
     expect(find.text('TENTANG APLIKASI'), findsOneWidget);

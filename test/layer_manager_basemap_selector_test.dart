@@ -95,7 +95,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       // In offline mode, download & import buttons exist
-      expect(find.text('Unduh Peta'), findsOneWidget);
+      expect(find.text('Unduh Peta'), findsNothing);
       expect(find.text('Impor MBTiles'), findsOneWidget);
       expect(find.text('DAFTAR PETA OFFLINE PROYEK INI:'), findsOneWidget);
 
