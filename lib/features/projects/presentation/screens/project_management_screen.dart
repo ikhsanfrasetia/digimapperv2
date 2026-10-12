@@ -27,18 +27,20 @@ class ProjectManagementScreen extends ConsumerWidget {
     final projectsAsync = ref.watch(projectsListProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E293B),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
         title: const Text(
           'Kelola Proyek',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+          style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 18),
         ),
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
         actions: [
           IconButton(
-            icon: const Icon(Icons.add, color: Colors.tealAccent),
+            icon: const Icon(Icons.add, color: Color(0xFF10B981)),
             tooltip: 'Buat Proyek Baru',
             onPressed: () => CreateProjectDialog.show(context),
           ),
@@ -46,7 +48,7 @@ class ProjectManagementScreen extends ConsumerWidget {
       ),
       body: projectsAsync.when(
         loading: () => const Center(
-          child: CircularProgressIndicator(color: Colors.tealAccent),
+          child: CircularProgressIndicator(color: Color(0xFF10B981)),
         ),
         error: (err, stack) => Center(
           child: Column(
@@ -54,7 +56,7 @@ class ProjectManagementScreen extends ConsumerWidget {
             children: [
               const Icon(Icons.error_outline, color: Colors.redAccent, size: 40),
               const SizedBox(height: 8),
-              Text('Gagal memuat proyek: $err', style: const TextStyle(color: Colors.white70)),
+              Text('Gagal memuat proyek: $err', style: const TextStyle(color: Color(0xFF64748B))),
               const SizedBox(height: 12),
               ElevatedButton(
                 onPressed: () => ref.refresh(projectsListProvider),
@@ -69,18 +71,18 @@ class ProjectManagementScreen extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.folder_open, color: Colors.white24, size: 64),
+                  const Icon(Icons.folder_open, color: Color(0xFFCBD5E1), size: 64),
                   const SizedBox(height: 12),
                   const Text(
                     'Belum ada proyek survey',
-                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
                     onPressed: () => CreateProjectDialog.show(context),
                     icon: const Icon(Icons.add),
                     label: const Text('Buat Proyek'),
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.tealAccent, foregroundColor: Colors.black),
+                    style: ElevatedButton.styleFrom(backgroundColor: Color(0xFF10B981), foregroundColor: Colors.white),
                   ),
                 ],
               ),
@@ -97,16 +99,16 @@ class ProjectManagementScreen extends ConsumerWidget {
               return Container(
                 margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: isActive ? Colors.tealAccent : Colors.white12,
+                    color: isActive ? Color(0xFF10B981) : Color(0xFFE2E8F0),
                     width: isActive ? 2 : 1,
                   ),
                   boxShadow: [
                     if (isActive)
                       BoxShadow(
-                        color: Colors.tealAccent.withValues(alpha: 0.15),
+                        color: Color(0xFF10B981).withValues(alpha: 0.15),
                         blurRadius: 10,
                         offset: const Offset(0, 2),
                       ),
@@ -123,7 +125,7 @@ class ProjectManagementScreen extends ConsumerWidget {
                         children: [
                           Icon(
                             project.isDefault ? Icons.bookmark_outlined : Icons.folder_outlined,
-                            color: isActive ? Colors.tealAccent : Colors.white70,
+                            color: isActive ? Color(0xFF10B981) : Color(0xFF64748B),
                             size: 22,
                           ),
                           const SizedBox(width: 10),
@@ -134,7 +136,7 @@ class ProjectManagementScreen extends ConsumerWidget {
                                 Text(
                                   project.name,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: Color(0xFF0F172A),
                                     fontWeight: FontWeight.bold,
                                     fontSize: 16,
                                   ),
@@ -144,12 +146,12 @@ class ProjectManagementScreen extends ConsumerWidget {
                                   const SizedBox(height: 3),
                                   Row(
                                     children: [
-                                      const Icon(Icons.location_on_outlined, color: Colors.tealAccent, size: 13),
+                                      const Icon(Icons.location_on_outlined, color: Color(0xFF059669), size: 13),
                                       const SizedBox(width: 4),
                                       Expanded(
                                         child: Text(
                                           project.locationDescription!,
-                                          style: const TextStyle(color: Colors.tealAccent, fontSize: 12),
+                                          style: const TextStyle(color: Color(0xFF059669), fontSize: 12),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
@@ -164,14 +166,14 @@ class ProjectManagementScreen extends ConsumerWidget {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
-                                color: Colors.teal.withValues(alpha: 0.3),
+                                color: Color(0xFFECFDF5),
                                 borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: Colors.tealAccent, width: 1),
+                                border: Border.all(color: Color(0xFF10B981), width: 1),
                               ),
                               child: const Text(
                                 'PROYEK AKTIF',
                                 style: TextStyle(
-                                  color: Colors.tealAccent,
+                                  color: Color(0xFF059669),
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
                                   letterSpacing: 0.5,
@@ -185,27 +187,27 @@ class ProjectManagementScreen extends ConsumerWidget {
                         const SizedBox(height: 10),
                         Text(
                           project.description!,
-                          style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.3),
+                          style: const TextStyle(color: Color(0xFF475569), fontSize: 13, height: 1.3),
                         ),
                       ],
 
                       const SizedBox(height: 12),
-                      const Divider(color: Colors.white12, height: 1),
+                      const Divider(color: Color(0xFFE2E8F0), height: 1),
                       const SizedBox(height: 10),
 
                       // Timestamps
                       Row(
                         children: [
-                          const Icon(Icons.schedule, color: Colors.white38, size: 13),
+                          const Icon(Icons.schedule, color: Color(0xFF94A3B8), size: 13),
                           const SizedBox(width: 4),
                           Text(
                             'Dibuat: ${_formatDate(project.createdAt)}',
-                            style: const TextStyle(color: Colors.white38, fontSize: 11),
+                            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                           ),
                           const Spacer(),
                           Text(
                             'Diperbarui: ${_formatDate(project.updatedAt)}',
-                            style: const TextStyle(color: Colors.white38, fontSize: 11),
+                            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                           ),
                         ],
                       ),
@@ -222,8 +224,8 @@ class ProjectManagementScreen extends ConsumerWidget {
                             label: const Text('Edit'),
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size(80, 48),
-                              foregroundColor: Colors.white70,
-                              side: const BorderSide(color: Colors.white24),
+                              foregroundColor: Color(0xFF475569),
+                              side: const BorderSide(color: Color(0xFFCBD5E1)),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
                           ),
@@ -251,8 +253,8 @@ class ProjectManagementScreen extends ConsumerWidget {
                               label: const Text('Pilih Aktif'),
                               style: ElevatedButton.styleFrom(
                                 minimumSize: const Size(110, 48),
-                                backgroundColor: Colors.tealAccent,
-                                foregroundColor: Colors.black,
+                                backgroundColor: Color(0xFF10B981),
+                                foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               ),
                             ),

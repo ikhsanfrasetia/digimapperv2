@@ -11,11 +11,11 @@ class ProjectSelectorSheet extends ConsumerWidget {
   static Future<void> show(BuildContext context) {
     return showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: Colors.white,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        side: BorderSide(color: Colors.white12),
+        side: BorderSide(color: Color(0xFFE2E8F0)),
       ),
       builder: (ctx) => const ProjectSelectorSheet(),
     );
@@ -44,7 +44,7 @@ class ProjectSelectorSheet extends ConsumerWidget {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                    color: Colors.white24,
+                    color: Color(0xFFCBD5E1),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -53,13 +53,13 @@ class ProjectSelectorSheet extends ConsumerWidget {
               // Sheet Header
               Row(
                 children: [
-                  const Icon(Icons.workspaces_outlined, color: Colors.tealAccent, size: 22),
+                  const Icon(Icons.workspaces_outlined, color: Color(0xFF10B981), size: 22),
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
                       'PILIH PROYEK',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: Color(0xFF0F172A),
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                         letterSpacing: 0.5,
@@ -67,7 +67,7 @@ class ProjectSelectorSheet extends ConsumerWidget {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white70, size: 20),
+                    icon: const Icon(Icons.close, color: Color(0xFF64748B), size: 20),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -75,10 +75,10 @@ class ProjectSelectorSheet extends ConsumerWidget {
               const SizedBox(height: 8),
               const Text(
                 'Data spasial, layer, track, dan sensus AI difilter otomatis berdasarkan proyek yang aktif.',
-                style: TextStyle(color: Colors.white60, fontSize: 12),
+                style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
               ),
               const SizedBox(height: 12),
-              const Divider(color: Colors.white12, height: 1),
+              const Divider(color: Color(0xFFE2E8F0), height: 1),
               const SizedBox(height: 8),
 
               // Project List
@@ -87,13 +87,13 @@ class ProjectSelectorSheet extends ConsumerWidget {
                   loading: () => const Center(
                     child: Padding(
                       padding: EdgeInsets.all(24.0),
-                      child: CircularProgressIndicator(color: Colors.tealAccent),
+                      child: CircularProgressIndicator(color: Color(0xFF10B981)),
                     ),
                   ),
                   error: (err, _) => Padding(
                     padding: const EdgeInsets.all(16.0),
                     child: Center(
-                      child: Text('Gagal memuat proyek: $err', style: const TextStyle(color: Colors.white70)),
+                      child: Text('Gagal memuat proyek: $err', style: const TextStyle(color: Color(0xFF64748B))),
                     ),
                   ),
                   data: (projects) {
@@ -101,7 +101,7 @@ class ProjectSelectorSheet extends ConsumerWidget {
                       return const Padding(
                         padding: EdgeInsets.all(24.0),
                         child: Center(
-                          child: Text('Tidak ada proyek tersedia', style: TextStyle(color: Colors.white54)),
+                          child: Text('Tidak ada proyek tersedia', style: TextStyle(color: Color(0xFF94A3B8))),
                         ),
                       );
                     }
@@ -116,10 +116,10 @@ class ProjectSelectorSheet extends ConsumerWidget {
                         return Container(
                           margin: const EdgeInsets.symmetric(vertical: 4),
                           decoration: BoxDecoration(
-                            color: isActive ? Colors.teal.withValues(alpha: 0.15) : const Color(0xFF1E293B),
+                            color: isActive ? Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: isActive ? Colors.tealAccent : Colors.white10,
+                              color: isActive ? Color(0xFF10B981) : Color(0xFFE2E8F0),
                               width: isActive ? 1.5 : 1,
                             ),
                           ),
@@ -131,12 +131,12 @@ class ProjectSelectorSheet extends ConsumerWidget {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: isActive
-                                    ? Colors.tealAccent.withValues(alpha: 0.2)
-                                    : Colors.white.withValues(alpha: 0.05),
+                                    ? Color(0xFF10B981).withValues(alpha: 0.15)
+                                    : Color(0xFFF1F5F9),
                               ),
                               child: Icon(
                                 project.isDefault ? Icons.bookmark : Icons.folder,
-                                color: isActive ? Colors.tealAccent : Colors.white70,
+                                color: isActive ? Color(0xFF10B981) : Color(0xFF64748B),
                                 size: 20,
                               ),
                             ),
@@ -146,7 +146,7 @@ class ProjectSelectorSheet extends ConsumerWidget {
                                   child: Text(
                                     project.name,
                                     style: TextStyle(
-                                      color: Colors.white,
+                                      color: Color(0xFF0F172A),
                                       fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
                                       fontSize: 14,
                                     ),
@@ -157,12 +157,12 @@ class ProjectSelectorSheet extends ConsumerWidget {
                                     margin: const EdgeInsets.only(left: 6),
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: Colors.white10,
+                                      color: Color(0xFFF1F5F9),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: const Text(
                                       'DEFAULT',
-                                      style: TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.bold),
+                                      style: TextStyle(color: Color(0xFF64748B), fontSize: 9, fontWeight: FontWeight.bold),
                                     ),
                                   ),
                               ],
@@ -172,15 +172,15 @@ class ProjectSelectorSheet extends ConsumerWidget {
                                     padding: const EdgeInsets.only(top: 2),
                                     child: Text(
                                       project.locationDescription!,
-                                      style: const TextStyle(color: Colors.white60, fontSize: 12),
+                                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   )
                                 : null,
                             trailing: isActive
-                                ? const Icon(Icons.check_circle, color: Colors.tealAccent, size: 22)
-                                : const Icon(Icons.radio_button_unchecked, color: Colors.white30, size: 20),
+                                ? const Icon(Icons.check_circle, color: Color(0xFF10B981), size: 22)
+                                : const Icon(Icons.radio_button_unchecked, color: Color(0xFFCBD5E1), size: 20),
                             onTap: () async {
                               if (isActive) {
                                 Navigator.pop(context);
@@ -214,7 +214,7 @@ class ProjectSelectorSheet extends ConsumerWidget {
               ),
 
               const SizedBox(height: 12),
-              const Divider(color: Colors.white12, height: 1),
+              const Divider(color: Color(0xFFE2E8F0), height: 1),
               const SizedBox(height: 12),
 
               // Bottom Action Buttons
@@ -230,8 +230,8 @@ class ProjectSelectorSheet extends ConsumerWidget {
                       label: const Text('Kelola Proyek'),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 48),
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white24),
+                        foregroundColor: Color(0xFF0F172A),
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
@@ -247,8 +247,8 @@ class ProjectSelectorSheet extends ConsumerWidget {
                       label: const Text('Buat Proyek'),
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size(0, 48),
-                        backgroundColor: Colors.tealAccent,
-                        foregroundColor: Colors.black,
+                        backgroundColor: Color(0xFF10B981),
+                        foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
