@@ -1430,9 +1430,9 @@ class _ImportedLayerRowState extends State<_ImportedLayerRow> {
     final l = widget.layer;
     final isMissing = l.hasMissingFile;
     final isGeoPdf = l.isGeoPdf;
-    final accent = isMissing
-        ? const Color(0xFFEF4444)
-        : (isGeoPdf ? const Color(0xFFD97706) : (l.color ?? const Color(0xFF10B981)));
+    // Same green as the rest of the sheet for every layer type; red only
+    // when the layer's file is missing.
+    final accent = isMissing ? const Color(0xFFEF4444) : const Color(0xFF10B981);
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
@@ -1498,7 +1498,7 @@ class _ImportedLayerRowState extends State<_ImportedLayerRow> {
                       onChanged: (_) => widget.onToggleVisible(),
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       activeThumbColor: accent,
-                      activeTrackColor: isGeoPdf ? const Color(0xFFFDE68A) : const Color(0xFFA7F3D0),
+                      activeTrackColor: const Color(0xFFA7F3D0),
                     ),
                   Padding(
                     padding: const EdgeInsets.only(left: 2, right: 6),
