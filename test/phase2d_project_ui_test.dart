@@ -264,7 +264,7 @@ void main() {
       expect(result.activityTitle, contains('Digitasi / Pengukuran Poligon Aktif'));
     });
 
-    test('TEST 10: SafetyInterlock blocks project switch when AI Tree Mapping session is active', () {
+    test('TEST 10: AI Tree Mapping no longer blocks project switching (AI detection removed)', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
@@ -274,8 +274,7 @@ void main() {
       );
 
       final result = ProjectSafetyInterlock.check(container);
-      expect(result.isBlocked, isTrue);
-      expect(result.activityTitle, contains('Sesi Sensus AI Aktif'));
+      expect(result.isBlocked, isFalse);
     });
 
     test('TEST 11: Empty Project does not leak data from Default or other Projects', () async {

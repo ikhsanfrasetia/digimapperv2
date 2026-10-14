@@ -4,7 +4,6 @@ import '../../../tracking/domain/providers/tracking_providers.dart';
 import '../../../gis/domain/providers/gis_providers.dart';
 import '../../../gis/domain/providers/polygon_marking_provider.dart';
 import '../../../gis/domain/providers/geometry_editor_provider.dart';
-import '../../../tree_mapping/presentation/providers/tree_mapping_providers.dart';
 
 /// Result returned by safety interlock checks.
 class SafetyInterlockResult {
@@ -55,18 +54,6 @@ class ProjectSafetyInterlock {
         isBlocked: true,
         activityTitle: 'Edit Geometri Sedang Aktif',
         reason: 'Sesi pengeditan geometri garis/poligon sedang berlangsung di peta. Simpan atau batalkan perubahan sebelum berpindah proyek.',
-      );
-    }
-
-    // 4. Check AI Tree Mapping Session
-    final mappingSession = ref.read(mappingSessionProvider);
-    if (mappingSession.status == MappingStatus.active ||
-        mappingSession.status == MappingStatus.paused ||
-        mappingSession.status == MappingStatus.starting) {
-      return const SafetyInterlockResult(
-        isBlocked: true,
-        activityTitle: 'Sesi Sensus AI Aktif',
-        reason: 'Sesi sensus dan deteksi AI pohon kelapa sawit sedang aktif. Selesaikan sesi sensus terlebih dahulu.',
       );
     }
 
