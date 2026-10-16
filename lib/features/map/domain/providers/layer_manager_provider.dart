@@ -95,6 +95,45 @@ class LayerManagerNotifier extends StateNotifier<MapLayerState> {
     state = state.copyWith(hillshadeOpacity: opacity.clamp(0.1, 1.0));
   }
 
+  /// Hides every data overlay (saved points, lines, polygons, imports, viewed
+  /// track, terrain) for the "clear canvas" button. The basemap, the GPS
+  /// position and a track being recorded stay visible. Nothing is deleted.
+  void hideDataOverlays() {
+    state = state.copyWith(
+      showWaypoints: false,
+      showFieldMarkings: false,
+      showGeoPhotosBadge: false,
+      showImportedVectors: false,
+      showLines: false,
+      showAreas: false,
+      showGeoJson: false,
+      showFeatureLabels: false,
+      showViewedTrack: false,
+      showContour5m: false,
+      showContour10m: false,
+      showHillshade: false,
+    );
+  }
+
+  /// Puts the overlays hidden by [hideDataOverlays] back as they were in
+  /// [previous]. Other settings (basemap, opacity, GPS layers) are kept.
+  void restoreDataOverlays(MapLayerState previous) {
+    state = state.copyWith(
+      showWaypoints: previous.showWaypoints,
+      showFieldMarkings: previous.showFieldMarkings,
+      showGeoPhotosBadge: previous.showGeoPhotosBadge,
+      showImportedVectors: previous.showImportedVectors,
+      showLines: previous.showLines,
+      showAreas: previous.showAreas,
+      showGeoJson: previous.showGeoJson,
+      showFeatureLabels: previous.showFeatureLabels,
+      showViewedTrack: previous.showViewedTrack,
+      showContour5m: previous.showContour5m,
+      showContour10m: previous.showContour10m,
+      showHillshade: previous.showHillshade,
+    );
+  }
+
   void resetDefaults() {
     state = const MapLayerState();
   }

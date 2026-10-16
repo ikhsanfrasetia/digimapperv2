@@ -16,6 +16,7 @@ import 'package:geotrack/features/map/domain/models/map_vector_features.dart';
 import 'package:geotrack/features/map/domain/models/map_orientation_mode.dart';
 import 'package:geotrack/features/map/domain/providers/map_orientation_provider.dart';
 import 'package:geotrack/features/map/domain/providers/layer_manager_provider.dart';
+import 'package:geotrack/features/map/domain/models/map_layer_state.dart';
 import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
 import 'package:geotrack/features/tracking/domain/services/track_quality_engine.dart';
@@ -86,6 +87,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
   final GlobalKey _mapKey = GlobalKey();
   final MapController _mapController = MapController();
   bool _firstFocusDone = false;
+
+  /// Layer visibility before the "clear canvas" button hid the overlays;
+  /// null while the overlays are shown.
+  MapLayerState? _layersBeforeClear;
+  bool get _canvasCleared => _layersBeforeClear != null;
   AnimationController? _cameraAnimController;
 
   @override
@@ -260,7 +266,18 @@ class _MapScreenState extends ConsumerState<MapScreen>
     }
   }
 
+  /// Toggle: the first press resets the view and hides the data overlays
+  /// (nothing is deleted); the next press shows them again.
   void _resetCanvasView() {
+    final layerNotifier = ref.read(layerManagerProvider.notifier);
+
+    if (_canvasCleared) {
+      layerNotifier.restoreDataOverlays(_layersBeforeClear!);
+      setState(() => _layersBeforeClear = null);
+      _showCanvasSnack('Layer ditampilkan kembali');
+      return;
+    }
+
     // 1. Clear temporary presentation selections & tools
     ref.read(selectedTrackProvider.notifier).state = null;
 
@@ -277,11 +294,16 @@ class _MapScreenState extends ConsumerState<MapScreen>
       ref.read(locationPickerProvider.notifier).cancel();
     }
 
-    // 2. Reset map orientation mode and rotation to initial state
+    // 2. Hide saved points, lines, polygons, imported layers and terrain
+    final before = ref.read(layerManagerProvider);
+    layerNotifier.hideDataOverlays();
+    setState(() => _layersBeforeClear = before);
+
+    // 3. Reset map orientation mode and rotation to initial state
     _resetToNorthUp();
     ref.read(isFollowingUserProvider.notifier).state = true;
 
-    // 3. Move camera to initial state: current GPS location (zoom 16.0) or default project center (zoom 15.0)
+    // 4. Move camera to initial state: current GPS location (zoom 16.0) or default project center (zoom 15.0)
     final currentPos = ref.read(currentLocationProvider).valueOrNull;
     if (currentPos != null) {
       _animatedMapMove(LatLng(currentPos.latitude, currentPos.longitude), 16.0, destRotation: 0.0);
@@ -289,11 +311,15 @@ class _MapScreenState extends ConsumerState<MapScreen>
       _animatedMapMove(const LatLng(3.5951, 98.6722), 15.0, destRotation: 0.0);
     }
 
+    _showCanvasSnack('Canvas dibersihkan. Tekan lagi untuk menampilkan layer.');
+  }
+
+  void _showCanvasSnack(String message) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Tampilan canvas berhasil dimuat ulang ke kondisi awal'),
-        duration: Duration(seconds: 2),
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -645,7 +671,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   }
 
                   // 3. Check if user tapped inside any polygon from visible imported vector layers
-                  for (final impLayer in importedLayers.where((l) => l.isVisible && !l.hasMissingFile && l.isVector)) {
+                  for (final impLayer in importedLayers.where((l) => !_canvasCleared && l.isVisible && !l.hasMissingFile && l.isVector)) {
                     for (final pItem in impLayer.features.polygonItems) {
                       if (_isPointInPolygon(point, pItem.polygon.points)) {
                         _showFeatureDetailSheet(context, impLayer, pItem);
@@ -654,7 +680,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     }
                   }
                   // 4. Check if user tapped inside any visible GeoPDF layer bounds
-                  for (final impLayer in importedLayers.where((l) => l.isVisible && !l.hasMissingFile && l.isGeoPdf && l.bounds != null)) {
+                  for (final impLayer in importedLayers.where((l) => !_canvasCleared && l.isVisible && !l.hasMissingFile && l.isGeoPdf && l.bounds != null)) {
                     if (impLayer.bounds!.contains(point)) {
                       _showGeoPdfDetailSheet(context, impLayer);
                       return;
@@ -745,8 +771,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 const ContourLabelsLayer(),
               ],
 
-              // LAYER GEOPDF: Georeferenced Raster Overlays
-              for (final impLayer in importedLayers.where((l) => l.isVisible && !l.hasMissingFile && l.isGeoPdf && l.bounds != null)) ...[
+              // LAYER GEOPDF: Georeferenced Raster Overlays (hidden while the canvas is cleared)
+              for (final impLayer in importedLayers.where((l) => !_canvasCleared && l.isVisible && !l.hasMissingFile && l.isGeoPdf && l.bounds != null)) ...[
                 if (impLayer.renderedImagePath != null && File(impLayer.renderedImagePath!).existsSync())
                   OverlayImageLayer(
                     overlayImages: [
@@ -1907,16 +1933,20 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     ),
                     const SizedBox(height: 8),
 
-                    // Reset / Muat Ulang Tampilan Canvas Button
+                    // Clear canvas / show layers again (toggle)
                     FloatingActionButton.small(
                       heroTag: 'reset_canvas_btn',
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF475569),
+                      backgroundColor: _canvasCleared ? const Color(0xFFECFDF5) : Colors.white,
+                      foregroundColor: _canvasCleared ? const Color(0xFF059669) : const Color(0xFF475569),
                       elevation: 2,
-                      shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
-                      tooltip: 'Muat Ulang Tampilan Canvas',
+                      shape: CircleBorder(
+                        side: BorderSide(
+                          color: _canvasCleared ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      tooltip: _canvasCleared ? 'Tampilkan Kembali Layer' : 'Bersihkan Canvas',
                       onPressed: _resetCanvasView,
-                      child: const Icon(Icons.restart_alt, size: 20),
+                      child: Icon(_canvasCleared ? Icons.layers : Icons.layers_clear, size: 20),
                     ),
                     const SizedBox(height: 12),
 
