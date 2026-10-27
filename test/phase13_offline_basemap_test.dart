@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -72,9 +72,12 @@ void main() {
 
   setUpAll(() async {
     tempDir = await Directory.systemTemp.createTemp('offline_basemap_tests_');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (call) async => tempDir.path);
   });
 
   tearDownAll(() async {
+    await TileCacheManager.instance.store.close();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), null);
     try {
       await tempDir.delete(recursive: true);
     } catch (_) {}

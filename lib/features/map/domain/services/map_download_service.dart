@@ -51,6 +51,7 @@ class MapDownloadService {
   Future<OfflineBasemapMeta?> executeJob(
     OfflineDownloadJob initialJob, {
     ProgressCallback? onProgress,
+    Future<void> Function()? validateProject,
   }) async {
     _isPaused = false;
     _isCancelled = false;
@@ -100,7 +101,8 @@ class MapDownloadService {
       basemapsDir.createSync(recursive: true);
     }
 
-    final safeName = '${currentJob.projectId}_${DateTime.now().millisecondsSinceEpoch}_${currentJob.name.replaceAll(RegExp(r'[^\w\.\-]'), '_')}.mbtiles';
+    final safeName =
+        '${currentJob.projectId}_${DateTime.now().millisecondsSinceEpoch}_${currentJob.name.replaceAll(RegExp(r'[^\w\.\-]'), '_')}.mbtiles';
     final targetPath = p.join(basemapsDir.path, safeName);
 
     // 3. Initialize MBTilesBuilder
@@ -177,7 +179,9 @@ class MapDownloadService {
               request.headers.set(k, v);
             });
 
-            final response = await request.close().timeout(const Duration(seconds: 12));
+            final response = await request.close().timeout(
+              const Duration(seconds: 12),
+            );
 
             if (response.statusCode == 200) {
               final bytesBuilder = BytesBuilder();
@@ -188,11 +192,14 @@ class MapDownloadService {
               if (data.isNotEmpty) {
                 tileBytes = data;
               }
-            } else if (response.statusCode == 401 || response.statusCode == 403 || response.statusCode == 404) {
+            } else if (response.statusCode == 401 ||
+                response.statusCode == 403 ||
+                response.statusCode == 404) {
               // Tile blocked, unauthorized, or does not exist -> drain and do not retry
               await response.drain<void>();
               break;
-            } else if (response.statusCode == 429 || response.statusCode >= 500) {
+            } else if (response.statusCode == 429 ||
+                response.statusCode >= 500) {
               // Rate limited or server error -> drain and backoff retry
               await response.drain<void>();
               await Future.delayed(Duration(milliseconds: 500 * attempt));
@@ -214,7 +221,9 @@ class MapDownloadService {
           batchBuffer.add(MapEntry(coord, tileBytes));
 
           if (batchBuffer.length >= batchSize) {
-            final batchToInsert = List<MapEntry<TileCoord, Uint8List>>.from(batchBuffer);
+            final batchToInsert = List<MapEntry<TileCoord, Uint8List>>.from(
+              batchBuffer,
+            );
             batchBuffer.clear();
             await builder.insertTilesBatch(batchToInsert);
           }
@@ -223,7 +232,8 @@ class MapDownloadService {
         }
 
         // Notify progress periodically
-        if (downloadedCount % 10 == 0 || (downloadedCount + failedCount) == tileCoords.length) {
+        if (downloadedCount % 10 == 0 ||
+            (downloadedCount + failedCount) == tileCoords.length) {
           currentJob = currentJob.copyWith(
             downloadedTiles: downloadedCount,
             failedTiles: failedCount,
@@ -263,7 +273,8 @@ class MapDownloadService {
         downloadedTiles: 0,
         failedTiles: failedCount,
         bytesWritten: 0,
-        errorMessage: 'Unduhan gagal: 0 tile berhasil diunduh. Periksa koneksi internet atau kredensial provider.',
+        errorMessage:
+            'Unduhan gagal: 0 tile berhasil diunduh. Periksa koneksi internet atau kredensial provider.',
       );
       onProgress?.call(currentJob);
       if (_customHttpClient == null) client.close(force: true);
@@ -271,8 +282,12 @@ class MapDownloadService {
     }
 
     // 4. Finalize MBTiles file
+    File? committedFile;
+    bool metadataSaved = false;
     try {
+      await validateProject?.call();
       final finalFile = await builder.finalizeAndCommit();
+      committedFile = finalFile;
       final fileSize = finalFile.lengthSync();
 
       final meta = OfflineBasemapMeta(
@@ -295,6 +310,18 @@ class MapDownloadService {
           ? OfflineBasemapRegistry(baseDirectoryPath: baseDirectoryPath)
           : OfflineBasemapRegistry.instance;
       await registry.save(meta);
+      metadataSaved = true;
+      try {
+        await validateProject?.call();
+      } catch (_) {
+        await registry.delete(
+          meta.id,
+          projectId: meta.projectId,
+          deleteFile: false,
+        );
+        metadataSaved = false;
+        rethrow;
+      }
 
       currentJob = currentJob.copyWith(
         status: DownloadStatus.completed,
@@ -309,6 +336,11 @@ class MapDownloadService {
       return meta;
     } catch (e) {
       await builder.cancelAndCleanup();
+      if (!metadataSaved && committedFile != null) {
+        try {
+          if (await committedFile.exists()) await committedFile.delete();
+        } catch (_) {}
+      }
       currentJob = currentJob.copyWith(
         status: DownloadStatus.failed,
         errorMessage: 'Gagal menyelesaikan file MBTiles: $e',

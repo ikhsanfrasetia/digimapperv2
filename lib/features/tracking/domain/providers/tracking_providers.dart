@@ -12,6 +12,7 @@ import '../services/background_tracking_service.dart';
 import '../../data/track_database.dart';
 import '../../../projects/domain/providers/project_providers.dart';
 import '../services/track_quality_engine.dart';
+import '../../../auth/domain/providers/auth_providers.dart';
 
 class TrackingStats {
   final TrackingStatus status;
@@ -42,23 +43,23 @@ class TrackingStats {
     this.points = const [],
     List<TrackPoint>? cleanPoints,
     List<LatLng>? cleanPolyline,
-  })  : _cleanPointsCached = cleanPoints,
-        _cleanPolylineCached = cleanPolyline;
+  }) : _cleanPointsCached = cleanPoints,
+       _cleanPolylineCached = cleanPolyline;
 
   TrackingStats.empty()
-      : status = TrackingStatus.idle,
-        trackId = null,
-        trackName = 'My Track',
-        distance = 0.0,
-        duration = Duration.zero,
-        movingTime = Duration.zero,
-        currentSpeed = 0.0,
-        avgSpeed = 0.0,
-        currentAccuracy = 0.0,
-        pointCount = 0,
-        points = const [],
-        _cleanPointsCached = const [],
-        _cleanPolylineCached = const [];
+    : status = TrackingStatus.idle,
+      trackId = null,
+      trackName = 'My Track',
+      distance = 0.0,
+      duration = Duration.zero,
+      movingTime = Duration.zero,
+      currentSpeed = 0.0,
+      avgSpeed = 0.0,
+      currentAccuracy = 0.0,
+      pointCount = 0,
+      points = const [],
+      _cleanPointsCached = const [],
+      _cleanPolylineCached = const [];
 
   bool get isRecording => status == TrackingStatus.recording;
   bool get isPaused => status == TrackingStatus.paused;
@@ -79,6 +80,7 @@ class TrackingStats {
 
 /// Why a tracking session could not be started.
 enum TrackingStartFailure {
+  trialAccessDenied,
   locationServiceDisabled,
   locationPermissionDenied,
   notificationPermissionDenied,
@@ -91,7 +93,8 @@ class TrackingStartResult {
   final TrackingStartFailure? failure;
 
   const TrackingStartResult.started() : failure = null;
-  const TrackingStartResult.failed(TrackingStartFailure reason) : failure = reason;
+  const TrackingStartResult.failed(TrackingStartFailure reason)
+    : failure = reason;
 
   bool get isStarted => failure == null;
 
@@ -100,6 +103,8 @@ class TrackingStartResult {
     switch (failure) {
       case null:
         return null;
+      case TrackingStartFailure.trialAccessDenied:
+        return 'Lisensi trial tidak aktif. Ajukan permohonan trial baru untuk merekam jejak.';
       case TrackingStartFailure.locationServiceDisabled:
         return 'GPS/Lokasi belum aktif. Aktifkan lokasi dengan mode akurasi tinggi sebelum memulai perekaman.';
       case TrackingStartFailure.locationPermissionDenied:
@@ -114,9 +119,10 @@ class TrackingStartResult {
   }
 }
 
-final trackingStatsProvider = StateNotifierProvider<TrackingStatsNotifier, TrackingStats>((ref) {
-  return TrackingStatsNotifier(ref: ref);
-});
+final trackingStatsProvider =
+    StateNotifierProvider<TrackingStatsNotifier, TrackingStats>((ref) {
+      return TrackingStatsNotifier(ref: ref);
+    });
 
 final selectedTrackProvider = StateProvider<Track?>((ref) => null);
 
@@ -128,7 +134,8 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
   bool _isResyncing = false;
   Future<void>? _activeResyncFuture;
 
-  TrackingStatsNotifier({this.ref, bool initListeners = true}) : super(TrackingStats.empty()) {
+  TrackingStatsNotifier({this.ref, bool initListeners = true})
+    : super(TrackingStats.empty()) {
     if (initListeners) {
       _initServiceListeners();
     }
@@ -148,9 +155,12 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         orElse: () => TrackingStatus.idle,
       );
 
-      final distance = (event['distance'] as num?)?.toDouble() ?? state.distance;
-      final durationSeconds = event['duration_seconds'] as int? ?? state.duration.inSeconds;
-      final movingTimeSeconds = event['moving_time_seconds'] as int? ?? state.movingTime.inSeconds;
+      final distance =
+          (event['distance'] as num?)?.toDouble() ?? state.distance;
+      final durationSeconds =
+          event['duration_seconds'] as int? ?? state.duration.inSeconds;
+      final movingTimeSeconds =
+          event['moving_time_seconds'] as int? ?? state.movingTime.inSeconds;
       final currentSpeed = (event['speed_kmh'] as num?)?.toDouble() ?? 0.0;
       final avgSpeed = (event['avg_speed_kmh'] as num?)?.toDouble() ?? 0.0;
       final accuracy = (event['accuracy'] as num?)?.toDouble() ?? 0.0;
@@ -179,20 +189,31 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         resyncPointsFromDatabase(trackId);
       } else if (event['new_point'] != null) {
         try {
-          final newPt = TrackPoint.fromMap(Map<String, dynamic>.from(event['new_point']));
-          final bool isDuplicate = updatedPoints.isNotEmpty &&
-              ((updatedPoints.last.id != null && newPt.id != null && updatedPoints.last.id == newPt.id) ||
-               (updatedPoints.last.latitude == newPt.latitude &&
-                updatedPoints.last.longitude == newPt.longitude &&
-                updatedPoints.last.timestamp == newPt.timestamp));
+          final newPt = TrackPoint.fromMap(
+            Map<String, dynamic>.from(event['new_point']),
+          );
+          final bool isDuplicate =
+              updatedPoints.isNotEmpty &&
+              ((updatedPoints.last.id != null &&
+                      newPt.id != null &&
+                      updatedPoints.last.id == newPt.id) ||
+                  (updatedPoints.last.latitude == newPt.latitude &&
+                      updatedPoints.last.longitude == newPt.longitude &&
+                      updatedPoints.last.timestamp == newPt.timestamp));
 
           if (!isDuplicate) {
             updatedPoints = [...state.points, newPt];
             // Compute clean points & polyline once outside of widget build phase
-            updatedCleanPoints = TrackQualityEngine.instance.cleanPoints(updatedPoints);
-            updatedCleanPolyline = updatedCleanPoints.map((p) => LatLng(p.latitude, p.longitude)).toList();
+            updatedCleanPoints = TrackQualityEngine.instance.cleanPoints(
+              updatedPoints,
+            );
+            updatedCleanPolyline = updatedCleanPoints
+                .map((p) => LatLng(p.latitude, p.longitude))
+                .toList();
           }
-          debugPrint('[SERVICE EVENT] update: trackId=$trackId, newPoint=(${newPt.latitude}, ${newPt.longitude}), pointCount=$pointCount, totalPoints=${updatedPoints.length}, distance=${distance.toStringAsFixed(1)}m');
+          debugPrint(
+            '[SERVICE EVENT] update: trackId=$trackId, newPoint=(${newPt.latitude}, ${newPt.longitude}), pointCount=$pointCount, totalPoints=${updatedPoints.length}, distance=${distance.toStringAsFixed(1)}m',
+          );
         } catch (e) {
           debugPrint('Error parsing point from service: $e');
         }
@@ -261,21 +282,25 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
       await BackgroundTrackingService.requestFlush();
 
       // 2. Query complete persisted points from SQLite
-      final persistedPoints = await TrackDatabase.instance.getPointsForTrack(trackId);
+      final persistedPoints = await TrackDatabase.instance.getPointsForTrack(
+        trackId,
+      );
 
       // 3. Merge with state.points to safeguard against points arriving via stream during query
       final Set<String> seenKeys = {};
       final List<TrackPoint> merged = [];
 
       for (final p in persistedPoints) {
-        final key = '${p.latitude.toStringAsFixed(7)}_${p.longitude.toStringAsFixed(7)}_${p.timestamp.millisecondsSinceEpoch}';
+        final key =
+            '${p.latitude.toStringAsFixed(7)}_${p.longitude.toStringAsFixed(7)}_${p.timestamp.millisecondsSinceEpoch}';
         if (seenKeys.add(key)) {
           merged.add(p);
         }
       }
 
       for (final p in state.points) {
-        final key = '${p.latitude.toStringAsFixed(7)}_${p.longitude.toStringAsFixed(7)}_${p.timestamp.millisecondsSinceEpoch}';
+        final key =
+            '${p.latitude.toStringAsFixed(7)}_${p.longitude.toStringAsFixed(7)}_${p.timestamp.millisecondsSinceEpoch}';
         if (seenKeys.add(key)) {
           merged.add(p);
         }
@@ -305,9 +330,13 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         cleanPolyline: poly,
       );
 
-      debugPrint('[TRACK RESYNC] Completed for trackId=$trackId: hydrated ${merged.length} points from SQLite.');
+      debugPrint(
+        '[TRACK RESYNC] Completed for trackId=$trackId: hydrated ${merged.length} points from SQLite.',
+      );
     } catch (e) {
-      debugPrint('[TRACK RESYNC] Error resyncing points for trackId=$trackId: $e');
+      debugPrint(
+        '[TRACK RESYNC] Error resyncing points for trackId=$trackId: $e',
+      );
     } finally {
       _isResyncing = false;
       _activeResyncFuture = null;
@@ -350,12 +379,31 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         }
       }
     } catch (e) {
-      debugPrint('[TRACKING PERMISSION] Error verifying background permissions: $e');
+      debugPrint(
+        '[TRACKING PERMISSION] Error verifying background permissions: $e',
+      );
     }
     return null;
   }
 
-  Future<TrackingStartResult> start(String trackName, {String? projectId}) async {
+  Future<TrackingStartResult> start(
+    String trackName, {
+    String? projectId,
+  }) async {
+    if (ref != null) {
+      ref!.invalidate(licenseAccessTimeProvider);
+      if (ref!.read(appGateStatusProvider) != AppGateStatus.licenseActive) {
+        return const TrackingStartResult.failed(
+          TrackingStartFailure.trialAccessDenied,
+        );
+      }
+      final license =
+          ref!.read(currentLicenseProvider).valueOrNull ??
+          ref!.read(offlineEntitlementVerificationProvider).valueOrNull?.license;
+      await BackgroundTrackingService.setTrialDeadline(
+        license?.isTrial == true ? license?.expiresAt : null,
+      );
+    }
     // 1. Verify required background tracking permissions
     if (Platform.isAndroid || Platform.isIOS) {
       final failure = await _checkBackgroundTrackingReady();
@@ -380,7 +428,9 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
     if (!started) {
       // Nothing is recording: do not leave the UI in a fake "recording" state.
       state = TrackingStats.empty();
-      return const TrackingStartResult.failed(TrackingStartFailure.serviceStartFailed);
+      return const TrackingStartResult.failed(
+        TrackingStartFailure.serviceStartFailed,
+      );
     }
     return const TrackingStartResult.started();
   }
@@ -405,6 +455,12 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
   }
 
   void resume() {
+    if (ref != null) {
+      ref!.invalidate(licenseAccessTimeProvider);
+      if (ref!.read(appGateStatusProvider) != AppGateStatus.licenseActive) {
+        return;
+      }
+    }
     BackgroundTrackingService.resumeTrack();
     state = TrackingStats(
       status: TrackingStatus.recording,

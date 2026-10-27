@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:file_picker/file_picker.dart';
+import '../../../map/presentation/services/project_file_import.dart';
 
 // Markers / Points
 import '../../../markers/domain/models/marker_category.dart';
@@ -20,7 +20,6 @@ import 'package:geotrack/main.dart';
 // Projects
 import '../../../projects/domain/providers/project_providers.dart';
 import '../../../tracking/data/track_database.dart';
-import '../../../map/domain/providers/basemap_provider.dart';
 
 // Tracking
 import '../../../tracking/presentation/screens/track_list_screen.dart';
@@ -1436,53 +1435,6 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   }
 
   Future<void> _pickAndImportFile(BuildContext context, WidgetRef ref) async {
-    final result = await FilePicker.pickFiles(type: FileType.any);
-    if (result != null && result.files.single.path != null) {
-      final path = result.files.single.path!;
-      if (path.toLowerCase().endsWith('.mbtiles')) {
-        final success = await ref.read(basemapProvider.notifier).loadMbtiles(path);
-        if (context.mounted) {
-          if (success) {
-            final state = ref.read(basemapProvider);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                backgroundColor: DataHubScreen._darkEmerald,
-                content: Text('Berhasil memuat Offline Basemap: "${state.activeMbtilesName}" (${state.formattedFileSize})'),
-              ),
-            );
-          } else {
-            final err = ref.read(basemapProvider).errorMessage ?? 'Format file MBTiles tidak valid atau korup';
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                backgroundColor: DataHubScreen._dangerRed,
-                content: Text(err),
-              ),
-            );
-          }
-        }
-        return;
-      }
-
-      try {
-        final layer = await ref.read(importedLayersProvider.notifier).importFile(path);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: DataHubScreen._darkEmerald,
-              content: Text('Berhasil mengimpor "${layer.name}" (${layer.totalFeatureCount} fitur)!'),
-            ),
-          );
-        }
-      } catch (e) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: DataHubScreen._dangerRed,
-              content: Text('Gagal import: $e'),
-            ),
-          );
-        }
-      }
-    }
+    await pickProjectFile(context, ref);
   }
 }

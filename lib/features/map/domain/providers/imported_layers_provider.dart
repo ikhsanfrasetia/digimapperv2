@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -11,12 +12,15 @@ import 'package:geotrack/features/geopdf/domain/models/geo_pdf_georeference.dart
 import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
 import '../../../tracking/data/track_database.dart';
 
-class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLayer>>> {
+class ImportedLayersNotifier
+    extends StateNotifier<AsyncValue<List<ImportedMapLayer>>> {
   final TrackDatabase _db;
   final String _projectId;
+  late final Future<void> initialization;
 
-  ImportedLayersNotifier(this._db, this._projectId) : super(const AsyncValue.loading()) {
-    loadLayers();
+  ImportedLayersNotifier(this._db, this._projectId)
+    : super(const AsyncValue.loading()) {
+    initialization = loadLayers();
   }
 
   /// Loads all imported layers metadata for the active project from SQLite, then on-demand loads features / renders rasters.
@@ -31,7 +35,11 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
           loadedLayers.add(
             meta.copyWith(
               hasMissingFile: true,
-              features: const MapVectorFeatures(markers: [], polylines: [], polygons: []),
+              features: const MapVectorFeatures(
+                markers: [],
+                polylines: [],
+                polygons: [],
+              ),
             ),
           );
           continue;
@@ -53,7 +61,11 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
               if (renderedPath == null || !File(renderedPath).existsSync()) {
                 final appDir = await getApplicationDocumentsDirectory();
                 final safeBase = p.basenameWithoutExtension(meta.filePath);
-                final targetImg = p.join(appDir.path, 'imported_layers', '${safeBase}_p${meta.pageIndex ?? 0}.png');
+                final targetImg = p.join(
+                  appDir.path,
+                  'imported_layers',
+                  '${safeBase}_p${meta.pageIndex ?? 0}.png',
+                );
                 renderedPath = await GeoPdfService.renderPageToImage(
                   pdfPath: meta.filePath,
                   pageIndex: meta.pageIndex ?? 0,
@@ -72,7 +84,9 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
               ),
             );
           } catch (e) {
-            debugPrint('[ImportedLayersNotifier] Error loading GeoPDF for ${meta.name}: $e');
+            debugPrint(
+              '[ImportedLayersNotifier] Error loading GeoPDF for ${meta.name}: $e',
+            );
             loadedLayers.add(meta.copyWith(hasMissingFile: false));
           }
         } else {
@@ -83,7 +97,9 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
                 meta.filePath,
                 fileType: meta.fileType,
               );
-              final bounds = meta.bounds ?? ImportedMapLayer.computeBoundsFromFeatures(features);
+              final bounds =
+                  meta.bounds ??
+                  ImportedMapLayer.computeBoundsFromFeatures(features);
               loadedLayers.add(
                 meta.copyWith(
                   features: features,
@@ -92,11 +108,17 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
                 ),
               );
             } catch (e) {
-              debugPrint('[ImportedLayersNotifier] Error parsing vector file for ${meta.name}: $e');
+              debugPrint(
+                '[ImportedLayersNotifier] Error parsing vector file for ${meta.name}: $e',
+              );
               loadedLayers.add(
                 meta.copyWith(
                   hasMissingFile: false,
-                  features: const MapVectorFeatures(markers: [], polylines: [], polygons: []),
+                  features: const MapVectorFeatures(
+                    markers: [],
+                    polylines: [],
+                    polygons: [],
+                  ),
                 ),
               );
             }
@@ -107,16 +129,27 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
         }
       }
 
-      state = AsyncValue.data(loadedLayers);
+      if (mounted) state = AsyncValue.data(loadedLayers);
     } catch (e, st) {
-      debugPrint('[ImportedLayersNotifier] Error loading layers from database: $e');
-      state = AsyncValue.error('Gagal membaca data layer lokal', st);
+      debugPrint(
+        '[ImportedLayersNotifier] Error loading layers from database: $e',
+      );
+      if (mounted) {
+        state = AsyncValue.error('Gagal membaca data layer lokal', st);
+      }
     }
   }
 
   /// Imports a KML, KMZ, GeoJSON, or GeoPDF file, copies it to app storage, parses metadata/features,
   /// saves lightweight metadata to SQLite, and attaches features/raster in memory.
-  Future<ImportedMapLayer> importFile(String sourcePath, {String? customName, int pageIndex = 0}) async {
+  Future<ImportedMapLayer> importFile(
+    String sourcePath, {
+    String? customName,
+    int pageIndex = 0,
+    Future<void> Function()? validateProject,
+  }) async {
+    await initialization;
+    await validateProject?.call();
     final file = File(sourcePath);
     if (!file.existsSync()) {
       throw const FileSystemException('Source file layer tidak ditemukan');
@@ -133,108 +166,152 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
     }
 
     final safeBase = fileName.replaceAll(RegExp(r'[^\w\.\-]'), '_');
-    final savedFileName = '${DateTime.now().millisecondsSinceEpoch}_$safeBase';
+    final savedFileName =
+        '${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(0x100000000).toRadixString(16)}_$safeBase';
     final savedPath = p.join(targetDir.path, savedFileName);
-    final savedFile = await file.copy(savedPath);
-    final fileSize = savedFile.lengthSync();
+    final savedFile = File(savedPath);
+    String? generatedImage;
+    bool persisted = false;
+    try {
+      await file.copy(savedPath);
+      final fileSize = savedFile.lengthSync();
 
-    if (ext == '.pdf') {
-      // 1. Parse and validate GeoPDF georeferencing
-      final georef = await GeoPdfService.parseGeoreference(savedPath, pageIndex: pageIndex);
-      if (!georef.isValid) {
-        // Clean up copied file
+      if (ext == '.pdf') {
+        // 1. Parse and validate GeoPDF georeferencing
+        final georef = await GeoPdfService.parseGeoreference(
+          savedPath,
+          pageIndex: pageIndex,
+        );
+        if (!georef.isValid) {
+          // Clean up copied file
+          try {
+            savedFile.deleteSync();
+          } catch (_) {}
+          throw const FormatException(
+            'File PDF tidak memiliki informasi georeferensi yang kompatibel dengan GeoTrack.',
+          );
+        }
+
+        // 2. Render initial raster image for map display
+        final renderedImgPath = p.join(
+          targetDir.path,
+          '${p.basenameWithoutExtension(savedFileName)}_p$pageIndex.png',
+        );
+        generatedImage = renderedImgPath;
+        await GeoPdfService.renderPageToImage(
+          pdfPath: savedPath,
+          pageIndex: pageIndex,
+          outputPath: renderedImgPath,
+        );
+
+        // 3. Create metadata model and save to SQLite
+        final newLayer = ImportedMapLayer(
+          projectId: _projectId,
+          name: layerName,
+          originalFileName: fileName,
+          filePath: savedPath,
+          fileType: 'geopdf',
+          rendererType: 'geoPdf',
+          pageIndex: pageIndex,
+          crs: georef.crs,
+          renderedImagePath: renderedImgPath,
+          fileSize: fileSize,
+          featureCount: 1,
+          opacity: 1.0,
+          isVisible: true,
+          showAttributes: false,
+          bounds: georef.bounds,
+          createdAt: DateTime.now(),
+          geoPdfGeoref: georef,
+          hasMissingFile: false,
+        );
+
+        await validateProject?.call();
+        final id = await _db.insertImportedLayer(newLayer);
+        persisted = true;
+        final persistedLayer = newLayer.copyWith(id: id);
+
+        final currentList = state.valueOrNull ?? [];
+        if (mounted) {
+          state = AsyncValue.data([
+            persistedLayer,
+            ...currentList.where((l) => l.id != id),
+          ]);
+        }
+
+        return persistedLayer;
+      }
+
+      // Determine normalized vector file type
+      String fileType;
+      if (ext == '.kml') {
+        fileType = 'kml';
+      } else if (ext == '.kmz') {
+        fileType = 'kmz';
+      } else if (ext == '.geojson' || ext == '.json') {
+        fileType = 'geojson';
+      } else if (ext == '.zip') {
+        fileType = 'shp';
+      } else {
         try {
           savedFile.deleteSync();
         } catch (_) {}
-        throw const FormatException('File PDF tidak memiliki informasi georeferensi yang kompatibel dengan GeoTrack.');
+        throw FormatException('Format belum didukung: $ext');
       }
 
-      // 2. Render initial raster image for map display
-      final renderedImgPath = p.join(targetDir.path, '${p.basenameWithoutExtension(savedFileName)}_p$pageIndex.png');
-      await GeoPdfService.renderPageToImage(
-        pdfPath: savedPath,
-        pageIndex: pageIndex,
-        outputPath: renderedImgPath,
+      // Parse vector features
+      final features = await VectorImportService.importVectorFile(
+        savedPath,
+        fileType: fileType,
       );
+      final totalCount =
+          features.markers.length +
+          features.polylines.length +
+          features.polygons.length;
+      final bounds = ImportedMapLayer.computeBoundsFromFeatures(features);
 
-      // 3. Create metadata model and save to SQLite
       final newLayer = ImportedMapLayer(
         projectId: _projectId,
         name: layerName,
         originalFileName: fileName,
         filePath: savedPath,
-        fileType: 'geopdf',
-        rendererType: 'geoPdf',
-        pageIndex: pageIndex,
-        crs: georef.crs,
-        renderedImagePath: renderedImgPath,
+        fileType: fileType,
+        rendererType: 'vector',
         fileSize: fileSize,
-        featureCount: 1,
+        featureCount: totalCount,
         opacity: 1.0,
         isVisible: true,
-        showAttributes: false,
-        bounds: georef.bounds,
+        showAttributes: true,
+        bounds: bounds,
         createdAt: DateTime.now(),
-        geoPdfGeoref: georef,
+        features: features,
         hasMissingFile: false,
       );
 
+      await validateProject?.call();
       final id = await _db.insertImportedLayer(newLayer);
+      persisted = true;
       final persistedLayer = newLayer.copyWith(id: id);
 
       final currentList = state.valueOrNull ?? [];
-      state = AsyncValue.data([persistedLayer, ...currentList.where((l) => l.id != id)]);
+      if (mounted) {
+        state = AsyncValue.data([
+          persistedLayer,
+          ...currentList.where((l) => l.id != id),
+        ]);
+      }
 
       return persistedLayer;
+    } catch (_) {
+      if (!persisted) {
+        for (final path in [savedPath, ?generatedImage]) {
+          try {
+            if (await File(path).exists()) await File(path).delete();
+          } catch (_) {}
+        }
+      }
+      rethrow;
     }
-
-    // Determine normalized vector file type
-    String fileType;
-    if (ext == '.kml') {
-      fileType = 'kml';
-    } else if (ext == '.kmz') {
-      fileType = 'kmz';
-    } else if (ext == '.geojson' || ext == '.json') {
-      fileType = 'geojson';
-    } else if (ext == '.zip') {
-      fileType = 'shp';
-    } else {
-      try {
-        savedFile.deleteSync();
-      } catch (_) {}
-      throw FormatException('Format belum didukung: $ext');
-    }
-
-    // Parse vector features
-    final features = await VectorImportService.importVectorFile(savedPath, fileType: fileType);
-    final totalCount = features.markers.length + features.polylines.length + features.polygons.length;
-    final bounds = ImportedMapLayer.computeBoundsFromFeatures(features);
-
-    final newLayer = ImportedMapLayer(
-      projectId: _projectId,
-      name: layerName,
-      originalFileName: fileName,
-      filePath: savedPath,
-      fileType: fileType,
-      rendererType: 'vector',
-      fileSize: fileSize,
-      featureCount: totalCount,
-      opacity: 1.0,
-      isVisible: true,
-      showAttributes: true,
-      bounds: bounds,
-      createdAt: DateTime.now(),
-      features: features,
-      hasMissingFile: false,
-    );
-
-    final id = await _db.insertImportedLayer(newLayer);
-    final persistedLayer = newLayer.copyWith(id: id);
-
-    final currentList = state.valueOrNull ?? [];
-    state = AsyncValue.data([persistedLayer, ...currentList.where((l) => l.id != id)]);
-
-    return persistedLayer;
   }
 
   /// Toggles visibility of a specific imported layer.
@@ -250,18 +327,25 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
 
     if (layer.isGeoPdf) {
       String? renderedPath = layer.renderedImagePath;
-      if (newVisibility && (renderedPath == null || !File(renderedPath).existsSync())) {
+      if (newVisibility &&
+          (renderedPath == null || !File(renderedPath).existsSync())) {
         try {
           final appDir = await getApplicationDocumentsDirectory();
           final safeBase = p.basenameWithoutExtension(layer.filePath);
-          final targetImg = p.join(appDir.path, 'imported_layers', '${safeBase}_p${layer.pageIndex ?? 0}.png');
+          final targetImg = p.join(
+            appDir.path,
+            'imported_layers',
+            '${safeBase}_p${layer.pageIndex ?? 0}.png',
+          );
           renderedPath = await GeoPdfService.renderPageToImage(
             pdfPath: layer.filePath,
             pageIndex: layer.pageIndex ?? 0,
             outputPath: targetImg,
           );
         } catch (e) {
-          debugPrint('[ImportedLayersNotifier] Error rendering GeoPDF on visibility toggle: $e');
+          debugPrint(
+            '[ImportedLayersNotifier] Error rendering GeoPDF on visibility toggle: $e',
+          );
         }
       }
 
@@ -281,9 +365,14 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
     MapVectorFeatures features = layer.features;
     if (newVisibility && features.isEmpty && !layer.hasMissingFile) {
       try {
-        features = await VectorImportService.importVectorFile(layer.filePath, fileType: layer.fileType);
+        features = await VectorImportService.importVectorFile(
+          layer.filePath,
+          fileType: layer.fileType,
+        );
       } catch (e) {
-        debugPrint('[ImportedLayersNotifier] Error on-demand parsing for layer ${layer.name}: $e');
+        debugPrint(
+          '[ImportedLayersNotifier] Error on-demand parsing for layer ${layer.name}: $e',
+        );
       }
     }
 
@@ -344,10 +433,7 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
     if (index == -1) return;
 
     final layer = currentList[index];
-    final updated = layer.copyWith(
-      color: color,
-      clearColor: color == null,
-    );
+    final updated = layer.copyWith(color: color, clearColor: color == null);
 
     await _db.updateImportedLayer(updated);
 
@@ -358,31 +444,66 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
 
   /// Deletes an imported layer from database and cleans up physical files.
   Future<void> deleteLayer(int id) async {
-    final currentList = state.valueOrNull;
-    if (currentList != null) {
-      final layer = currentList.firstWhere((l) => l.id == id, orElse: () => currentList.first);
+    final db = await _db.database;
+    final paths = await db.transaction((txn) async {
+      final rows = await txn.query(
+        'imported_layers',
+        where: 'id = ? AND project_id = ?',
+        whereArgs: [id, _projectId],
+      );
+      if (rows.isEmpty) return <String>[];
+      final layer = ImportedMapLayer.fromMap(rows.single);
+      final others = await txn.query(
+        'imported_layers',
+        columns: ['file_path', 'rendered_image_path'],
+        where: 'id != ?',
+        whereArgs: [id],
+      );
+      final candidates = {layer.filePath, ?layer.renderedImagePath};
+      final unshared = candidates
+          .where(
+            (path) => !others.any(
+              (row) =>
+                  row['file_path'] == path ||
+                  row['rendered_image_path'] == path,
+            ),
+          )
+          .toList();
+      await txn.delete(
+        'imported_layers',
+        where: 'id = ? AND project_id = ?',
+        whereArgs: [id, _projectId],
+      );
+      return unshared;
+    });
+    if (mounted) {
+      state = AsyncValue.data(
+        (state.valueOrNull ?? []).where((l) => l.id != id).toList(),
+      );
+    }
+    // Only application-owned, unreferenced copies may be removed. A cleanup
+    // failure leaves an orphan copy, never a dangling live layer or source loss.
+    if (paths.isNotEmpty) {
       try {
-        final f = File(layer.filePath);
-        if (f.existsSync()) {
-          f.deleteSync();
-        }
-        if (layer.renderedImagePath != null) {
-          final r = File(layer.renderedImagePath!);
-          if (r.existsSync()) {
-            r.deleteSync();
+        final owned = p.normalize(
+          p.absolute(
+            p.join(
+              (await getApplicationDocumentsDirectory()).path,
+              'imported_layers',
+            ),
+          ),
+        );
+        for (final path in paths) {
+          if (p.isWithin(owned, p.normalize(p.absolute(path))) &&
+              await File(path).exists()) {
+            await File(path).delete();
           }
         }
-      } catch (e) {
-        debugPrint('[ImportedLayersNotifier] Error deleting physical file: $e');
+      } catch (error) {
+        debugPrint(
+          '[ImportedLayers] Layer removed; unused copy retained: $error',
+        );
       }
-    }
-
-    await _db.deleteImportedLayerScoped(id, _projectId);
-
-    if (currentList != null) {
-      state = AsyncValue.data(currentList.where((l) => l.id != id).toList());
-    } else {
-      await loadLayers();
     }
   }
 
@@ -449,10 +570,15 @@ class ImportedLayersNotifier extends StateNotifier<AsyncValue<List<ImportedMapLa
 }
 
 final importedLayersProvider =
-    StateNotifierProvider<ImportedLayersNotifier, AsyncValue<List<ImportedMapLayer>>>((ref) {
-  final activeProjectId = ref.watch(activeProjectIdProvider);
-  return ImportedLayersNotifier(TrackDatabase.instance, activeProjectId);
-});
+    StateNotifierProvider<
+      ImportedLayersNotifier,
+      AsyncValue<List<ImportedMapLayer>>
+    >((ref) {
+      final activeProjectId = ref.watch(activeProjectIdProvider);
+      return ImportedLayersNotifier(TrackDatabase.instance, activeProjectId);
+    });
 
 /// Layer currently selected for focus or inspection.
-final selectedImportedLayerProvider = StateProvider<ImportedMapLayer?>((ref) => null);
+final selectedImportedLayerProvider = StateProvider<ImportedMapLayer?>(
+  (ref) => null,
+);

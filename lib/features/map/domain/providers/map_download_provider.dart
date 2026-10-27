@@ -6,6 +6,7 @@ import '../models/tile_source_config.dart';
 import '../services/map_download_service.dart';
 import 'basemap_provider.dart';
 import '../../../projects/domain/providers/project_providers.dart';
+import '../../../projects/domain/models/project.dart';
 
 class MapDownloadNotifier extends StateNotifier<OfflineDownloadJob?> {
   final Ref _ref;
@@ -22,7 +23,18 @@ class MapDownloadNotifier extends StateNotifier<OfflineDownloadJob?> {
     required int maxZoom,
     bool autoActivateOnComplete = true,
   }) async {
-    final projectId = _ref.read(activeProjectIdProvider);
+    final active = _ref.read(activeProjectProvider);
+    final project = active.valueOrNull;
+    if (active.isLoading ||
+        active.hasError ||
+        project == null ||
+        project.status == ProjectStatus.archived) {
+      throw StateError(
+        'Tunggu proyek aktif selesai dimuat sebelum mengunduh peta.',
+      );
+    }
+    final projectId = project.id;
+    final repository = _ref.read(projectRepositoryProvider);
     final jobId = 'dl_${DateTime.now().millisecondsSinceEpoch}';
 
     final job = OfflineDownloadJob(
@@ -43,18 +55,26 @@ class MapDownloadNotifier extends StateNotifier<OfflineDownloadJob?> {
 
     final resultMeta = await service.executeJob(
       job,
+      validateProject: () async {
+        final current = await repository.getProjectById(projectId);
+        if (current == null || current.status == ProjectStatus.archived) {
+          throw StateError(
+            'Proyek tujuan unduhan sudah dihapus atau diarsipkan.',
+          );
+        }
+      },
       onProgress: (updatedJob) {
-        state = updatedJob;
+        if (mounted) state = updatedJob;
       },
     );
 
-    if (resultMeta != null && autoActivateOnComplete) {
+    if (resultMeta != null &&
+        autoActivateOnComplete &&
+        _ref.read(activeProjectProvider).valueOrNull?.id == job.projectId) {
       // Register with BasemapProvider and activate
-      await _ref.read(basemapProvider.notifier).loadMbtiles(
-        resultMeta.filePath,
-        copyToAppStorage: false, // Already in /basemaps/
-        setAsActive: true,
-      );
+      await _ref
+          .read(basemapProvider.notifier)
+          .selectOfflineBasemap(resultMeta);
     }
 
     return resultMeta;
@@ -91,6 +111,7 @@ class MapDownloadNotifier extends StateNotifier<OfflineDownloadJob?> {
   }
 }
 
-final mapDownloadProvider = StateNotifierProvider<MapDownloadNotifier, OfflineDownloadJob?>((ref) {
-  return MapDownloadNotifier(ref);
-});
+final mapDownloadProvider =
+    StateNotifierProvider<MapDownloadNotifier, OfflineDownloadJob?>((ref) {
+      return MapDownloadNotifier(ref);
+    });

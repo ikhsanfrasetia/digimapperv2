@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:file_picker/file_picker.dart';
+import '../services/project_file_import.dart';
+import '../../../projects/domain/providers/project_providers.dart';
 import 'package:flutter_map/flutter_map.dart';
 import '../../domain/providers/layer_manager_provider.dart';
 import '../../domain/models/imported_map_layer.dart';
@@ -416,6 +416,31 @@ class LayerManagerSheet extends ConsumerWidget {
                             ),
                             const SizedBox(height: 10),
 
+                            FutureBuilder<String?>(
+                              future: basemapNotifier.legacyGlobalPath(),
+                              builder: (context, snapshot) {
+                                final path = snapshot.data;
+                                if (path == null ||
+                                    basemap.projectOfflineMaps.any(
+                                      (m) => m.filePath == path,
+                                    )) {
+                                  return const SizedBox.shrink();
+                                }
+                                return TextButton.icon(
+                                  icon: const Icon(Icons.add_link, size: 16),
+                                  label: const Text(
+                                    'Tambahkan peta lama ke proyek ini',
+                                    style: TextStyle(fontSize: 11),
+                                  ),
+                                  onPressed: () => pickProjectFile(
+                                    context,
+                                    ref,
+                                    mbtilesOnly: true,
+                                    existingPath: path,
+                                  ),
+                                );
+                              },
+                            ),
                             // List of Registered Offline MBTiles for this project
                             const Text(
                               'DAFTAR PETA OFFLINE PROYEK INI:',
@@ -893,7 +918,11 @@ class LayerManagerSheet extends ConsumerWidget {
     );
   }
 
-  Future<void> _confirmDeleteOfflineBasemap(BuildContext context, WidgetRef ref, OfflineBasemapMeta meta) async {
+  Future<void> _confirmDeleteOfflineBasemap(
+    BuildContext context,
+    WidgetRef ref,
+    OfflineBasemapMeta meta,
+  ) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -902,7 +931,13 @@ class LayerManagerSheet extends ConsumerWidget {
           borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: Color(0xFFE2E8F0)),
         ),
-        title: const Text('Hapus Peta Offline', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Hapus Peta Offline',
+          style: TextStyle(
+            color: Color(0xFF0F172A),
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         content: Text(
           'Apakah Anda yakin ingin menghapus peta offline "${meta.name}" (${meta.formattedFileSize})?',
           style: const TextStyle(color: Color(0xFF475569)),
@@ -910,7 +945,10 @@ class LayerManagerSheet extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal', style: TextStyle(color: Color(0xFF64748B))),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: Color(0xFF64748B)),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -925,15 +963,31 @@ class LayerManagerSheet extends ConsumerWidget {
       ),
     );
 
-    if (confirm == true) {
-      await ref.read(basemapProvider.notifier).deleteOfflineBasemap(meta.id);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFF10B981),
-            content: Text('Peta offline "${meta.name}" berhasil dihapus'),
-          ),
-        );
+    if (confirm == true && context.mounted) {
+      try {
+        final deleted = await ref
+            .read(basemapProvider.notifier)
+            .deleteOfflineBasemap(meta.id);
+        if (!deleted) {
+          throw StateError('Peta tidak ditemukan pada proyek aktif.');
+        }
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: const Color(0xFF10B981),
+              content: Text('Peta offline "${meta.name}" berhasil dihapus'),
+            ),
+          );
+        }
+      } catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: const Color(0xFFEF4444),
+              content: Text('Gagal menghapus peta: $error'),
+            ),
+          );
+        }
       }
     }
   }
@@ -1023,92 +1077,26 @@ class LayerManagerSheet extends ConsumerWidget {
   }
 
   Future<void> _pickAndLoadMbtiles(BuildContext context, WidgetRef ref) async {
-    final result = await FilePicker.pickFiles(type: FileType.any);
-    if (result != null && result.files.single.path != null) {
-      final path = result.files.single.path!;
-      final success = await ref.read(basemapProvider.notifier).loadMbtiles(path);
-      if (context.mounted) {
-        if (success) {
-          final state = ref.read(basemapProvider);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: const Color(0xFF10B981),
-              content: Text('Berhasil memuat Offline Basemap: "${state.activeMbtilesName}" (${state.formattedFileSize})'),
-            ),
-          );
-          // Close the sheet so the map, which moves to the file, is visible.
-          if (onZoomToLayer != null) Navigator.pop(context);
-        } else {
-          final err = ref.read(basemapProvider).errorMessage ?? 'Format file MBTiles tidak valid atau korup';
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: const Color(0xFFEF4444),
-              content: Text(err),
-            ),
-          );
-        }
-      }
+    final result = await pickProjectFile(context, ref, mbtilesOnly: true);
+    if (result != null &&
+        context.mounted &&
+        ref.read(activeProjectProvider).valueOrNull?.id == result.project.id &&
+        onZoomToLayer != null) {
+      Navigator.pop(context);
     }
   }
 
   Future<void> _pickAndImportFile(BuildContext context, WidgetRef ref) async {
-    final result = await FilePicker.pickFiles(type: FileType.any);
-    if (result != null && result.files.single.path != null) {
-      final path = result.files.single.path!;
-      if (path.toLowerCase().endsWith('.mbtiles')) {
-        final success = await ref.read(basemapProvider.notifier).loadMbtiles(path);
-        if (context.mounted) {
-          if (success) {
-            final state = ref.read(basemapProvider);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                backgroundColor: const Color(0xFF10B981),
-                content: Text('Berhasil memuat Offline Basemap: "${state.activeMbtilesName}" (${state.formattedFileSize})'),
-              ),
-            );
-            if (onZoomToLayer != null) Navigator.pop(context);
-          } else {
-            final err = ref.read(basemapProvider).errorMessage ?? 'Format file MBTiles tidak valid atau korup';
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                backgroundColor: const Color(0xFFEF4444),
-                content: Text(err),
-              ),
-            );
-          }
-        }
-        return;
-      }
-
-      try {
-        final layer = await ref.read(importedLayersProvider.notifier).importFile(path);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: const Color(0xFF10B981),
-              content: Text('Berhasil mengimpor "${layer.name}" (${layer.totalFeatureCount} fitur)!'),
-            ),
-          );
-          // Take the user straight to the imported data: close the sheet and
-          // move the map to the layer, so they do not have to search for it.
-          if (onZoomToLayer != null && layer.bounds != null) {
-            Navigator.pop(context);
-            onZoomToLayer!(layer);
-          }
-        }
-      } catch (e) {
-        if (context.mounted) {
-          final msg = e is FormatException
-              ? e.message
-              : (e is FileSystemException ? e.message : 'File tidak valid atau format belum didukung');
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: const Color(0xFFEF4444),
-              content: Text('Gagal import: $msg'),
-            ),
-          );
-        }
-      }
+    final result = await pickProjectFile(context, ref);
+    if (result == null ||
+        !context.mounted ||
+        ref.read(activeProjectProvider).valueOrNull?.id != result.project.id) {
+      return;
+    }
+    if (onZoomToLayer != null &&
+        (result.basemap != null || result.layer?.bounds != null)) {
+      Navigator.pop(context);
+      if (result.layer != null) onZoomToLayer!(result.layer!);
     }
   }
 

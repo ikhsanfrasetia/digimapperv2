@@ -69,7 +69,7 @@ class LicenseModel {
       'FEATURE_MAP_VIEW',
       'FEATURE_POINT_SURVEY',
       'FEATURE_TRACK_RECORD',
-      'FEATURE_OFFLINE_STORAGE'
+      'FEATURE_OFFLINE_STORAGE',
     ],
     this.issuedAt,
     this.startsAt,
@@ -79,9 +79,19 @@ class LicenseModel {
 
   /// Checks whether the license is currently valid (Active and not expired by date).
   bool get isValid {
+    return isValidAt(DateTime.now());
+  }
+
+  bool get isTrial => type.toUpperCase() == 'TRIAL';
+
+  bool isExpiredAt(DateTime now) =>
+      expiresAt != null && !now.isBefore(expiresAt!);
+
+  bool isValidAt(DateTime now) {
     if (status != LicenseStatus.active) return false;
+    if (isTrial && expiresAt == null) return false;
     if (expiresAt == null) return true;
-    return DateTime.now().isBefore(expiresAt!);
+    return now.isBefore(expiresAt!);
   }
 
   /// Calculates remaining days before expiration.
@@ -91,7 +101,9 @@ class LicenseModel {
     return diff < 0 ? 0 : diff;
   }
 
-  factory LicenseModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> snapshot) {
+  factory LicenseModel.fromFirestore(
+    DocumentSnapshot<Map<String, dynamic>> snapshot,
+  ) {
     final data = snapshot.data() ?? {};
     return LicenseModel.fromMap(snapshot.id, data);
   }
@@ -126,7 +138,7 @@ class LicenseModel {
               'FEATURE_MAP_VIEW',
               'FEATURE_POINT_SURVEY',
               'FEATURE_TRACK_RECORD',
-              'FEATURE_OFFLINE_STORAGE'
+              'FEATURE_OFFLINE_STORAGE',
             ],
       issuedAt: parseTimestamp(map['issuedAt']),
       startsAt: parseTimestamp(map['startsAt']),

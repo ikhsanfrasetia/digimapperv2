@@ -4,7 +4,10 @@ import '../../domain/providers/tracking_providers.dart';
 
 /// Tells the user why tracking could not start and offers the settings page
 /// where the missing prerequisite can be fixed.
-void showTrackingStartFailure(BuildContext context, TrackingStartResult result) {
+void showTrackingStartFailure(
+  BuildContext context,
+  TrackingStartResult result,
+) {
   final message = result.message;
   if (message == null) return;
 
@@ -25,6 +28,7 @@ void showTrackingStartFailure(BuildContext context, TrackingStartResult result) 
         onPressed: Geolocator.openAppSettings,
       );
     case TrackingStartFailure.serviceStartFailed:
+    case TrackingStartFailure.trialAccessDenied:
     case null:
       action = null;
   }

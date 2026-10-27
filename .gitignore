@@ -59,6 +59,9 @@ dataset/curated/palm_dataset_v1.0.0/annotations/*
 !dataset/curated/palm_dataset_v1.0.0/annotations/.gitkeep
 # Ultralytics runs
 runs/
+dataset/curated/palm_dataset_v1.0.0/runs/
+dataset/curated/palm_dataset_v1.0.0/models/
+/yolov8n.pt
 
 # Android Signing Keys & Credentials
 key.properties

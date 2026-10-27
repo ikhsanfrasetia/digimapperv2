@@ -1,146 +1,173 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import '../models/offline_basemap_meta.dart';
 
 class OfflineBasemapRegistry {
   static const String _indexFileName = 'basemap_meta_index.json';
+  static final Map<String, Future<void>> _queues = {};
   final String? baseDirectoryPath;
-
   OfflineBasemapRegistry({this.baseDirectoryPath});
-
   static final OfflineBasemapRegistry instance = OfflineBasemapRegistry();
 
   Future<File> _getIndexFile() async {
-    if (baseDirectoryPath != null) {
-      final dir = Directory(baseDirectoryPath!);
-      if (!dir.existsSync()) {
-        dir.createSync(recursive: true);
-      }
-      return File(p.join(dir.path, _indexFileName));
-    }
+    final path =
+        baseDirectoryPath ??
+        p.join((await getApplicationDocumentsDirectory()).path, 'basemaps');
+    final directory = Directory(path);
+    await directory.create(recursive: true);
+    return File(p.join(path, _indexFileName));
+  }
 
+  Future<T> _locked<T>(Future<T> Function(File) operation) async {
+    final file = await _getIndexFile();
+    final key = p.normalize(p.absolute(file.path));
+    final previous = _queues[key] ?? Future<void>.value();
+    final release = Completer<void>();
+    _queues[key] = release.future;
+    await previous;
     try {
-      final appDir = await getApplicationDocumentsDirectory();
-      final basemapsDir = Directory(p.join(appDir.path, 'basemaps'));
-      if (!basemapsDir.existsSync()) {
-        basemapsDir.createSync(recursive: true);
+      // Recover an interrupted replacement before serving readers or writers.
+      final backup = File('${file.path}.bak');
+      if (!await file.exists() && await backup.exists()) {
+        await backup.rename(file.path);
       }
-      return File(p.join(basemapsDir.path, _indexFileName));
-    } catch (_) {
-      final tempDir = Directory.systemTemp;
-      final basemapsDir = Directory(p.join(tempDir.path, 'digimapper_basemaps'));
-      if (!basemapsDir.existsSync()) {
-        basemapsDir.createSync(recursive: true);
-      }
-      return File(p.join(basemapsDir.path, _indexFileName));
+      return await operation(file);
+    } finally {
+      release.complete();
+      if (identical(_queues[key], release.future)) _queues.remove(key);
     }
   }
 
-  /// Initializes the registry if needed.
+  Future<List<OfflineBasemapMeta>> _read(File file) async {
+    if (!await file.exists()) return [];
+    final raw = await file.readAsString();
+    if (raw.trim().isEmpty) {
+      throw const FormatException('Index peta offline kosong/rusak.');
+    }
+    final json = jsonDecode(raw);
+    if (json is! List) {
+      throw const FormatException('Index peta offline tidak valid.');
+    }
+    // Fail closed on malformed entries; never replace a damaged index with []
+    // or lose missing-file references during an unrelated write.
+    return json
+        .map(
+          (item) => OfflineBasemapMeta.fromJson(
+            Map<String, dynamic>.from(item as Map),
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> _write(File file, List<OfflineBasemapMeta> entries) async {
+    final temporary = File('${file.path}.tmp');
+    final backup = File('${file.path}.bak');
+    await temporary.writeAsString(
+      jsonEncode(entries.map((m) => m.toJson()).toList()),
+      flush: true,
+    );
+    if (await backup.exists()) await backup.delete();
+    final hadOriginal = await file.exists();
+    if (hadOriginal) await file.rename(backup.path);
+    try {
+      await temporary.rename(file.path);
+    } catch (_) {
+      if (hadOriginal && await backup.exists()) await backup.rename(file.path);
+      rethrow;
+    }
+    // Replacement succeeded. A leftover backup is harmless and recoverable.
+    try {
+      if (await backup.exists()) await backup.delete();
+    } catch (_) {}
+  }
+
   Future<void> init() async {
     await _getIndexFile();
   }
 
-  /// Loads all registered offline basemaps from the JSON index file.
-  Future<List<OfflineBasemapMeta>> loadAll() async {
-    try {
-      final file = await _getIndexFile();
-      if (!file.existsSync()) return [];
+  Future<List<OfflineBasemapMeta>> loadAll() => _locked((file) async {
+    final all = await _read(file);
+    return all.where((m) => File(m.filePath).existsSync()).toList();
+  });
 
-      final content = await file.readAsString();
-      if (content.trim().isEmpty) return [];
+  Future<List<OfflineBasemapMeta>> loadByProject(String projectId) async =>
+      (await loadAll()).where((m) => m.projectId == projectId).toList();
+  Future<List<OfflineBasemapMeta>> getByProject(String projectId) =>
+      loadByProject(projectId);
+  Future<OfflineBasemapMeta?> getById(String id) async =>
+      (await loadAll()).where((m) => m.id == id).firstOrNull;
 
-      final List<dynamic> jsonList = jsonDecode(content);
-      final List<OfflineBasemapMeta> result = [];
-
-      for (final item in jsonList) {
-        try {
-          final meta = OfflineBasemapMeta.fromJson(item as Map<String, dynamic>);
-          if (File(meta.filePath).existsSync()) {
-            result.add(meta);
-          }
-        } catch (e) {
-          debugPrint('[OfflineBasemapRegistry] Skipping corrupted entry: $e');
-        }
-      }
-      return result;
-    } catch (e) {
-      debugPrint('[OfflineBasemapRegistry] Error loading registry index: $e');
-      return [];
+  Future<void> save(OfflineBasemapMeta meta) => _locked((file) async {
+    final all = await _read(file);
+    final collision = all
+        .where((m) => m.id == meta.id && m.projectId != meta.projectId)
+        .firstOrNull;
+    if (collision != null) {
+      throw StateError('ID peta sudah dimiliki proyek lain.');
     }
-  }
+    final path = p.normalize(p.absolute(meta.filePath));
+    final existing = all
+        .where(
+          (m) =>
+              m.projectId == meta.projectId &&
+              p.equals(p.normalize(p.absolute(m.filePath)), path),
+        )
+        .firstOrNull;
+    // Selecting/linking an existing path must retain its download identity.
+    final entry = existing == null
+        ? meta
+        : meta.copyWith(id: existing.id, createdAt: existing.createdAt);
+    await _write(file, [
+      entry,
+      ...all.where((m) => m.id != entry.id && m.id != meta.id),
+    ]);
+  });
 
-  /// Loads offline basemaps strictly associated with [projectId].
-  Future<List<OfflineBasemapMeta>> loadByProject(String projectId) async {
-    final all = await loadAll();
-    return all.where((m) => m.projectId == projectId).toList();
-  }
-
-  /// Alias for loadByProject
-  Future<List<OfflineBasemapMeta>> getByProject(String projectId) => loadByProject(projectId);
-
-  /// Finds an offline basemap by its ID.
-  Future<OfflineBasemapMeta?> getById(String id) async {
-    final all = await loadAll();
-    return all.where((m) => m.id == id).firstOrNull;
-  }
-
-  /// Saves or updates an offline basemap in the registry index.
-  Future<void> save(OfflineBasemapMeta meta) async {
-    try {
-      final all = await loadAll();
-      final updated = [
-        meta,
-        ...all.where((m) => m.id != meta.id),
-      ];
-
-      final file = await _getIndexFile();
-      final jsonStr = jsonEncode(updated.map((m) => m.toJson()).toList());
-      await file.writeAsString(jsonStr, flush: true);
-    } catch (e) {
-      debugPrint('[OfflineBasemapRegistry] Error saving basemap meta: $e');
-    }
-  }
-
-  /// Alias for save
   Future<void> register(OfflineBasemapMeta meta) => save(meta);
 
-  /// Deletes an offline basemap from registry and removes its .mbtiles file from disk.
-  Future<bool> delete(String id) async {
-    try {
-      final all = await loadAll();
-      final target = all.where((m) => m.id == id).firstOrNull;
-
-      if (target != null) {
-        final targetFile = File(target.filePath);
-        if (targetFile.existsSync()) {
-          try {
-            targetFile.deleteSync();
-          } catch (_) {}
+  /// Removing metadata can be used for compensation without deleting its file.
+  Future<bool> delete(String id, {String? projectId, bool deleteFile = true}) =>
+      _locked((file) async {
+        final all = await _read(file);
+        final target = all
+            .where(
+              (m) =>
+                  m.id == id && (projectId == null || m.projectId == projectId),
+            )
+            .firstOrNull;
+        if (target == null) return false;
+        final remaining = all.where((m) => m.id != target.id).toList();
+        final path = p.normalize(p.absolute(target.filePath));
+        final shared = remaining.any(
+          (m) => p.equals(p.normalize(p.absolute(m.filePath)), path),
+        );
+        final managed = p.isWithin(
+          p.normalize(p.absolute(file.parent.path)),
+          path,
+        );
+        await _write(file, remaining);
+        try {
+          if (deleteFile && managed && !shared && await File(path).exists()) {
+            await File(path).delete();
+          }
+        } catch (_) {
+          await _write(file, all);
+          rethrow;
         }
-      }
+        return true;
+      });
 
-      final filtered = all.where((m) => m.id != id).toList();
-      final file = await _getIndexFile();
-      final jsonStr = jsonEncode(filtered.map((m) => m.toJson()).toList());
-      await file.writeAsString(jsonStr, flush: true);
-      return true;
-    } catch (e) {
-      debugPrint('[OfflineBasemapRegistry] Error deleting basemap $id: $e');
-      return false;
-    }
-  }
-
-  /// Alias for delete
   Future<bool> deleteBasemap(String id) => delete(id);
-
-  // Static helpers via default instance
   static Future<List<OfflineBasemapMeta>> staticLoadAll() => instance.loadAll();
-  static Future<List<OfflineBasemapMeta>> staticLoadByProject(String projectId) => instance.loadByProject(projectId);
-  static Future<OfflineBasemapMeta?> staticGetById(String id) => instance.getById(id);
-  static Future<void> staticSave(OfflineBasemapMeta meta) => instance.save(meta);
+  static Future<List<OfflineBasemapMeta>> staticLoadByProject(
+    String projectId,
+  ) => instance.loadByProject(projectId);
+  static Future<OfflineBasemapMeta?> staticGetById(String id) =>
+      instance.getById(id);
+  static Future<void> staticSave(OfflineBasemapMeta meta) =>
+      instance.save(meta);
   static Future<bool> staticDelete(String id) => instance.delete(id);
 }

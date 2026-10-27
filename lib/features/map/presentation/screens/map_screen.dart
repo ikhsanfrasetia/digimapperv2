@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:file_picker/file_picker.dart';
+import '../services/project_file_import.dart';
+import '../../../projects/domain/providers/project_providers.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geotrack/features/map/data/mbtiles_reader.dart';
 import 'package:geotrack/features/map/presentation/widgets/fallback_tile_provider.dart';
@@ -406,72 +407,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   Future<void> _pickMap() async {
-    final result = await FilePicker.pickFiles(type: FileType.any);
-
-    if (result != null) {
-      final file = result.files.single;
-      final path = file.path;
-      if (path == null) return;
-
-      if (path.endsWith('.mbtiles')) {
-        final success = await ref.read(basemapProvider.notifier).loadMbtiles(path);
-        if (success) {
-          final basemap = ref.read(basemapProvider);
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Berhasil memuat Offline Basemap: ${basemap.activeMbtilesName}'),
-                backgroundColor: Colors.teal,
-              ),
-            );
-          }
-        } else {
-          if (mounted) {
-            final err = ref.read(basemapProvider).errorMessage ?? 'Gagal memuat MBTiles';
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(err),
-                backgroundColor: Colors.redAccent,
-              ),
-            );
-          }
-        }
-      } else if (path.endsWith('.kml') ||
-          path.endsWith('.kmz') ||
-          path.endsWith('.geojson') ||
-          path.endsWith('.json') ||
-          path.endsWith('.pdf') ||
-          path.endsWith('.zip')) {
-        try {
-          final imported = await ref.read(importedLayersProvider.notifier).importFile(path);
-          _zoomToImportedLayer(imported);
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Berhasil memuat layer: ${imported.name}'),
-                backgroundColor: Colors.teal,
-              ),
-            );
-          }
-        } catch (e) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Gagal memuat layer: $e'),
-                backgroundColor: Colors.redAccent,
-              ),
-            );
-          }
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Unsupported file format. Use .mbtiles, .kml, .kmz, .geojson, .pdf, or .zip'),
-            ),
-          );
-        }
-      }
+    final result = await pickProjectFile(context, ref);
+    if (result != null &&
+        mounted &&
+        ref.read(activeProjectProvider).valueOrNull?.id == result.project.id &&
+        result.layer != null) {
+      _zoomToImportedLayer(result.layer!);
     }
   }
 

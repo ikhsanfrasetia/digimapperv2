@@ -9,6 +9,7 @@ import 'features/gnss/presentation/screens/gnss_dashboard_screen.dart';
 import 'features/settings/presentation/screens/settings_screen.dart';
 import 'features/auth/domain/services/device_identity_service.dart';
 import 'features/splash/presentation/screens/splash_screen.dart';
+import 'features/auth/presentation/widgets/trial_access_boundary.dart';
 import 'features/tracking/domain/services/background_tracking_service.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -31,6 +32,7 @@ class DigiMapperApp extends StatelessWidget {
       title: 'DigiMapper',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
+      builder: (context, child) => TrialAccessBoundary(child: child!),
       home: const DigiMapperSplashScreen(),
     );
   }
@@ -167,9 +169,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
-          border: Border(
-            top: BorderSide(color: Color(0xFFE2E8F0), width: 1),
-          ),
+          border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1)),
         ),
         child: NavigationBar(
           height: 64,

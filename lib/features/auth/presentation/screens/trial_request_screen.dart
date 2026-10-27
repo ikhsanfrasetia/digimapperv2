@@ -23,6 +23,8 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
 
   bool _isLoading = false;
   String? _errorMessage;
+  String? _retryRejectedRequestId;
+  TrialRequest? _submittedRequest;
 
   @override
   void dispose() {
@@ -42,7 +44,7 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
     // authStateProvider → appGateStatusProvider rebuild → widget disposal.
     final authRepo = ref.read(authRepositoryProvider);
     final trialRepo = ref.read(trialRequestRepositoryProvider);
-    final fallbackUser = ref.read(authStateProvider).value;
+    final fallbackUser = ref.read(authStateProvider).valueOrNull;
 
     // Capture form values before any async gap (widget may dispose)
     final customerName = _customerNameController.text.trim();
@@ -78,7 +80,8 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
       debugPrint('[TRIAL_DEBUG] step=auth_verified');
 
       debugPrint('[TRIAL_DEBUG] step=before_request_id');
-      final reqId = 'req_${DateTime.now().millisecondsSinceEpoch}_${authUser.uid.substring(0, 6)}';
+      final reqId =
+          'req_${DateTime.now().millisecondsSinceEpoch}_${authUser.uid.substring(0, 6)}';
       debugPrint('[TRIAL_DEBUG] step=after_request_id requestId=$reqId');
 
       debugPrint('[TRIAL_DEBUG] step=before_device_identity');
@@ -86,15 +89,27 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
       try {
         debugPrint('[TRIAL_DEBUG] before getInstallationId');
         installationId = await DeviceIdentityService.getInstallationId()
-            .timeout(const Duration(seconds: 6), onTimeout: () {
-          debugPrint('[TRIAL_DEBUG] installationId CALL-SITE TIMEOUT (6s)');
-          throw TimeoutException('DeviceIdentityService call-site timeout', const Duration(seconds: 6));
-        });
+            .timeout(
+              const Duration(seconds: 6),
+              onTimeout: () {
+                debugPrint(
+                  '[TRIAL_DEBUG] installationId CALL-SITE TIMEOUT (6s)',
+                );
+                throw TimeoutException(
+                  'DeviceIdentityService call-site timeout',
+                  const Duration(seconds: 6),
+                );
+              },
+            );
         debugPrint('[TRIAL_DEBUG] after getInstallationId');
-        debugPrint('[TRIAL_DEBUG] step=after_device_identity installationId=$installationId');
+        debugPrint(
+          '[TRIAL_DEBUG] step=after_device_identity installationId=$installationId',
+        );
       } on TimeoutException catch (e) {
         debugPrint('[TRIAL_DEBUG] installationId ERROR: TimeoutException $e');
-        throw Exception('Penyimpanan identitas perangkat timeout. Silakan restart aplikasi dan coba lagi.');
+        throw Exception(
+          'Penyimpanan identitas perangkat timeout. Silakan restart aplikasi dan coba lagi.',
+        );
       } catch (e) {
         debugPrint('[TRIAL_DEBUG] installationId ERROR: ${e.runtimeType} $e');
         rethrow;
@@ -126,6 +141,10 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
       debugPrint('[TRIAL_DEBUG] step=repository_called');
 
       if (mounted) {
+        setState(() {
+          _submittedRequest = request;
+          _retryRejectedRequestId = null;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('✅ Permohonan lisensi trial berhasil diajukan!'),
@@ -134,8 +153,12 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
         );
       }
     } catch (e, stackTrace) {
-      debugPrint('[TRIAL_DEBUG] CATCH: mounted=$mounted error=${e.runtimeType}: $e');
-      debugPrint('[TRIAL_DEBUG] CATCH stackTrace: ${stackTrace.toString().split('\n').take(3).join(' | ')}');
+      debugPrint(
+        '[TRIAL_DEBUG] CATCH: mounted=$mounted error=${e.runtimeType}: $e',
+      );
+      debugPrint(
+        '[TRIAL_DEBUG] CATCH stackTrace: ${stackTrace.toString().split('\n').take(3).join(' | ')}',
+      );
       if (!mounted) return;
       setState(() {
         _errorMessage = e.toString().replaceAll('Exception: ', '');
@@ -153,6 +176,8 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
   @override
   Widget build(BuildContext context) {
     final trialRequestAsync = ref.watch(currentTrialRequestProvider);
+    final expired =
+        ref.watch(appGateStatusProvider) == AppGateStatus.trialExpired;
 
     return Scaffold(
       backgroundColor: const Color(0xFFFFFFFF),
@@ -192,13 +217,38 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
             ),
           ),
           data: (trialRequest) {
-            if (trialRequest != null && trialRequest.status == 'PENDING_APPROVAL') {
+            if (trialRequest?.requestId == _submittedRequest?.requestId) {
+              _submittedRequest = null;
+            }
+            // Keep pending visible while Firestore acknowledges the new write.
+            if (_submittedRequest != null &&
+                trialRequest?.requestId != _submittedRequest!.requestId) {
+              return _buildPendingStatusView(_submittedRequest!);
+            }
+            if (trialRequest != null &&
+                trialRequest.status == 'PENDING_APPROVAL') {
               return _buildPendingStatusView(trialRequest);
             }
-            if (trialRequest != null && trialRequest.status == 'REJECTED') {
+            if (trialRequest != null &&
+                trialRequest.status == 'REJECTED' &&
+                _retryRejectedRequestId != trialRequest.requestId) {
               return _buildRejectedStatusView(trialRequest);
             }
-            return _buildRequestFormView();
+            return Column(
+              children: [
+                if (expired)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Masa trial telah berakhir. Ajukan permohonan trial baru. '
+                      'Aplikasi dapat digunakan kembali setelah disetujui '
+                      'dan lisensi baru aktif. Data lama tetap tersimpan.',
+                      style: TextStyle(color: Color(0xFFB91C1C)),
+                    ),
+                  ),
+                Expanded(child: _buildRequestFormView()),
+              ],
+            );
           },
         ),
       ),
@@ -254,7 +304,11 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
               const Text(
                 'Permohonan lisensi trial Anda telah diterima oleh sistem dan sedang menunggu persetujuan administrator.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13.5, color: Color(0xFF64748B), height: 1.5),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: Color(0xFF64748B),
+                  height: 1.5,
+                ),
               ),
               const SizedBox(height: 24),
 
@@ -273,7 +327,10 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                     _detailRow('Perusahaan', request.customerName),
                     _detailRow('Estate / Lokasi', request.estateName),
                     _detailRow('Nama Pemohon', request.contactPerson),
-                    _detailRow('Durasi Diajukan', '${request.requestedDurationDays} Hari'),
+                    _detailRow(
+                      'Durasi Diajukan',
+                      '${request.requestedDurationDays} Hari',
+                    ),
                     _detailRow('Status Notifikasi', request.notificationStatus),
                   ],
                 ),
@@ -284,7 +341,9 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 decoration: BoxDecoration(
                   color: const Color(0xFF3B82F6).withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF3B82F6).withValues(alpha: 0.4)),
+                  border: Border.all(
+                    color: const Color(0xFF3B82F6).withValues(alpha: 0.4),
+                  ),
                 ),
                 child: const Row(
                   children: [
@@ -293,7 +352,10 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                     Expanded(
                       child: Text(
                         'Status diperbarui otomatis saat admin menyetujui permohonan.',
-                        style: TextStyle(color: Color(0xFF1D4ED8), fontSize: 12),
+                        style: TextStyle(
+                          color: Color(0xFF1D4ED8),
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
@@ -348,12 +410,18 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
               Text(
                 'Alasan: ${request.rejectionReason ?? 'Permohonan ditolak oleh Administrator.'}',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13.5, color: Color(0xFFB91C1C), height: 1.4),
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: Color(0xFFB91C1C),
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 28),
               ElevatedButton(
                 onPressed: () {
-                  setState(() {});
+                  setState(() {
+                    _retryRejectedRequestId = request.requestId;
+                  });
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF10B981),
@@ -375,7 +443,7 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
   }
 
   Widget _buildRequestFormView() {
-    final authUser = ref.watch(authStateProvider).value;
+    final authUser = ref.watch(authStateProvider).valueOrNull;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -398,7 +466,11 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 const SizedBox(height: 6),
                 const Text(
                   'Lengkapi informasi perusahaan & kebutuhan pemetaan GIS Anda untuk mendapatkan akses lisensi DigiMapper.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF64748B),
+                    height: 1.4,
+                  ),
                 ),
                 const SizedBox(height: 20),
 
@@ -408,11 +480,16 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                     decoration: BoxDecoration(
                       color: const Color(0xFFEF4444).withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.4)),
+                      border: Border.all(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.4),
+                      ),
                     ),
                     child: Text(
                       _errorMessage!,
-                      style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12.5),
+                      style: const TextStyle(
+                        color: Color(0xFFB91C1C),
+                        fontSize: 12.5,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -421,82 +498,154 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 // Nama Perusahaan / Customer
                 const Text(
                   'NAMA PERUSAHAAN / CUSTOMER',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.8,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _customerNameController,
-                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
-                  decoration: _inputDecoration(hint: 'PT Sawit Makmur Lestari', icon: Icons.business_outlined),
-                  validator: (val) => (val == null || val.trim().length < 2) ? 'Nama perusahaan wajib diisi' : null,
+                  style: const TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 14,
+                  ),
+                  decoration: _inputDecoration(
+                    hint: 'PT Sawit Makmur Lestari',
+                    icon: Icons.business_outlined,
+                  ),
+                  validator: (val) => (val == null || val.trim().length < 2)
+                      ? 'Nama perusahaan wajib diisi'
+                      : null,
                 ),
                 const SizedBox(height: 16),
 
                 // Estate / Lokasi
                 const Text(
                   'ESTATE / LOKASI PERKEBUNAN',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.8,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _estateNameController,
-                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
-                  decoration: _inputDecoration(hint: 'Estate Bangun Bandar (Opsional)', icon: Icons.location_on_outlined),
+                  style: const TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 14,
+                  ),
+                  decoration: _inputDecoration(
+                    hint: 'Estate Bangun Bandar (Opsional)',
+                    icon: Icons.location_on_outlined,
+                  ),
                 ),
                 const SizedBox(height: 16),
 
                 // Nama Kontak
                 const Text(
                   'NAMA KONTAK / SURVEYOR',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.8,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _contactPersonController,
-                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
-                  decoration: _inputDecoration(hint: 'Nama Lengkap Kontak', icon: Icons.person_outline),
-                  validator: (val) => (val == null || val.trim().isEmpty) ? 'Nama kontak wajib diisi' : null,
+                  style: const TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 14,
+                  ),
+                  decoration: _inputDecoration(
+                    hint: 'Nama Lengkap Kontak',
+                    icon: Icons.person_outline,
+                  ),
+                  validator: (val) => (val == null || val.trim().isEmpty)
+                      ? 'Nama kontak wajib diisi'
+                      : null,
                 ),
                 const SizedBox(height: 16),
 
                 // No Telepon
                 const Text(
                   'NO. TELEPON / WHATSAPP',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.8,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _contactPhoneController,
                   keyboardType: TextInputType.phone,
-                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
-                  decoration: _inputDecoration(hint: '+628123456789', icon: Icons.phone_outlined),
-                  validator: (val) => (val == null || val.trim().length < 8) ? 'Nomor telepon wajib diisi' : null,
+                  style: const TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 14,
+                  ),
+                  decoration: _inputDecoration(
+                    hint: '+628123456789',
+                    icon: Icons.phone_outlined,
+                  ),
+                  validator: (val) => (val == null || val.trim().length < 8)
+                      ? 'Nomor telepon wajib diisi'
+                      : null,
                 ),
                 const SizedBox(height: 16),
 
                 // Tujuan Penggunaan
                 const Text(
                   'TUJUAN PENGGUNAAN GIS',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.8,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _purposeController,
                   maxLines: 3,
-                  style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
-                  decoration: _inputDecoration(hint: 'Pemetaan blok sawit, tracking rute batas kebun, dan sensus lapangan...', icon: Icons.description_outlined),
-                  validator: (val) => (val == null || val.trim().length < 5) ? 'Tujuan penggunaan minimal 5 karakter' : null,
+                  style: const TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 14,
+                  ),
+                  decoration: _inputDecoration(
+                    hint:
+                        'Pemetaan blok sawit, tracking rute batas kebun, dan sensus lapangan...',
+                    icon: Icons.description_outlined,
+                  ),
+                  validator: (val) => (val == null || val.trim().length < 5)
+                      ? 'Tujuan penggunaan minimal 5 karakter'
+                      : null,
                 ),
                 const SizedBox(height: 16),
 
                 // Durasi
                 const Text(
                   'DURASI LISENSI TRIAL',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.8),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.8,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(10),
@@ -508,12 +657,27 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                       dropdownColor: const Color(0xFFF8FAFC),
                       iconEnabledColor: const Color(0xFF64748B),
                       isExpanded: true,
-                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
+                      style: const TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 14,
+                      ),
                       items: const [
-                        DropdownMenuItem(value: 14, child: Text('14 Hari (Evaluasi Cepat)')),
-                        DropdownMenuItem(value: 30, child: Text('30 Hari (Default Pilot Project)')),
-                        DropdownMenuItem(value: 60, child: Text('60 Hari (Survey Musiman)')),
-                        DropdownMenuItem(value: 90, child: Text('90 Hari (Maksimal Trial)')),
+                        DropdownMenuItem(
+                          value: 14,
+                          child: Text('14 Hari (Evaluasi Cepat)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 30,
+                          child: Text('30 Hari (Default Pilot Project)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 60,
+                          child: Text('60 Hari (Survey Musiman)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 90,
+                          child: Text('90 Hari (Maksimal Trial)'),
+                        ),
                       ],
                       onChanged: (val) {
                         if (val != null) {
@@ -543,18 +707,27 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                       ? const SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
                         )
                       : const Text(
                           'Kirim Permohonan Lisensi',
-                          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                 ),
                 const SizedBox(height: 16),
                 Center(
                   child: Text(
                     'Akun terverifikasi: ${authUser?.email ?? ''}',
-                    style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
@@ -581,7 +754,11 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                color: Color(0xFF0F172A),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

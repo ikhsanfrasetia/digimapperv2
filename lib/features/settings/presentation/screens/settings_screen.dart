@@ -69,8 +69,8 @@ class SettingsScreen extends ConsumerWidget {
             const _SectionHeader(title: 'AKUN & LISENSI DIGIMAPPER'),
             Consumer(
               builder: (context, ref, _) {
-                final authUser = ref.watch(authStateProvider).value;
-                final license = ref.watch(currentLicenseProvider).value;
+                final authUser = ref.watch(authStateProvider).valueOrNull;
+                final license = ref.watch(currentLicenseProvider).valueOrNull;
                 ref.watch(installationIdProvider);
 
                 final email = authUser?.email ?? 'Tidak terhubung';
@@ -455,7 +455,7 @@ class SettingsScreen extends ConsumerWidget {
             // LOGOUT BUTTON
             Consumer(
               builder: (context, ref, _) {
-                final authUser = ref.watch(authStateProvider).value;
+                final authUser = ref.watch(authStateProvider).valueOrNull;
                 if (authUser == null) return const SizedBox.shrink();
 
                 return Container(

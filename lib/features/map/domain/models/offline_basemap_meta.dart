@@ -7,7 +7,10 @@ class OfflineBasemapMeta {
   final String name;
   final String source;
   final String filePath;
-  final LatLngBounds bounds;
+
+  /// Original import path is provenance, not ownership or deletion permission.
+  final String? importedFromPath;
+  final LatLngBounds? bounds;
   final int minZoom;
   final int maxZoom;
   final int tileCount;
@@ -22,6 +25,7 @@ class OfflineBasemapMeta {
     required this.name,
     required this.source,
     required this.filePath,
+    this.importedFromPath,
     required this.bounds,
     required this.minZoom,
     required this.maxZoom,
@@ -34,8 +38,12 @@ class OfflineBasemapMeta {
 
   String get formattedFileSize {
     if (fileSize < 1024) return '$fileSize B';
-    if (fileSize < 1024 * 1024) return '${(fileSize / 1024).toStringAsFixed(1)} KB';
-    if (fileSize < 1024 * 1024 * 1024) return '${(fileSize / (1024 * 1024)).toStringAsFixed(1)} MB';
+    if (fileSize < 1024 * 1024) {
+      return '${(fileSize / 1024).toStringAsFixed(1)} KB';
+    }
+    if (fileSize < 1024 * 1024 * 1024) {
+      return '${(fileSize / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
     return '${(fileSize / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
@@ -46,12 +54,15 @@ class OfflineBasemapMeta {
       'name': name,
       'source': source,
       'filePath': filePath,
-      'bounds': {
-        'swLat': bounds.southWest.latitude,
-        'swLon': bounds.southWest.longitude,
-        'neLat': bounds.northEast.latitude,
-        'neLon': bounds.northEast.longitude,
-      },
+      if (importedFromPath != null) 'importedFromPath': importedFromPath,
+      'bounds': bounds == null
+          ? null
+          : {
+              'swLat': bounds!.southWest.latitude,
+              'swLon': bounds!.southWest.longitude,
+              'neLat': bounds!.northEast.latitude,
+              'neLon': bounds!.northEast.longitude,
+            },
       'minZoom': minZoom,
       'maxZoom': maxZoom,
       'tileCount': tileCount,
@@ -63,11 +74,19 @@ class OfflineBasemapMeta {
   }
 
   factory OfflineBasemapMeta.fromJson(Map<String, dynamic> json) {
-    final b = json['bounds'] as Map<String, dynamic>;
-    final bounds = LatLngBounds(
-      LatLng((b['swLat'] as num).toDouble(), (b['swLon'] as num).toDouble()),
-      LatLng((b['neLat'] as num).toDouble(), (b['neLon'] as num).toDouble()),
-    );
+    final b = json['bounds'] as Map<String, dynamic>?;
+    final bounds = b == null
+        ? null
+        : LatLngBounds(
+            LatLng(
+              (b['swLat'] as num).toDouble(),
+              (b['swLon'] as num).toDouble(),
+            ),
+            LatLng(
+              (b['neLat'] as num).toDouble(),
+              (b['neLon'] as num).toDouble(),
+            ),
+          );
 
     return OfflineBasemapMeta(
       id: json['id'] as String,
@@ -75,6 +94,7 @@ class OfflineBasemapMeta {
       name: json['name'] as String,
       source: json['source'] as String,
       filePath: json['filePath'] as String,
+      importedFromPath: json['importedFromPath'] as String?,
       bounds: bounds,
       minZoom: json['minZoom'] as int,
       maxZoom: json['maxZoom'] as int,
@@ -82,7 +102,9 @@ class OfflineBasemapMeta {
       fileSize: json['fileSize'] as int,
       format: json['format'] as String? ?? 'jpg',
       createdAt: DateTime.parse(json['createdAt'] as String),
-      updatedAt: json['updatedAt'] != null ? DateTime.parse(json['updatedAt'] as String) : null,
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.parse(json['updatedAt'] as String)
+          : null,
     );
   }
 
@@ -92,6 +114,7 @@ class OfflineBasemapMeta {
     String? name,
     String? source,
     String? filePath,
+    String? importedFromPath,
     LatLngBounds? bounds,
     int? minZoom,
     int? maxZoom,
@@ -107,6 +130,7 @@ class OfflineBasemapMeta {
       name: name ?? this.name,
       source: source ?? this.source,
       filePath: filePath ?? this.filePath,
+      importedFromPath: importedFromPath ?? this.importedFromPath,
       bounds: bounds ?? this.bounds,
       minZoom: minZoom ?? this.minZoom,
       maxZoom: maxZoom ?? this.maxZoom,

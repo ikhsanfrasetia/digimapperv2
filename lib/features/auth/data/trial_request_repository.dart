@@ -12,7 +12,7 @@ class TrialRequestRepository {
   final FirebaseFirestore _firestore;
 
   TrialRequestRepository({FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+    : _firestore = firestore ?? FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _requestsCollection =>
       _firestore.collection('trial_requests');
@@ -20,7 +20,8 @@ class TrialRequestRepository {
   /// Submits a new trial request.
   Future<void> submitTrialRequest(TrialRequest request) async {
     // Validate duration bounds (1 to 90 days)
-    if (request.requestedDurationDays < 1 || request.requestedDurationDays > 90) {
+    if (request.requestedDurationDays < 1 ||
+        request.requestedDurationDays > 90) {
       throw ArgumentError('Durasi permohonan harus antara 1 hingga 90 hari.');
     }
 
@@ -31,15 +32,21 @@ class TrialRequestRepository {
     }
 
     final payload = request.toInitialCreateMap();
-    debugPrint('[TRIAL_DEBUG] firestore set start path=trial_requests/${request.requestId}');
+    debugPrint(
+      '[TRIAL_DEBUG] firestore set start path=trial_requests/${request.requestId}',
+    );
     debugPrint('[TRIAL_DEBUG] payload keys=${payload.keys.toList()}');
 
     try {
       await _requestsCollection.doc(request.requestId).set(payload);
       debugPrint('[TRIAL_DEBUG] firestore set SUCCESS');
     } on FirebaseException catch (e) {
-      debugPrint('[TRIAL_DEBUG] firestore set ERROR code=${e.code} message=${e.message}');
-      throw Exception('Gagal mengirimkan permohonan lisensi trial: [${e.code}] ${e.message}');
+      debugPrint(
+        '[TRIAL_DEBUG] firestore set ERROR code=${e.code} message=${e.message}',
+      );
+      throw Exception(
+        'Gagal mengirimkan permohonan lisensi trial: [${e.code}] ${e.message}',
+      );
     } catch (e) {
       debugPrint('[TRIAL_DEBUG] firestore set ERROR code=unknown message=$e');
       throw Exception('Gagal mengirimkan permohonan lisensi trial: $e');
@@ -69,10 +76,28 @@ class TrialRequestRepository {
   Stream<List<TrialRequest>> watchUserTrialRequests(String userId) {
     return _requestsCollection
         .where('userId', isEqualTo: userId)
-        .limit(5)
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((d) => TrialRequest.fromFirestore(d)).toList();
+          // Sort the complete user result locally: no composite index is needed,
+          // and an arbitrary limit cannot hide a newer renewal request.
+          return newestFirst(snapshot.docs.map(TrialRequest.fromFirestore));
+        });
+  }
+
+  static List<TrialRequest> newestFirst(Iterable<TrialRequest> requests) {
+    final sorted = requests.toList();
+    sorted.sort((a, b) {
+      DateTime timestamp(TrialRequest request) {
+        final millis = int.tryParse(
+          request.requestId.split('_').elementAtOrNull(1) ?? '',
+        );
+        return request.requestedAt ??
+            DateTime.fromMillisecondsSinceEpoch(millis ?? 0);
+      }
+
+      final byTime = timestamp(b).compareTo(timestamp(a));
+      return byTime != 0 ? byTime : b.requestId.compareTo(a.requestId);
     });
+    return sorted;
   }
 }

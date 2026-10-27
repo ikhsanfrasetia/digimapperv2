@@ -118,7 +118,7 @@ class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScree
 
   @override
   Widget build(BuildContext context) {
-    final authUser = ref.watch(authStateProvider).value;
+    final authUser = ref.watch(authStateProvider).valueOrNull;
     final email = authUser?.email ?? 'akun Anda';
 
     return AnnotatedRegion<SystemUiOverlayStyle>(

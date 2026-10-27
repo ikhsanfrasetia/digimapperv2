@@ -336,14 +336,14 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
 
-      final notifierProjectA = BasemapNotifier('project-alpha', prefs, testManager);
+      final notifierProjectA = BasemapNotifier('project-alpha', prefs, testManager, OfflineBasemapRegistry(baseDirectoryPath: tempDir.path));
       await Future.delayed(const Duration(milliseconds: 50));
 
       // Populate cache during Project A
       await testManager.putAsync('osm', 15, 50, 50, createTestPng(fillByte: 99));
 
       // Switch to Project B
-      final notifierProjectB = BasemapNotifier('project-beta', prefs, testManager);
+      final notifierProjectB = BasemapNotifier('project-beta', prefs, testManager, OfflineBasemapRegistry(baseDirectoryPath: tempDir.path));
       await Future.delayed(const Duration(milliseconds: 50));
 
       // Verify cached tile is available in Project B without collision
@@ -438,7 +438,7 @@ void main() {
       await testManager.putAsync('osm', 10, 1, 1, createTestPng());
       await testManager.putAsync('osm', 10, 1, 2, createTestPng());
 
-      final notifier = BasemapNotifier('test-stats-project', prefs, testManager);
+      final notifier = BasemapNotifier('test-stats-project', prefs, testManager, OfflineBasemapRegistry(baseDirectoryPath: tempDir.path));
       await Future.delayed(const Duration(milliseconds: 50));
 
       expect(notifier.state.cachedTileCount, equals(2));
