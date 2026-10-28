@@ -97,3 +97,25 @@ Di editor Apps Script, pilih fungsi pada toolbar dan klik **Run**:
 - **Zero Raw Bearer Token Leakage**: Log audit (`approval_logs`) hanya merekam fingerprint hash (`sha256Hex(token).substring(0, 16) + '...'`).
 - **Brute-Force Guard**: 5 kali kesalahan input admin passkey akan mengunci token approval secara permanen (`status: 'LOCKED'`).
 - **Zero-Cost Baseline**: Rp 0,- / bulan dengan memanfaatkan kuota gratis Google Apps Script, Gmail, dan Firebase Spark.
+
+---
+
+## 8. Monitoring Perangkat & Deteksi Multi-Device (DeviceMonitoringService)
+
+Sistem pemantauan serverless *read-only* untuk memonitor perangkat aktif dan mendeteksi apakah 1 akun digunakan di lebih dari 1 perangkat fisik:
+
+1. **File Script Tambahan:**
+   - `DeviceMonitoringService.gs` — Service agregasi data, deteksi multi-device, dan sinkronisasi Google Sheets.
+   - `TestDeviceMonitoring.gs` — Pengujian unit logika deteksi akun & dry-run penarikan data Firestore.
+
+2. **Cara Menggunakan di Google Apps Script Editor:**
+   - Untuk melihat ringkasan cepat di log: pilih fungsi `previewDeviceMonitoringSummary` lalu klik **Run**.
+   - Untuk membuat/memperbarui Google Spreadsheet monitoring: pilih fungsi `syncDeviceMonitoringToSheet` lalu klik **Run**.
+     *(Jika Script Property `MONITORING_SPREADSHEET_ID` belum diisi, script akan otomatis membuat Spreadsheet baru di Google Drive Anda dan mencetak link-nya di Execution Log).*
+
+3. **Cara Setup Trigger Harian Otomatis:**
+   - Masuk ke menu **Triggers** (ikon jam) > **Add Trigger**.
+   - Function: `syncDeviceMonitoringToSheet`.
+   - Event Source: `Time-driven` > `Day timer` (misal pukul 07:00 s.d. 08:00).
+   - Spreadsheet akan otomatis terisi data terbaru setiap pagi tanpa menyentuh atau mengganggu HP pengguna.
+

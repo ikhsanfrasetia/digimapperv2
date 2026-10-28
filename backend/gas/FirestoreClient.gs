@@ -106,6 +106,50 @@ const FirestoreClient = {
   },
 
   /**
+   * Mengambil daftar seluruh dokumen dalam satu koleksi (dengan paginasi otomatis)
+   */
+  listDocuments: function(collectionId, pageSize) {
+    const token = FirestoreAuth.getAccessToken();
+    const size = pageSize || 300;
+    const baseUrl = `${CONFIG.FIRESTORE_BASE_URL}/${collectionId}`;
+    let allDocs = [];
+    let pageToken = null;
+
+    do {
+      let pageUrl = `${baseUrl}?pageSize=${size}&showMissing=true`;
+      if (pageToken) {
+        pageUrl += `&pageToken=${encodeURIComponent(pageToken)}`;
+      }
+
+      const options = {
+        method: 'get',
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          'Content-Type': 'application/json'
+        },
+        muteHttpExceptions: true
+      };
+
+      const response = UrlFetchApp.fetch(pageUrl, options);
+      const code = response.getResponseCode();
+
+      if (code === 200) {
+        const data = JSON.parse(response.getContentText());
+        if (data.documents && Array.isArray(data.documents)) {
+          allDocs = allDocs.concat(data.documents);
+        }
+        pageToken = data.nextPageToken || null;
+      } else if (code === 404) {
+        return [];
+      } else {
+        throw new Error(`[FirestoreClient] listDocuments failed (${code}): ${response.getContentText()}`);
+      }
+    } while (pageToken);
+
+    return allDocs;
+  },
+
+  /**
    * Helper: Konversi object JavaScript biasa ke format typed fields Firestore
    */
   toFirestoreFields: function(obj) {
