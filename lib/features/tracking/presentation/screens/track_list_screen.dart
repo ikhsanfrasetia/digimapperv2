@@ -16,7 +16,10 @@ final tracksProvider = FutureProvider.autoDispose<List<Track>>((ref) async {
 });
 
 class TrackListScreen extends ConsumerWidget {
-  const TrackListScreen({super.key});
+  /// Optional filter from the Data screen (search / date range).
+  final bool Function(Track track)? filter;
+
+  const TrackListScreen({super.key, this.filter});
 
   static const Color _surfaceCard = Colors.white;
   static const Color _textPrimary = Color(0xFF0F172A);
@@ -38,7 +41,17 @@ class TrackListScreen extends ConsumerWidget {
     final tracksAsync = ref.watch(tracksProvider);
 
     return tracksAsync.when(
-      data: (tracks) => tracks.isEmpty
+      data: (allTracks) {
+        final tracks = filter == null ? allTracks : allTracks.where(filter!).toList();
+        if (allTracks.isNotEmpty && tracks.isEmpty) {
+          return const Center(
+            child: Text(
+              'Tidak ada track yang cocok dengan filter',
+              style: TextStyle(color: _textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+            ),
+          );
+        }
+        return tracks.isEmpty
           ? const Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -212,7 +225,8 @@ class TrackListScreen extends ConsumerWidget {
                   ),
                 );
               },
-            ),
+            );
+      },
       loading: () => const Center(child: CircularProgressIndicator(color: _primaryEmerald)),
       error: (e, s) => Center(child: Text('Error: $e', style: const TextStyle(color: _dangerRed))),
     );
