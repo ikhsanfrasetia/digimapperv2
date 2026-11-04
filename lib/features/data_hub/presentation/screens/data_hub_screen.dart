@@ -28,6 +28,32 @@ import '../../../tracking/presentation/screens/track_list_screen.dart';
 // Layers
 import '../../../map/domain/providers/imported_layers_provider.dart';
 
+/// Search text + creation-date range of one Data tab (Garis, Area, Track,
+/// Layer Impor).
+class _TabFilter {
+  final TextEditingController controller = TextEditingController();
+  DateTimeRange? range;
+
+  String get query => controller.text.trim().toLowerCase();
+  bool get isActive => query.isNotEmpty || range != null;
+
+  bool matches(List<String?> texts, DateTime date) {
+    if (query.isNotEmpty &&
+        !texts.any((t) => t != null && t.toLowerCase().contains(query))) {
+      return false;
+    }
+    final r = range;
+    if (r != null) {
+      final from = DateTime(r.start.year, r.start.month, r.start.day);
+      final before = DateTime(r.end.year, r.end.month, r.end.day).add(const Duration(days: 1));
+      if (date.isBefore(from) || !date.isBefore(before)) return false;
+    }
+    return true;
+  }
+
+  void dispose() => controller.dispose();
+}
+
 class DataHubScreen extends ConsumerStatefulWidget {
   const DataHubScreen({super.key});
 
@@ -52,6 +78,13 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   final TextEditingController _searchController = TextEditingController();
   int _pointFilterIndex = 0; // 0: Semua, 1: Titik Survei, 2: Titik Koordinat
 
+  // Search + date filters of the other tabs. The export button exports what
+  // these filters (and the Titik filters) currently show.
+  final _lineFilter = _TabFilter();
+  final _areaFilter = _TabFilter();
+  final _trackFilter = _TabFilter();
+  final _layerFilter = _TabFilter();
+
   // Selection mode state for Bulk Operations (Phase 3D Hard Requirement #6)
   bool _isSelectionMode = false;
   final Map<String, GisFeature> _selectedFeatures = {};
@@ -66,6 +99,10 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   void dispose() {
     _tabController.dispose();
     _searchController.dispose();
+    _lineFilter.dispose();
+    _areaFilter.dispose();
+    _trackFilter.dispose();
+    _layerFilter.dispose();
     super.dispose();
   }
 
@@ -189,7 +226,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                 IconButton(
                   icon: const Icon(Icons.file_download_outlined, color: DataHubScreen._primaryEmerald),
                   tooltip: 'Ekspor Data GIS Proyek',
-                  onPressed: () => ExportGisDialog.show(context),
+                  onPressed: _exportVisibleData,
                 ),
               ],
         bottom: PreferredSize(
@@ -293,6 +330,201 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   // ==========================================
   // SUB-TAB 1: TITIK (Field Marks & Waypoints)
   // ==========================================
+  bool get _pointsFiltered =>
+      _pointFilterIndex != 0 ||
+      ref.read(markerFilterCategoryProvider) != null ||
+      ref.read(markerSearchQueryProvider).trim().isNotEmpty;
+
+  /// Exports what the tabs currently show. Without any active filter this is
+  /// the normal whole-project export (with its own date options).
+  Future<void> _exportVisibleData() async {
+    final anyFilter = _pointsFiltered || _lineFilter.isActive || _areaFilter.isActive || _trackFilter.isActive;
+    if (!anyFilter) {
+      ExportGisDialog.show(context);
+      return;
+    }
+
+    final features = <GisFeature>[];
+
+    // Titik: same rules as filteredWaypointsProvider / filteredFieldMarkingsProvider.
+    final category = ref.read(markerFilterCategoryProvider)?.toLowerCase();
+    final query = ref.read(markerSearchQueryProvider).toLowerCase().trim();
+    bool pointMatches(String name, String? note, String cat) {
+      final matchesCategory = category == null || cat.toLowerCase() == category;
+      final matchesQuery = query.isEmpty ||
+          name.toLowerCase().contains(query) ||
+          (note?.toLowerCase().contains(query) ?? false) ||
+          cat.toLowerCase().contains(query);
+      return matchesCategory && matchesQuery;
+    }
+
+    if (_pointFilterIndex == 0 || _pointFilterIndex == 1) {
+      final marks = await ref.read(fieldMarkingsProvider.future);
+      features.addAll(marks
+          .where((m) => pointMatches(m.title, m.note, m.category))
+          .map(PointGisFeature.fromFieldMarking));
+    }
+    if (_pointFilterIndex == 0 || _pointFilterIndex == 2) {
+      final wps = await ref.read(waypointsProvider.future);
+      features.addAll(wps
+          .where((w) => pointMatches(w.name, w.description, w.category))
+          .map((w) => PointGisFeature.fromWaypoint(w)));
+    }
+
+    final lines = ref.read(linesProvider).valueOrNull ?? const <LineFeature>[];
+    features.addAll(lines
+        .where((l) => _lineFilter.matches([l.name, l.category], l.createdAt))
+        .map(LineGisFeature.fromLine));
+
+    final areas = ref.read(areasProvider).valueOrNull ?? const <PolygonFeature>[];
+    features.addAll(areas
+        .where((a) => _areaFilter.matches([a.name, a.category], a.createdAt))
+        .map(PolygonGisFeature.fromPolygon));
+
+    final allTracks = await ref.read(tracksProvider.future);
+    final tracks = allTracks.where((t) => _trackFilter.matches([t.name], t.startTime)).toList();
+
+    if (!mounted) return;
+    if (features.isEmpty && tracks.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tidak ada data yang cocok dengan filter untuk diekspor.')),
+      );
+      return;
+    }
+
+    ExportGisDialog.show(
+      context,
+      selectedFeatures: features,
+      selectedTracks: tracks,
+      title: 'EKSPOR DATA SESUAI FILTER',
+    );
+  }
+
+  Future<void> _pickFilterRange(_TabFilter filter) async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year, now.month, now.day),
+      initialDateRange: filter.range,
+      helpText: 'Filter tanggal dibuat',
+      saveText: 'PILIH',
+      builder: (ctx, child) => Theme(
+        data: ThemeData.light().copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: DataHubScreen._primaryEmerald,
+            onPrimary: Colors.white,
+            onSurface: DataHubScreen._textPrimary,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null) setState(() => filter.range = picked);
+  }
+
+  /// Search field + date filter button shared by Garis, Area, Track and Layer Impor.
+  Widget _buildSearchFilterBar(_TabFilter filter, String hint) {
+    final range = filter.range;
+    final fmt = DateFormat('dd MMM yyyy');
+    final rangeLabel = range == null
+        ? 'Tanggal'
+        : (DateUtils.isSameDay(range.start, range.end)
+            ? fmt.format(range.start)
+            : '${fmt.format(range.start)} – ${fmt.format(range.end)}');
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+          child: Container(
+            decoration: BoxDecoration(
+              color: DataHubScreen._surfaceCard,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: DataHubScreen._borderSlate),
+            ),
+            child: TextField(
+              controller: filter.controller,
+              style: const TextStyle(color: DataHubScreen._textPrimary, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: hint,
+                hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                prefixIcon: const Icon(Icons.search, size: 19, color: DataHubScreen._textSecondary),
+                suffixIcon: filter.controller.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, size: 18, color: DataHubScreen._textSecondary),
+                        onPressed: () => setState(() => filter.controller.clear()),
+                      )
+                    : null,
+                isDense: true,
+                filled: false,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                border: InputBorder.none,
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+          child: Row(
+            children: [
+              InkWell(
+                onTap: () => _pickFilterRange(filter),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+                  decoration: BoxDecoration(
+                    color: range != null ? DataHubScreen._softEmerald : Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: range != null ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.event_note,
+                        size: 15,
+                        color: range != null ? DataHubScreen._primaryEmerald : DataHubScreen._textSecondary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        rangeLabel,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: range != null ? FontWeight.bold : FontWeight.w600,
+                          color: range != null ? DataHubScreen._darkEmerald : DataHubScreen._textSupporting,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (range != null)
+                IconButton(
+                  icon: const Icon(Icons.close, size: 16, color: DataHubScreen._textSecondary),
+                  tooltip: 'Hapus filter tanggal',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => filter.range = null),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNoMatch(String what) {
+    return Center(
+      child: Text(
+        'Tidak ada $what yang cocok dengan filter',
+        style: const TextStyle(color: DataHubScreen._textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+      ),
+    );
+  }
+
   Widget _buildPointsTab() {
     final selectedCategory = ref.watch(markerFilterCategoryProvider);
     final markingsAsync = ref.watch(filteredFieldMarkingsProvider);
@@ -891,11 +1123,18 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
           );
         }
 
-        return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          itemCount: lines.length,
+        final shown = lines.where((l) => _lineFilter.matches([l.name, l.category], l.createdAt)).toList();
+        return Column(
+          children: [
+            _buildSearchFilterBar(_lineFilter, 'Cari nama garis, kategori...'),
+            Expanded(
+              child: shown.isEmpty
+                  ? _buildNoMatch('garis')
+                  : ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          itemCount: shown.length,
           itemBuilder: (ctx, i) {
-            final line = lines[i];
+            final line = shown[i];
             final key = 'line_${line.id}';
             final isSelected = _selectedFeatures.containsKey(key);
             final gisFeat = LineGisFeature.fromLine(line);
@@ -992,6 +1231,9 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
               ),
             );
           },
+        ),
+            ),
+          ],
         );
       },
       loading: () => const Center(child: CircularProgressIndicator(color: DataHubScreen._primaryEmerald)),
@@ -1061,11 +1303,18 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
           );
         }
 
-        return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          itemCount: areas.length,
+        final shown = areas.where((a) => _areaFilter.matches([a.name, a.category], a.createdAt)).toList();
+        return Column(
+          children: [
+            _buildSearchFilterBar(_areaFilter, 'Cari nama area, kategori...'),
+            Expanded(
+              child: shown.isEmpty
+                  ? _buildNoMatch('area')
+                  : ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          itemCount: shown.length,
           itemBuilder: (ctx, i) {
-            final area = areas[i];
+            final area = shown[i];
             final key = 'area_${area.id}';
             final isSelected = _selectedFeatures.containsKey(key);
             final gisFeat = PolygonGisFeature.fromPolygon(area);
@@ -1162,6 +1411,9 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
               ),
             );
           },
+        ),
+            ),
+          ],
         );
       },
       loading: () => const Center(child: CircularProgressIndicator(color: DataHubScreen._primaryEmerald)),
@@ -1287,7 +1539,16 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   // SUB-TAB 4: TRACK
   // ==========================================
   Widget _buildTracksTab() {
-    return const TrackListScreen();
+    return Column(
+      children: [
+        _buildSearchFilterBar(_trackFilter, 'Cari nama track...'),
+        Expanded(
+          child: TrackListScreen(
+            filter: _trackFilter.isActive ? (t) => _trackFilter.matches([t.name], t.startTime) : null,
+          ),
+        ),
+      ],
+    );
   }
 
   // ==========================================
@@ -1298,6 +1559,9 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
 
     return importedLayersAsync.when(
       data: (layers) {
+        // Display filter only: imported layers are not part of the export.
+        final shownLayers =
+            layers.where((l) => _layerFilter.matches([l.name, l.fileType], l.createdAt)).toList();
         return Column(
           children: [
             Padding(
@@ -1324,6 +1588,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                 ],
               ),
             ),
+            if (layers.isNotEmpty) _buildSearchFilterBar(_layerFilter, 'Cari nama layer, jenis file...'),
             Expanded(
               child: layers.isEmpty
                   ? const Center(
@@ -1344,11 +1609,13 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         ],
                       ),
                     )
-                  : ListView.builder(
+                  : shownLayers.isEmpty
+                      ? _buildNoMatch('layer')
+                      : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                      itemCount: layers.length,
+                      itemCount: shownLayers.length,
                       itemBuilder: (ctx, i) {
-                        final l = layers[i];
+                        final l = shownLayers[i];
                         final isMissing = l.hasMissingFile;
                         final isGeoPdf = l.isGeoPdf;
                         final countStr = isGeoPdf

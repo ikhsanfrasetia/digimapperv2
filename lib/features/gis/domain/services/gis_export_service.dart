@@ -40,17 +40,39 @@ class GisExportService {
   GisExportService([TrackDatabase? db]) : _db = db ?? TrackDatabase.instance;
 
   /// Exports all features within [projectId] to the requested [format].
+  ///
+  /// With [createdFrom] / [createdBefore] only data created in that window is
+  /// exported (`createdFrom` inclusive, `createdBefore` exclusive; tracks use
+  /// their start time), so the same data is not sent again and again.
   Future<File> exportProject({
     required String projectId,
     required GisExportFormat format,
     String? customFileName,
     String? projectName,
+    DateTime? createdFrom,
+    DateTime? createdBefore,
   }) async {
-    final waypoints = await _db.getWaypointsByProject(projectId);
-    final markings = await _db.getFieldMarkingsByProject(projectId);
-    final lines = await _db.getLinesByProject(projectId);
-    final areas = await _db.getAreasByProject(projectId);
-    final tracks = await _db.getTracksByProject(projectId);
+    bool inRange(DateTime t) =>
+        (createdFrom == null || !t.isBefore(createdFrom)) &&
+        (createdBefore == null || t.isBefore(createdBefore));
+
+    final waypoints =
+        (await _db.getWaypointsByProject(projectId)).where((w) => inRange(w.createdAt)).toList();
+    final markings =
+        (await _db.getFieldMarkingsByProject(projectId)).where((m) => inRange(m.createdAt)).toList();
+    final lines = (await _db.getLinesByProject(projectId)).where((l) => inRange(l.createdAt)).toList();
+    final areas = (await _db.getAreasByProject(projectId)).where((a) => inRange(a.createdAt)).toList();
+    final tracks = (await _db.getTracksByProject(projectId)).where((t) => inRange(t.startTime)).toList();
+
+    final isFiltered = createdFrom != null || createdBefore != null;
+    if (isFiltered &&
+        waypoints.isEmpty &&
+        markings.isEmpty &&
+        lines.isEmpty &&
+        areas.isEmpty &&
+        tracks.isEmpty) {
+      throw StateError('Tidak ada data pada rentang tanggal yang dipilih.');
+    }
 
     final trackPointsMap = <int, List<TrackPoint>>{};
     for (final track in tracks) {
@@ -99,6 +121,8 @@ class GisExportService {
     required GisExportFormat format,
     String? customFileName,
     String? projectName,
+    // Tracks to include (e.g. the tracks shown by the Data screen filter).
+    List<Track> tracks = const [],
   }) async {
     final waypoints = <Waypoint>[];
     final markings = <FieldMarking>[];
@@ -140,11 +164,21 @@ class GisExportService {
       fieldMarkings: markings,
       lines: lines,
       polygons: polygons,
-      tracks: const [],
-      trackPointsMap: const {},
+      tracks: tracks,
+      trackPointsMap: await _loadTrackPoints(tracks),
       photosMap: photosMap,
       waypointPhotosMap: waypointPhotosMap,
     );
+  }
+
+  Future<Map<int, List<TrackPoint>>> _loadTrackPoints(List<Track> tracks) async {
+    final map = <int, List<TrackPoint>>{};
+    for (final track in tracks) {
+      if (track.id != null) {
+        map[track.id!] = await _db.getPointsForTrack(track.id!);
+      }
+    }
+    return map;
   }
 
   /// Generates the output export file based on the specified format.
