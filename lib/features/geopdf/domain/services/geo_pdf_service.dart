@@ -38,8 +38,40 @@ class GeoPdfService {
     return GeoPdfParser.inspectAllPages(bytes);
   }
 
-  /// Renders a specific PDF page to a raster image file (PNG/JPEG) on disk.
-  /// Uses Android native PdfRenderer via Platform Channel on Android, with safe fallback on desktop/test.
+  /// An old import could leave a non-rendered PNG header in this cache.
+  static bool hasRenderedPage(String? path) {
+    if (path == null) return false;
+    RandomAccessFile? reader;
+    try {
+      final file = File(path);
+      if (!file.existsSync() || file.lengthSync() < 57) return false;
+      reader = file.openSync();
+      const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+      if (!listEquals(reader.readSync(8), signature)) return false;
+      final fileLength = file.lengthSync();
+      var hasHeader = false;
+      var hasImageData = false;
+      while (reader.positionSync() + 12 <= fileLength) {
+        final chunk = reader.readSync(8);
+        final chunkLength =
+            (chunk[0] << 24) | (chunk[1] << 16) | (chunk[2] << 8) | chunk[3];
+        final type = String.fromCharCodes(chunk.sublist(4, 8));
+        final next = reader.positionSync() + chunkLength + 4;
+        if (next > fileLength) return false;
+        if (type == 'IHDR') hasHeader = chunkLength == 13;
+        if (type == 'IDAT' && chunkLength > 0) hasImageData = true;
+        if (type == 'IEND') return hasHeader && hasImageData;
+        reader.setPositionSync(next);
+      }
+      return false;
+    } catch (_) {
+      return false;
+    } finally {
+      reader?.closeSync();
+    }
+  }
+
+  /// Renders a specific PDF page to PNG on Android.
   static Future<String> renderPageToImage({
     required String pdfPath,
     required int pageIndex,
@@ -47,9 +79,10 @@ class GeoPdfService {
     double scale = 2.0,
   }) async {
     final outputFile = File(outputPath);
-    if (outputFile.existsSync() && outputFile.lengthSync() > 0) {
+    if (hasRenderedPage(outputPath)) {
       return outputPath;
     }
+    if (outputFile.existsSync()) await outputFile.delete();
 
     // Ensure parent directory exists
     final parentDir = outputFile.parent;
@@ -57,25 +90,24 @@ class GeoPdfService {
       await parentDir.create(recursive: true);
     }
 
-    if (Platform.isAndroid) {
-      try {
-        final result = await _channel.invokeMethod<bool>('renderPdfPage', {
-          'pdfPath': pdfPath,
-          'pageIndex': pageIndex,
-          'outputPath': outputPath,
-          'scale': scale,
-        });
-        if (result == true && outputFile.existsSync() && outputFile.lengthSync() > 0) {
-          return outputPath;
-        }
-      } catch (e) {
-        debugPrint('[GeoPdfService] Native Android PdfRenderer invocation note: $e');
-      }
+    if (!Platform.isAndroid) {
+      throw UnsupportedError('Render halaman GeoPDF hanya tersedia di Android.');
     }
 
-    // Fallback synthesizer / raster writer for unit tests and headless environments
-    await _generateFallbackRasterImage(outputFile, pdfPath, pageIndex);
-    return outputPath;
+    try {
+      final result = await _channel.invokeMethod<bool>('renderPdfPage', {
+        'pdfPath': pdfPath,
+        'pageIndex': pageIndex,
+        'outputPath': outputPath,
+        'scale': scale,
+      });
+      if (result == true && hasRenderedPage(outputPath)) return outputPath;
+      throw const FormatException('Gambar halaman PDF tidak berhasil dibuat.');
+    } catch (e) {
+      debugPrint('[GeoPdfService] Gagal merender GeoPDF: $e');
+      if (outputFile.existsSync()) await outputFile.delete();
+      throw FormatException('Halaman GeoPDF gagal dirender: $e');
+    }
   }
 
   /// Transforms a PDF local point (x, y) on the page to a geographic WGS84 LatLng.
@@ -121,18 +153,5 @@ class GeoPdfService {
     final v = latSpan != 0.0 ? 1.0 - ((latLng.latitude - minLat) / latSpan) : 0.5;
 
     return ui.Offset(u * georef.pageWidth, v * georef.pageHeight);
-  }
-
-  /// Generates a valid test/fallback PNG image when native platform renderer is not available.
-  static Future<void> _generateFallbackRasterImage(File targetFile, String pdfPath, int pageIndex) async {
-    // Write a minimal valid 1x1 or patterned PNG header for headless test environments
-    final minimalPngBytes = Uint8List.fromList([
-      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, // PNG signature
-      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, // IHDR chunk
-      0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, // 256x256
-      0x08, 0x06, 0x00, 0x00, 0x00, 0x5C, 0x72, 0xA8, 0x66,
-      0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82 // IEND
-    ]);
-    await targetFile.writeAsBytes(minimalPngBytes);
   }
 }

@@ -1603,7 +1603,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                           ),
                           SizedBox(height: 4),
                           Text(
-                            'Mendukung KML, KMZ, GeoJSON, GeoPDF, dan Shapefile ZIP.',
+                            'Mendukung KML, KMZ, GeoJSON, GPX, GeoPDF, dan Shapefile ZIP.',
                             style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                           ),
                         ],

@@ -1821,7 +1821,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                     child: const Icon(Icons.folder_open, color: Color(0xFFD97706), size: 20),
                                   ),
                                   title: const Text('Muat File Peta / Layer', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 13.5)),
-                                  subtitle: const Text('Impor MBTiles, GeoJSON, KML, KMZ, GeoPDF, Shapefile', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                                  subtitle: const Text('Impor MBTiles, GeoJSON, KML, KMZ, GPX, GeoPDF, Shapefile', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                                   onTap: () {
                                     Navigator.pop(ctx);
                                     _pickMap();

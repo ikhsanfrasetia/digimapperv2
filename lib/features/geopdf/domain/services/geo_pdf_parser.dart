@@ -140,13 +140,26 @@ class GeoPdfParser {
       crsStr = gcsMatch.group(1)!;
     }
 
+    // ISO GPTS values are geographic, even if GCS contains projected WKT.
+    // ArcMap exports latitude/longitude GPTS with a UTM GCS, so applying the
+    // projection again would place the page near (0, 0).
+    final gptsAreGeographic = List.generate(gptsNums.length ~/ 2, (i) => i * 2)
+        .every((i) {
+          final a = gptsNums[i];
+          final b = gptsNums[i + 1];
+          return (a.abs() <= 90 && b.abs() <= 180) ||
+              (b.abs() <= 90 && a.abs() <= 180);
+        });
+
     // 4. Convert GPTS to WGS84 LatLngs
     final gpts = <LatLng>[];
     for (int i = 0; i + 1 < gptsNums.length; i += 2) {
       final p1 = gptsNums[i];
       final p2 = gptsNums[i + 1];
       try {
-        final latLng = CoordinateSystems.toWgs84LatLng(x: p1, y: p2, crs: crsStr);
+        final latLng = CoordinateSystems.toWgs84LatLng(
+          x: p1, y: p2, crs: gptsAreGeographic ? 'EPSG:4326' : crsStr,
+        );
         gpts.add(latLng);
       } catch (e) {
         // If CRS parsing failed, try reversed or throw
