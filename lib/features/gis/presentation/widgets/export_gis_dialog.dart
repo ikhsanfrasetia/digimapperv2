@@ -251,7 +251,9 @@ class _ExportGisDialogState extends ConsumerState<ExportGisDialog> {
       if (mounted) {
         setState(() {
           _isExporting = false;
-          _errorMessage = 'Gagal mengekspor: $e';
+          _errorMessage = e is StateError
+              ? e.message.toString()
+              : 'Gagal mengekspor: $e';
         });
       }
     }

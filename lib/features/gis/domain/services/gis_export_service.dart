@@ -275,6 +275,37 @@ class GisExportService {
         for (final p in polygons) {
           allGisFeatures.add(PolygonGisFeature.fromPolygon(p));
         }
+        for (final track in tracks) {
+          final trackPoints = trackPointsMap[track.id] ?? track.points;
+          final coordinates = trackPoints
+              .where((point) => point.isValidCoordinate)
+              .map((point) => LatLng(point.latitude, point.longitude))
+              .toList();
+          if (coordinates.length < 2) continue;
+
+          allGisFeatures.add(LineGisFeature.fromLine(LineFeature(
+            id: track.id,
+            projectId: track.projectId,
+            name: track.name,
+            category: 'TRACK',
+            points: coordinates,
+            lengthMeters: track.distance,
+            createdAt: track.startTime,
+            customAttributes: {
+              'feature_type': 'Track',
+              if (track.id != null) 'track_id': track.id,
+              'start_time': track.startTime.toUtc().toIso8601String(),
+              if (track.endTime != null) 'end_time': track.endTime!.toUtc().toIso8601String(),
+              'distance_m': track.distance,
+              'duration_s': track.duration.inSeconds,
+            },
+          )));
+        }
+        if (allGisFeatures.isEmpty) {
+          throw StateError(
+            'Proyek ini belum memiliki titik, garis, area, atau track dengan minimal dua titik koordinat untuk diekspor sebagai Shapefile.',
+          );
+        }
         return await ShapefileService.exportFeaturesToZip(
           features: allGisFeatures,
           baseName: baseName,
