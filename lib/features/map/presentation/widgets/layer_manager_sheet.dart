@@ -12,6 +12,7 @@ import '../../domain/providers/basemap_provider.dart';
 import '../../domain/models/offline_basemap_meta.dart';
 import '../../../gis/domain/providers/gis_providers.dart';
 import '../../../gis/domain/providers/polygon_marking_provider.dart';
+import '../../../geopdf/domain/services/geo_pdf_service.dart';
 
 class LayerManagerSheet extends ConsumerWidget {
   final void Function(ImportedMapLayer)? onZoomToLayer;
@@ -625,7 +626,7 @@ class LayerManagerSheet extends ConsumerWidget {
                                 SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    'Belum ada layer yang diimpor. Tekan "Impor" di atas untuk memuat KML, KMZ, GeoJSON, atau GeoPDF.',
+                                    'Belum ada layer yang diimpor. Tekan "Impor" di atas untuk memuat KML, KMZ, GeoJSON, GPX, atau GeoPDF.',
                                     style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                                   ),
                                 ),
@@ -648,8 +649,17 @@ class LayerManagerSheet extends ConsumerWidget {
                             key: ValueKey(l.id ?? idx),
                             layer: l,
                             index: idx,
-                            onToggleVisible: () {
-                              if (l.id != null) layersNotifier.toggleVisibility(l.id!);
+                            onToggleVisible: () async {
+                              if (l.id == null) return;
+                              try {
+                                await layersNotifier.toggleVisibility(l.id!);
+                              } catch (error) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Gagal menampilkan GeoPDF: $error')),
+                                  );
+                                }
+                              }
                             },
                             onToggleAttributes: () {
                               if (l.id != null) layersNotifier.toggleShowAttributes(l.id!);
@@ -1509,7 +1519,12 @@ class _ImportedLayerRowState extends State<_ImportedLayerRow> {
   /// Second line of the row: format and what the layer contains.
   String _summary(ImportedMapLayer l, bool isMissing, bool isGeoPdf) {
     if (isMissing) return 'File sumber hilang • Perlu diimpor ulang';
-    if (isGeoPdf) return 'GEOPDF • Hal. ${(l.pageIndex ?? 0) + 1}';
+    if (isGeoPdf) {
+      if (l.isVisible && !GeoPdfService.hasRenderedPage(l.renderedImagePath)) {
+        return 'GEOPDF • Gambar gagal dimuat, coba aktifkan ulang';
+      }
+      return 'GEOPDF • Hal. ${(l.pageIndex ?? 0) + 1}';
+    }
     final parts = <String>[
       if (l.polygonCount > 0) '${l.polygonCount} poligon',
       if (l.lineCount > 0) '${l.lineCount} garis',

@@ -220,6 +220,23 @@ trailer
       expect(bounds.northEast.longitude, closeTo(110.50, 0.001));
     });
 
+    test('ISO GPTS stays geographic when GCS contains projected WKT', () {
+      final bytes = Uint8List.fromList(latin1.encode('''%PDF-1.6
+1 0 obj << /Type /Page /MediaBox [0 0 841.49 1190.24]
+/VP [<< /Type /Viewport /Measure 2 0 R >>] >> endobj
+2 0 obj << /Type /Measure /Subtype /GEO
+/GPTS [4.29026 98.09586 4.29872 98.09585 4.29873 98.10169 4.29027 98.1017]
+/LPTS [0 1 0 0 1 0 1 1] /GCS 3 0 R >> endobj
+3 0 obj << /WKT (PROJCS["WGS_1984_UTM_Zone_47N",PROJECTION["Transverse_Mercator"]]) >> endobj
+%%EOF'''));
+      final georef = GeoPdfParser.parseBytes(bytes);
+
+      expect(georef.bounds.southWest.latitude, closeTo(4.29026, 0.00001));
+      expect(georef.bounds.northEast.latitude, closeTo(4.29873, 0.00001));
+      expect(georef.bounds.southWest.longitude, closeTo(98.09585, 0.00001));
+      expect(georef.bounds.northEast.longitude, closeTo(98.1017, 0.00001));
+    });
+
     test('TEST 60: PDF -> WGS84 transform and reverse', () {
       final gpts = [-7.0, 110.0, -7.0, 111.0, -8.0, 111.0, -8.0, 110.0];
       final isoBytes = generateIso32000GeoPdf(width: 500, height: 1000, gpts: gpts);
@@ -237,24 +254,44 @@ trailer
       expect(backPt.dy, closeTo(500.0, 1.0));
     });
 
-    test('TEST 61: GeoPDF render page to disk cache', () async {
+    test('TEST 61: GeoPDF cannot report a fake render on desktop', () async {
       final tempDir = Directory.systemTemp.createTempSync('geopdf_test');
       final pdfFile = File('${tempDir.path}/test_map.pdf');
       final isoBytes = generateIso32000GeoPdf();
       await pdfFile.writeAsBytes(isoBytes);
 
       final outImgPath = '${tempDir.path}/test_map_rendered.png';
-      final rendered = await GeoPdfService.renderPageToImage(
-        pdfPath: pdfFile.path,
-        pageIndex: 0,
-        outputPath: outImgPath,
+      await expectLater(
+        GeoPdfService.renderPageToImage(
+          pdfPath: pdfFile.path,
+          pageIndex: 0,
+          outputPath: outImgPath,
+        ),
+        throwsA(isA<UnsupportedError>()),
       );
-
-      expect(rendered, outImgPath);
-      expect(File(rendered).existsSync(), isTrue);
-      expect(File(rendered).lengthSync(), greaterThan(0));
+      expect(File(outImgPath).existsSync(), isFalse);
 
       tempDir.deleteSync(recursive: true);
+    });
+
+    test('rejects old placeholder PNG cache without image data', () async {
+      final dir = Directory.systemTemp.createTempSync('geopdf_cache_test');
+      final placeholder = File('${dir.path}/placeholder.png');
+      await placeholder.writeAsBytes([
+        137, 80, 78, 71, 13, 10, 26, 10,
+        0, 0, 0, 13, 73, 72, 68, 82,
+        0, 0, 1, 0, 0, 0, 1, 0, 8, 6, 0, 0, 0,
+        92, 114, 168, 102,
+        0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+      ]);
+      final realPng = File('${dir.path}/real.png');
+      await realPng.writeAsBytes(base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z9z8AAAAASUVORK5CYII=',
+      ));
+
+      expect(GeoPdfService.hasRenderedPage(placeholder.path), isFalse);
+      expect(GeoPdfService.hasRenderedPage(realPng.path), isTrue);
+      dir.deleteSync(recursive: true);
     });
 
     test('TEST 62: GeoPDF layer visibility', () {

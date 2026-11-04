@@ -29,6 +29,8 @@ class VectorImportService {
       return await importKmz(path);
     } else if (ext == 'geojson' || ext == 'json') {
       return await importGeoJson(path);
+    } else if (ext == 'gpx') {
+      return await importGpx(path);
     } else if (ext == 'zip' || ext == 'shp') {
       return await importShapefileZip(path);
     } else if (ext == 'gpkg') {
@@ -36,6 +38,104 @@ class VectorImportService {
     } else {
       throw FormatException('Format belum didukung: .$ext');
     }
+  }
+
+  /// Imports GPX waypoints, routes, and separate track segments as map layers.
+  static Future<MapVectorFeatures> importGpx(String path) async {
+    final file = File(path);
+    if (!file.existsSync()) {
+      throw const FileSystemException('Source file layer tidak ditemukan');
+    }
+    try {
+      return parseGpxContent(await file.readAsString());
+    } on XmlException {
+      throw const FormatException('File GPX tidak valid');
+    } catch (e) {
+      if (e is FormatException || e is FileSystemException) rethrow;
+      throw FormatException('File GPX tidak valid: $e');
+    }
+  }
+
+  @visibleForTesting
+  static MapVectorFeatures parseGpxContent(String content) {
+    final root = XmlDocument.parse(content).rootElement;
+    if (root.name.local != 'gpx') {
+      throw const FormatException('File bukan dokumen GPX');
+    }
+
+    Iterable<XmlElement> children(XmlElement element, String name) =>
+        element.children.whereType<XmlElement>().where((child) => child.name.local == name);
+
+    LatLng? point(XmlElement element) {
+      final lat = double.tryParse(element.getAttribute('lat') ?? '');
+      final lon = double.tryParse(element.getAttribute('lon') ?? '');
+      if (lat == null || lon == null || !lat.isFinite || !lon.isFinite ||
+          lat.abs() > 90 || lon.abs() > 180) {
+        return null;
+      }
+      return LatLng(lat, lon);
+    }
+
+    String label(XmlElement element, String fallback) {
+      final name = children(element, 'name').firstOrNull?.innerText.trim();
+      return name == null || name.isEmpty ? fallback : name;
+    }
+
+    final markers = <Marker>[];
+    final polylines = <Polyline>[];
+
+    void addMarker(LatLng location, String name) {
+      markers.add(Marker(
+        point: location,
+        width: 36,
+        height: 36,
+        child: Tooltip(
+          message: name,
+          child: const Icon(Icons.location_on, color: Color(0xFF0284C7), size: 30),
+        ),
+      ));
+    }
+
+    void addPath(List<LatLng> points, String name, Color color) {
+      if (points.length >= 2) {
+        polylines.add(Polyline(points: points, color: color, strokeWidth: 3));
+      } else if (points.length == 1) {
+        addMarker(points.single, name);
+      }
+    }
+
+    void addOrderedPoints(Iterable<XmlElement> elements, String name, Color color) {
+      var points = <LatLng>[];
+      for (final element in elements) {
+        final location = point(element);
+        if (location == null) {
+          addPath(points, name, color);
+          points = <LatLng>[];
+        } else {
+          points.add(location);
+        }
+      }
+      addPath(points, name, color);
+    }
+
+    for (final waypoint in children(root, 'wpt')) {
+      final location = point(waypoint);
+      if (location != null) addMarker(location, label(waypoint, 'Waypoint'));
+    }
+    for (final route in children(root, 'rte')) {
+      addOrderedPoints(children(route, 'rtept'), label(route, 'Route'), const Color(0xFF10B981));
+    }
+    for (final track in children(root, 'trk')) {
+      final name = label(track, 'Track');
+      for (final segment in children(track, 'trkseg')) {
+        addOrderedPoints(children(segment, 'trkpt'), name, const Color(0xFF0284C7));
+      }
+    }
+
+    if (markers.isEmpty && polylines.isEmpty) {
+      throw const FormatException('File GPX tidak memiliki waypoint, route, atau track yang valid');
+    }
+    return MapVectorFeatures(markers: markers, polylines: polylines);
   }
 
   /// Imports and parses a .kml file from disk.

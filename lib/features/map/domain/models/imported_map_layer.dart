@@ -4,7 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'map_vector_features.dart';
 import 'package:geotrack/features/geopdf/domain/models/geo_pdf_georeference.dart';
 
-/// Represents an imported GIS layer (Vector: KML, KMZ, GeoJSON, Shapefile; Raster: GeoPDF).
+/// Represents an imported GIS layer (Vector: KML, KMZ, GeoJSON, GPX, Shapefile; Raster: GeoPDF).
 /// Persistence: SQLite stores ONLY metadata (file path, bounds, feature count, settings, custom color, crs, pageIndex).
 /// Geometry or raster image is parsed/rendered on-demand from the permanent file in app storage.
 class ImportedMapLayer {
@@ -13,7 +13,7 @@ class ImportedMapLayer {
   final String name;
   final String? originalFileName;
   final String filePath;
-  final String fileType; // 'kml', 'kmz', 'geojson', 'shp', 'geopdf', 'pdf'
+  final String fileType; // 'kml', 'kmz', 'geojson', 'gpx', 'shp', 'geopdf', 'pdf'
   final String rendererType; // 'vector' or 'geoPdf'
   final int? pageIndex; // For GeoPDF documents (0-based)
   final String? crs; // Spatial Reference (e.g. EPSG:4326, UTM Zone 48N)

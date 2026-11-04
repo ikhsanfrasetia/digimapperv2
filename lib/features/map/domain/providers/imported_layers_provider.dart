@@ -58,10 +58,10 @@ class ImportedLayersNotifier
 
             // Ensure rendered image exists if layer is visible
             if (meta.isVisible) {
-              if (renderedPath == null || !File(renderedPath).existsSync()) {
+              if (!GeoPdfService.hasRenderedPage(renderedPath)) {
                 final appDir = await getApplicationDocumentsDirectory();
                 final safeBase = p.basenameWithoutExtension(meta.filePath);
-                final targetImg = p.join(
+                final targetImg = renderedPath ?? p.join(
                   appDir.path,
                   'imported_layers',
                   '${safeBase}_p${meta.pageIndex ?? 0}.png',
@@ -74,23 +74,39 @@ class ImportedLayersNotifier
               }
             }
 
-            loadedLayers.add(
-              meta.copyWith(
-                bounds: meta.bounds ?? georef.bounds,
-                crs: meta.crs ?? georef.crs,
-                renderedImagePath: renderedPath,
-                geoPdfGeoref: georef,
-                hasMissingFile: false,
-              ),
+            final corrected = meta.copyWith(
+              // Repair persisted bounds from earlier projected-GPTS parsing.
+              bounds: georef.bounds,
+              crs: georef.crs,
+              renderedImagePath: renderedPath,
+              geoPdfGeoref: georef,
+              hasMissingFile: false,
             );
+            final oldBounds = meta.bounds;
+            if (oldBounds == null ||
+                oldBounds.southWest.latitude != georef.bounds.southWest.latitude ||
+                oldBounds.southWest.longitude != georef.bounds.southWest.longitude ||
+                oldBounds.northEast.latitude != georef.bounds.northEast.latitude ||
+                oldBounds.northEast.longitude != georef.bounds.northEast.longitude ||
+                meta.renderedImagePath != renderedPath ||
+                meta.crs != georef.crs) {
+              await _db.updateImportedLayer(corrected);
+            }
+            loadedLayers.add(corrected);
           } catch (e) {
             debugPrint(
               '[ImportedLayersNotifier] Error loading GeoPDF for ${meta.name}: $e',
             );
-            loadedLayers.add(meta.copyWith(hasMissingFile: false));
+            final corrected = meta.copyWith(
+              bounds: georef?.bounds,
+              crs: georef?.crs,
+              hasMissingFile: false,
+            );
+            if (georef != null) await _db.updateImportedLayer(corrected);
+            loadedLayers.add(corrected);
           }
         } else {
-          // Vector layer (KML, KMZ, GeoJSON)
+          // Vector layer (KML, KMZ, GeoJSON, GPX, Shapefile)
           if (meta.isVisible) {
             try {
               final features = await VectorImportService.importVectorFile(
@@ -140,7 +156,7 @@ class ImportedLayersNotifier
     }
   }
 
-  /// Imports a KML, KMZ, GeoJSON, or GeoPDF file, copies it to app storage, parses metadata/features,
+  /// Imports a KML, KMZ, GeoJSON, GPX, or GeoPDF file, copies it to app storage, parses metadata/features,
   /// saves lightweight metadata to SQLite, and attaches features/raster in memory.
   Future<ImportedMapLayer> importFile(
     String sourcePath, {
@@ -248,6 +264,8 @@ class ImportedLayersNotifier
         fileType = 'kml';
       } else if (ext == '.kmz') {
         fileType = 'kmz';
+      } else if (ext == '.gpx') {
+        fileType = 'gpx';
       } else if (ext == '.geojson' || ext == '.json') {
         fileType = 'geojson';
       } else if (ext == '.zip') {
@@ -327,26 +345,19 @@ class ImportedLayersNotifier
 
     if (layer.isGeoPdf) {
       String? renderedPath = layer.renderedImagePath;
-      if (newVisibility &&
-          (renderedPath == null || !File(renderedPath).existsSync())) {
-        try {
-          final appDir = await getApplicationDocumentsDirectory();
-          final safeBase = p.basenameWithoutExtension(layer.filePath);
-          final targetImg = p.join(
-            appDir.path,
-            'imported_layers',
-            '${safeBase}_p${layer.pageIndex ?? 0}.png',
-          );
-          renderedPath = await GeoPdfService.renderPageToImage(
-            pdfPath: layer.filePath,
-            pageIndex: layer.pageIndex ?? 0,
-            outputPath: targetImg,
-          );
-        } catch (e) {
-          debugPrint(
-            '[ImportedLayersNotifier] Error rendering GeoPDF on visibility toggle: $e',
-          );
-        }
+      if (newVisibility && !GeoPdfService.hasRenderedPage(renderedPath)) {
+        final appDir = await getApplicationDocumentsDirectory();
+        final safeBase = p.basenameWithoutExtension(layer.filePath);
+        final targetImg = renderedPath ?? p.join(
+          appDir.path,
+          'imported_layers',
+          '${safeBase}_p${layer.pageIndex ?? 0}.png',
+        );
+        renderedPath = await GeoPdfService.renderPageToImage(
+          pdfPath: layer.filePath,
+          pageIndex: layer.pageIndex ?? 0,
+          outputPath: targetImg,
+        );
       }
 
       final updated = layer.copyWith(

@@ -3,16 +3,19 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:geotrack/features/map/domain/models/basemap_state.dart';
 import 'package:geotrack/features/map/data/tile_cache_manager.dart';
 import 'package:geotrack/features/map/domain/models/offline_basemap_meta.dart';
 import 'package:geotrack/features/map/domain/providers/basemap_provider.dart';
 import 'package:geotrack/features/map/domain/providers/imported_layers_provider.dart';
+import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
 import 'package:geotrack/features/map/domain/services/offline_basemap_registry.dart';
 import 'package:geotrack/features/map/domain/services/project_file_import_session.dart';
 import 'package:geotrack/features/map/presentation/services/project_file_import.dart';
@@ -352,7 +355,7 @@ void main() {
   );
 
   test(
-    'supported vector and GeoPDF imports keep the captured project and source',
+    'vector imports keep the captured project; GeoPDF cannot fake a desktop render',
     () async {
       final kml =
           '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Point</name><Point><coordinates>98.6,3.5,0</coordinates></Point></Placemark></Document></kml>';
@@ -406,16 +409,79 @@ trailer << /Root 1 0 R >>
         registry: registry,
       );
       await repository.persistActiveProjectId(projectB.id);
-      for (final source in [kmlFile, kmz, jsonFile, geojsonFile, shape, pdf]) {
+      for (final source in [kmlFile, kmz, jsonFile, geojsonFile, shape]) {
         final imported = await session.importFile(source.path);
         expect(imported.layer!.projectId, projectA.id);
         expect(imported.layer!.filePath, isNot(source.path));
         expect(source.existsSync(), isTrue);
       }
-      expect(await db.getImportedLayersByProject(projectA.id), hasLength(6));
+      await expectLater(
+        session.importFile(pdf.path),
+        throwsA(isA<UnsupportedError>()),
+      );
+      expect(pdf.existsSync(), isTrue);
+      expect(await db.getImportedLayersByProject(projectA.id), hasLength(5));
       expect(await db.getImportedLayersByProject(projectB.id), isEmpty);
     },
   );
+
+  test('GPX import stays with selected project and reloads as a visible layer', () async {
+    final source = await File(p.join(workspace.path, 'survey.gpx')).writeAsString('''<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="DigiMapper" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="3.50" lon="98.60"><name>Base</name></wpt>
+  <trk><name>Survey</name><trkseg>
+    <trkpt lat="3.51" lon="98.61"><time>2026-11-05T00:00:00Z</time></trkpt>
+    <trkpt lat="3.52" lon="98.62"><time>2026-11-05T00:01:00Z</time></trkpt>
+  </trkseg></trk>
+</gpx>''');
+    final session = ProjectFileImportSession(projectA, repository: repository, database: db);
+    await repository.persistActiveProjectId(projectB.id);
+
+    final imported = (await session.importFile(source.path)).layer!;
+    expect(imported.projectId, projectA.id);
+    expect(imported.fileType, 'gpx');
+    expect(imported.isVisible, isTrue);
+    expect(imported.features.markers, hasLength(1));
+    expect(imported.features.polylines, hasLength(1));
+    expect(imported.filePath, isNot(source.path));
+    expect(source.existsSync(), isTrue);
+    expect(await db.getImportedLayersByProject(projectB.id), isEmpty);
+
+    final reloaded = ImportedLayersNotifier(db, projectA.id);
+    await reloaded.initialization;
+    expect(reloaded.state.valueOrNull!.single.features.polylines, hasLength(1));
+    reloaded.dispose();
+  });
+
+  test('stored GeoPDF bounds are repaired when layers reload', () async {
+    final pdf = await File(p.join(workspace.path, 'arcmap.pdf')).writeAsString('''%PDF-1.6
+1 0 obj << /Type /Page /MediaBox [0 0 841.49 1190.24]
+/VP [<< /Type /Viewport /Measure 2 0 R >>] >> endobj
+2 0 obj << /Type /Measure /Subtype /GEO
+/GPTS [4.29026 98.09586 4.29872 98.09585 4.29873 98.10169 4.29027 98.1017]
+/GCS 3 0 R >> endobj
+3 0 obj << /WKT (PROJCS["WGS_1984_UTM_Zone_47N",PROJECTION["Transverse_Mercator"]]) >> endobj
+%%EOF''');
+    final id = await db.insertImportedLayer(ImportedMapLayer(
+      projectId: projectA.id,
+      name: 'ArcMap',
+      filePath: pdf.path,
+      fileType: 'geopdf',
+      rendererType: 'geoPdf',
+      isVisible: false,
+      bounds: LatLngBounds(const LatLng(0.0008, 0.00003), const LatLng(0.0009, 0.00004)),
+      createdAt: DateTime.now(),
+    ));
+
+    final notifier = ImportedLayersNotifier(db, projectA.id);
+    await notifier.initialization;
+    notifier.dispose();
+
+    final stored = (await db.getImportedLayersByProject(projectA.id))
+        .singleWhere((layer) => layer.id == id);
+    expect(stored.bounds!.center.latitude, closeTo(4.2945, 0.0001));
+    expect(stored.bounds!.center.longitude, closeTo(98.0988, 0.0001));
+  });
 
   testWidgets('imported MBTiles is displayed in the project offline list', (
     tester,
