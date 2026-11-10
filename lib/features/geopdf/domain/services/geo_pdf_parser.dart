@@ -111,19 +111,28 @@ class GeoPdfParser {
     List<double> mediaBox,
   ) {
     // Check if ISO 32000 Viewport & Measure GEO exist
-    if (!text.contains('/VP') && !text.contains('/Measure') && !text.contains('/GPTS')) {
-      return null;
+    if (!text.contains('/GPTS')) return null;
+
+    // 1. Find the map viewport(s): a /VP entry has a /BBox (the map frame on the
+    //    page, in PDF points) and a /Measure with GPTS/LPTS. LPTS are relative
+    //    to that BBox, NOT to the whole page. Using the page instead is what put
+    //    the map in the wrong place when the PDF has a title/legend margin.
+    final viewports = _findIsoViewports(text);
+    _IsoViewport? vp;
+    for (final v in viewports) {
+      if (vp == null || v.area > vp.area) vp = v;
     }
 
-    // 1. Extract GPTS (Ground Points) [lat1 lon1 lat2 lon2 ...] or [e1 n1 e2 n2 ...]
-    final gptsMatch = RegExp(r'/GPTS\s*\[([^\]]+)\]').firstMatch(text);
+    final measureText = vp?.measure ?? text;
+    final gptsMatch = RegExp(r'/GPTS\s*\[([^\]]+)\]').firstMatch(measureText);
     if (gptsMatch == null) return null;
     final gptsNums = _extractNumbers(gptsMatch.group(1)!);
     if (gptsNums.length < 4) return null;
 
-    // 2. Extract LPTS (Local Points) [x1 y1 x2 y2 ...] (normalized 0..1 or points)
-    final lptsMatch = RegExp(r'/LPTS\s*\[([^\]]+)\]').firstMatch(text) ??
-        RegExp(r'/Bounds\s*\[([^\]]+)\]').firstMatch(text);
+    // 2. LPTS (unit square of the viewport BBox). Default per ISO 32000 is the
+    //    unit square corners when absent.
+    final lptsMatch = RegExp(r'/LPTS\s*\[([^\]]+)\]').firstMatch(measureText) ??
+        RegExp(r'/Bounds\s*\[([^\]]+)\]').firstMatch(measureText);
     final lptsNums = lptsMatch != null ? _extractNumbers(lptsMatch.group(1)!) : <double>[];
 
     // 3. Extract CRS / GCS / WKT / EPSG
@@ -140,9 +149,9 @@ class GeoPdfParser {
       crsStr = gcsMatch.group(1)!;
     }
 
-    // ISO GPTS values are geographic, even if GCS contains projected WKT.
-    // ArcMap exports latitude/longitude GPTS with a UTM GCS, so applying the
-    // projection again would place the page near (0, 0).
+    // ISO GPTS values are geographic (latitude, longitude pairs), even if GCS
+    // contains a projected WKT. ArcMap exports lat/lon GPTS with a UTM GCS, so
+    // applying the projection again would place the page near (0, 0).
     final gptsAreGeographic = List.generate(gptsNums.length ~/ 2, (i) => i * 2)
         .every((i) {
           final a = gptsNums[i];
@@ -157,12 +166,13 @@ class GeoPdfParser {
       final p1 = gptsNums[i];
       final p2 = gptsNums[i + 1];
       try {
-        final latLng = CoordinateSystems.toWgs84LatLng(
-          x: p1, y: p2, crs: gptsAreGeographic ? 'EPSG:4326' : crsStr,
-        );
-        gpts.add(latLng);
+        if (gptsAreGeographic) {
+          // ISO 32000: latitude first, longitude second.
+          gpts.add(p1.abs() <= 90 ? LatLng(p1, p2) : LatLng(p2, p1));
+        } else {
+          gpts.add(CoordinateSystems.toWgs84LatLng(x: p1, y: p2, crs: crsStr));
+        }
       } catch (e) {
-        // If CRS parsing failed, try reversed or throw
         debugPrint('[GeoPdfParser] ISO 32000 point transform warning: $e');
       }
     }
@@ -171,26 +181,24 @@ class GeoPdfParser {
       throw FormatException('CRS GeoPDF tidak didukung oleh GeoTrack: $crsStr');
     }
 
-    // 5. Convert LPTS to Offsets
+    // 5. LPTS -> PDF page points (origin bottom-left, y up) inside the viewport.
+    final bbox = vp?.bbox ?? [mediaBox[0], mediaBox[1], mediaBox[2], mediaBox[3]];
+    final bx0 = math.min(bbox[0], bbox[2]), bx1 = math.max(bbox[0], bbox[2]);
+    final by0 = math.min(bbox[1], bbox[3]), by1 = math.max(bbox[1], bbox[3]);
     final lpts = <Offset>[];
     for (int i = 0; i + 1 < lptsNums.length; i += 2) {
-      var lx = lptsNums[i];
-      var ly = lptsNums[i + 1];
-      // If normalized (0..1), scale by page dimensions
-      if (lx <= 1.0 && ly <= 1.0 && width > 1.0) {
-        lx *= width;
-        ly *= height;
-      }
-      lpts.add(Offset(lx, ly));
+      lpts.add(Offset(
+        bx0 + lptsNums[i] * (bx1 - bx0),
+        by0 + lptsNums[i + 1] * (by1 - by0),
+      ));
     }
 
-    // 6. Compute geographic bounding box from GPTS
-    final lats = gpts.map((p) => p.latitude).toList();
-    final lons = gpts.map((p) => p.longitude).toList();
-    final bounds = LatLngBounds(
-      LatLng(lats.reduce((a, b) => a < b ? a : b), lons.reduce((a, b) => a < b ? a : b)),
-      LatLng(lats.reduce((a, b) => a > b ? a : b), lons.reduce((a, b) => a > b ? a : b)),
-    );
+    // 6. Where do the corners of the rendered page image land on the earth?
+    final corners = lpts.length == gpts.length
+        ? _pageCornersFromControlPoints(lpts, gpts, mediaBox)
+        : null;
+
+    final bounds = _boundsOf(corners ?? gpts);
 
     return GeoPdfGeoreference(
       pageIndex: pageIndex,
@@ -202,9 +210,156 @@ class GeoPdfParser {
       bounds: bounds,
       lpts: lpts,
       gpts: gpts,
+      pageCorners: corners,
       units: crsStr.toUpperCase().contains('UTM') ? 'Meters' : 'Degrees',
       isValid: true,
     );
+  }
+
+  /// Finds every ISO 32000 viewport (dictionary with /BBox and /Measure).
+  static List<_IsoViewport> _findIsoViewports(String text) {
+    final result = <_IsoViewport>[];
+    final seen = <int>{};
+    for (final m in RegExp(r'/Measure\s*(?:(\d+)\s+(\d+)\s+R|<<)').allMatches(text)) {
+      final dictStart = _enclosingDictStart(text, m.start);
+      if (dictStart == null || !seen.add(dictStart)) continue;
+      final dict = _dictAt(text, dictStart);
+      if (dict == null) continue;
+      final bboxMatch = RegExp(r'/BBox\s*\[([^\]]+)\]').firstMatch(dict);
+      if (bboxMatch == null) continue;
+      final bbox = _extractNumbers(bboxMatch.group(1)!);
+      if (bbox.length < 4) continue;
+
+      String? measure;
+      if (m.group(1) != null) {
+        final objMatch = RegExp('(?:^|[^0-9])${m.group(1)}\\s+${m.group(2)}\\s+obj')
+            .firstMatch(text);
+        if (objMatch != null) {
+          final open = text.indexOf('<<', objMatch.end);
+          if (open >= 0) measure = _dictAt(text, open);
+        }
+      } else {
+        measure = _dictAt(text, m.end - 2);
+      }
+      if (measure == null || !measure.contains('/GPTS')) continue;
+      result.add(_IsoViewport(bbox.sublist(0, 4), measure));
+    }
+    return result;
+  }
+
+  /// Index of the `<<` that opens the dictionary containing [pos].
+  static int? _enclosingDictStart(String text, int pos) {
+    var depth = 0;
+    for (var i = pos - 1; i > 0 && pos - i < 20000; i--) {
+      if (text.codeUnitAt(i) == 0x3E && text.codeUnitAt(i - 1) == 0x3E) {
+        depth++;
+        i--;
+      } else if (text.codeUnitAt(i) == 0x3C && text.codeUnitAt(i - 1) == 0x3C) {
+        if (depth == 0) return i - 1;
+        depth--;
+        i--;
+      }
+    }
+    return null;
+  }
+
+  /// The balanced `<< ... >>` dictionary text starting at [start].
+  static String? _dictAt(String text, int start) {
+    var depth = 0;
+    for (var i = start; i + 1 < text.length && i - start < 200000; i++) {
+      if (text.codeUnitAt(i) == 0x3C && text.codeUnitAt(i + 1) == 0x3C) {
+        depth++;
+        i++;
+      } else if (text.codeUnitAt(i) == 0x3E && text.codeUnitAt(i + 1) == 0x3E) {
+        depth--;
+        i++;
+        if (depth == 0) return text.substring(start, i + 1);
+      }
+    }
+    return null;
+  }
+
+  static LatLngBounds _boundsOf(List<LatLng> pts) {
+    final lats = pts.map((p) => p.latitude).toList();
+    final lons = pts.map((p) => p.longitude).toList();
+    return LatLngBounds(
+      LatLng(lats.reduce(math.min), lons.reduce(math.min)),
+      LatLng(lats.reduce(math.max), lons.reduce(math.max)),
+    );
+  }
+
+  /// Fits page point -> Web Mercator affine through the control points and
+  /// returns the WGS84 position of the page image corners
+  /// [topLeft, topRight, bottomRight, bottomLeft].
+  ///
+  /// Web Mercator is the projection the map is drawn in, so an affine image
+  /// placement there matches the base map exactly (for map-sized areas).
+  static List<LatLng>? _pageCornersFromControlPoints(
+    List<Offset> pagePts,
+    List<LatLng> groundPts,
+    List<double> pageBox,
+  ) {
+    if (pagePts.length < 3 || pagePts.length != groundPts.length) return null;
+    final xs = <double>[], ys = <double>[];
+    for (final g in groundPts) {
+      final m = CoordinateSystems.latLngToEpsg3857(g);
+      xs.add(m.easting);
+      ys.add(m.northing);
+    }
+    final cx = _fitAffine(pagePts, xs);
+    final cy = _fitAffine(pagePts, ys);
+    if (cx == null || cy == null) return null;
+    return _cornersFromAffine(pageBox, (x, y) {
+      return CoordinateSystems.epsg3857ToLatLng(
+        cx[0] * x + cx[1] * y + cx[2],
+        cy[0] * x + cy[1] * y + cy[2],
+      );
+    });
+  }
+
+  static List<LatLng> _cornersFromAffine(
+    List<double> pageBox,
+    LatLng Function(double x, double y) toLatLng,
+  ) {
+    final x0 = math.min(pageBox[0], pageBox[2]), x1 = math.max(pageBox[0], pageBox[2]);
+    final y0 = math.min(pageBox[1], pageBox[3]), y1 = math.max(pageBox[1], pageBox[3]);
+    // PDF y grows upwards, so the image's top edge is y1.
+    return [toLatLng(x0, y1), toLatLng(x1, y1), toLatLng(x1, y0), toLatLng(x0, y0)];
+  }
+
+  /// Least-squares fit of v = a*x + b*y + c. Returns [a, b, c].
+  static List<double>? _fitAffine(List<Offset> pts, List<double> v) {
+    // Normal equations (3x3).
+    var sxx = 0.0, sxy = 0.0, sx = 0.0, syy = 0.0, sy = 0.0, n = 0.0;
+    var sxv = 0.0, syv = 0.0, sv = 0.0;
+    for (var i = 0; i < pts.length; i++) {
+      final x = pts[i].dx, y = pts[i].dy;
+      sxx += x * x; sxy += x * y; sx += x;
+      syy += y * y; sy += y; n += 1;
+      sxv += x * v[i]; syv += y * v[i]; sv += v[i];
+    }
+    final m = [
+      [sxx, sxy, sx, sxv],
+      [sxy, syy, sy, syv],
+      [sx, sy, n, sv],
+    ];
+    // Gaussian elimination with partial pivoting.
+    for (var c = 0; c < 3; c++) {
+      var p = c;
+      for (var r = c + 1; r < 3; r++) {
+        if (m[r][c].abs() > m[p][c].abs()) p = r;
+      }
+      if (m[p][c].abs() < 1e-12) return null;
+      final tmp = m[c]; m[c] = m[p]; m[p] = tmp;
+      for (var r = 0; r < 3; r++) {
+        if (r == c) continue;
+        final k = m[r][c] / m[c][c];
+        for (var k2 = c; k2 < 4; k2++) {
+          m[r][k2] -= k * m[c][k2];
+        }
+      }
+    }
+    return [m[0][3] / m[0][0], m[1][3] / m[1][1], m[2][3] / m[2][2]];
   }
 
   // ==================== OGC / TERRAGO PARSER ====================
@@ -276,17 +431,43 @@ class GeoPdfParser {
       }
     }
 
-    // Check for Neatline [x1 y1 x2 y2 ...]
+    // /CTM [a b c d e f] maps page points to projected ground coordinates:
+    // X = a*x + c*y + e, Y = b*x + d*y + f (OGC best practice, GDAL, TerraGo).
+    final ctmMatch = RegExp(r'/CTM\s*\[([^\]]+)\]').firstMatch(text);
+    final ctm = ctmMatch != null ? _extractNumbers(ctmMatch.group(1)!) : const <double>[];
+    LatLng? ctmToLatLng(double x, double y) {
+      if (ctm.length < 6) return null;
+      try {
+        return CoordinateSystems.toWgs84LatLng(
+          x: ctm[0] * x + ctm[2] * y + ctm[4],
+          y: ctm[1] * x + ctm[3] * y + ctm[5],
+          crs: crsStr,
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // Neatline [x1 y1 x2 y2 ...] is in page points.
     final neatline = <LatLng>[];
     final neatlineMatch = RegExp(r'/Neatline\s*\[([^\]]+)\]').firstMatch(text);
-    if (neatlineMatch != null) {
+    if (neatlineMatch != null && ctm.length >= 6) {
       final nNums = _extractNumbers(neatlineMatch.group(1)!);
       for (int i = 0; i + 1 < nNums.length; i += 2) {
-        try {
-          final p = CoordinateSystems.toWgs84LatLng(x: nNums[i], y: nNums[i + 1], crs: crsStr);
-          neatline.add(p);
-        } catch (_) {}
+        final p = ctmToLatLng(nNums[i], nNums[i + 1]);
+        if (p != null) neatline.add(p);
       }
+    }
+
+    List<LatLng>? corners;
+    if (ctm.length >= 6) {
+      final c = _cornersFromAffine(mediaBox, (x, y) => ctmToLatLng(x, y) ?? const LatLng(0, 0));
+      if (!c.any((p) => p.latitude == 0 && p.longitude == 0)) {
+        corners = c;
+        if (gpts.isEmpty) gpts.addAll(neatline.isNotEmpty ? neatline : c);
+      }
+    } else if (lpts.length >= 3 && lpts.length == gpts.length) {
+      corners = _pageCornersFromControlPoints(lpts, gpts, mediaBox);
     }
 
     // Check MapBounds if available [minLon minLat maxLon maxLat] or [minX minY maxX maxY]
@@ -303,12 +484,7 @@ class GeoPdfParser {
 
     if (gpts.isEmpty) return null;
 
-    final lats = gpts.map((p) => p.latitude).toList();
-    final lons = gpts.map((p) => p.longitude).toList();
-    final bounds = LatLngBounds(
-      LatLng(lats.reduce((a, b) => a < b ? a : b), lons.reduce((a, b) => a < b ? a : b)),
-      LatLng(lats.reduce((a, b) => a > b ? a : b), lons.reduce((a, b) => a > b ? a : b)),
-    );
+    final bounds = _boundsOf(corners ?? gpts);
 
     return GeoPdfGeoreference(
       pageIndex: pageIndex,
@@ -320,6 +496,7 @@ class GeoPdfParser {
       bounds: bounds,
       lpts: lpts,
       gpts: gpts,
+      pageCorners: corners,
       neatline: neatline.isNotEmpty ? neatline : null,
       units: crsStr.contains('UTM') ? 'Meters' : 'Degrees',
       isValid: true,
@@ -375,7 +552,15 @@ class GeoPdfParser {
     final boxes = <List<double>>[];
     final matches = RegExp(r'/MediaBox\s*\[([^\]]+)\]').allMatches(text);
     for (final m in matches) {
-      final nums = _extractNumbers(m.group(1)!);
+      var nums = _extractNumbers(m.group(1)!);
+      // The page image is rendered from the CropBox when the page has one.
+      final start = _enclosingDictStart(text, m.start);
+      final dict = start != null ? _dictAt(text, start) : null;
+      if (dict != null && !dict.contains('/Type /Pages') && !dict.contains('/Type/Pages')) {
+        final crop = RegExp(r'/CropBox\s*\[([^\]]+)\]').firstMatch(dict);
+        final cropNums = crop != null ? _extractNumbers(crop.group(1)!) : const <double>[];
+        if (cropNums.length >= 4) nums = cropNums;
+      }
       if (nums.length >= 4) {
         boxes.add(nums.sublist(0, 4));
       }
@@ -396,4 +581,11 @@ class GeoPdfParser {
     }
     return list;
   }
+}
+
+class _IsoViewport {
+  final List<double> bbox;
+  final String measure;
+  _IsoViewport(this.bbox, this.measure);
+  double get area => ((bbox[2] - bbox[0]) * (bbox[3] - bbox[1])).abs();
 }

@@ -27,6 +27,9 @@ import '../../../tracking/presentation/screens/track_list_screen.dart';
 
 // Layers
 import '../../../map/domain/providers/imported_layers_provider.dart';
+import '../../../tracking/domain/providers/tracking_providers.dart';
+import '../../../tracking/domain/services/imported_track_builder.dart';
+import '../../../map/domain/models/imported_map_layer.dart';
 
 /// Search text + creation-date range of one Data tab (Garis, Area, Track,
 /// Layer Impor).
@@ -514,6 +517,33 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
         ),
       ],
     );
+  }
+
+  /// "Lihat Detail" on an imported layer: switch to the map focused on it.
+  Future<void> _openLayerDetail(ImportedMapLayer l) async {
+    final notifier = ref.read(importedLayersProvider.notifier);
+    if (!l.isVisible && l.id != null) await notifier.toggleVisibility(l.id!);
+    if (!mounted) return;
+
+    if (l.fileType.toLowerCase() == 'gpx' && ImportedTrackBuilder.canOpen(l)) {
+      final track = await ImportedTrackBuilder.fromLayer(l);
+      if (!mounted) return;
+      if (track != null) {
+        // The map fits the track and opens its detail sheet.
+        ref.read(selectedTrackProvider.notifier).state = track;
+        ref.read(navigationTabIndexProvider.notifier).state = 0;
+        return;
+      }
+    }
+
+    if (l.bounds == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Lokasi layer ini belum diketahui.')),
+      );
+      return;
+    }
+    ref.read(selectedImportedLayerProvider.notifier).state = l;
+    ref.read(navigationTabIndexProvider.notifier).state = 0;
   }
 
   Widget _buildNoMatch(String what) {
@@ -1618,9 +1648,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         final l = shownLayers[i];
                         final isMissing = l.hasMissingFile;
                         final isGeoPdf = l.isGeoPdf;
-                        final countStr = isGeoPdf
-                            ? 'Hal. ${(l.pageIndex ?? 0) + 1} • ${l.crs ?? "Georeferenced"}'
-                            : '${l.polygonCount} poly • ${l.lineCount} lines • ${l.pointCount} pts';
+                        final countStr = '${l.polygonCount} poly • ${l.lineCount} lines • ${l.pointCount} pts';
 
                         return Container(
                           margin: const EdgeInsets.only(bottom: 8),
@@ -1662,13 +1690,44 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                               l.name,
                               style: const TextStyle(color: DataHubScreen._textPrimary, fontWeight: FontWeight.bold, fontSize: 13.5),
                             ),
-                            subtitle: Text(
-                              '${l.fileType.toUpperCase()} • $countStr • z:${l.zIndex}',
-                              style: const TextStyle(color: DataHubScreen._textSecondary, fontSize: 11),
-                            ),
+                            // GeoPDF: no subtitle (the CRS text was a long, unreadable WKT).
+                            subtitle: isGeoPdf
+                                ? null
+                                : Text(
+                                    '${l.fileType.toUpperCase()} • $countStr • z:${l.zIndex}',
+                                    style: const TextStyle(color: DataHubScreen._textSecondary, fontSize: 11),
+                                  ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                // "Lihat Detail": go to the map focused on this layer.
+                                // GPX opens like a recorded track (arrows,
+                                // start/finish, statistics); other layers zoom in.
+                                if (!isMissing)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 2),
+                                    child: Material(
+                                      color: const Color(0xFFEFF6FF),
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(8),
+                                        onTap: () => _openLayerDetail(l),
+                                        child: const Padding(
+                                          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.travel_explore, size: 18, color: Color(0xFF2563EB)),
+                                              SizedBox(height: 2),
+                                              Text('Detail',
+                                                  style: TextStyle(
+                                                      color: Color(0xFF2563EB), fontSize: 10, fontWeight: FontWeight.w600)),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 Switch(
                                   value: l.isVisible,
                                   onChanged: (_) {

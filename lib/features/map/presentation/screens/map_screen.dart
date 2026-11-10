@@ -21,6 +21,9 @@ import 'package:geotrack/features/map/domain/models/map_layer_state.dart';
 import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
 import 'package:geotrack/features/tracking/domain/services/track_quality_engine.dart';
+import 'package:geotrack/features/tracking/presentation/widgets/track_direction_layer.dart';
+import 'package:geotrack/features/tracking/presentation/widgets/track_detail_sheet.dart';
+import 'package:geotrack/features/tracking/domain/services/imported_track_builder.dart';
 import 'package:geotrack/features/markers/domain/models/marker_category.dart';
 import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/features/markers/presentation/widgets/quick_mark_dialog.dart';
@@ -449,6 +452,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final importedLayersRaw = ref.watch(importedLayersProvider).valueOrNull ?? const <ImportedMapLayer>[];
     final importedLayers = (List<ImportedMapLayer>.from(importedLayersRaw))..sort((a, b) => a.zIndex.compareTo(b.zIndex));
     final viewedTrack = ref.watch(selectedTrackProvider);
+    final viewedTrackLine = viewedTrack == null || viewedTrack.points.length < 2
+        ? const <LatLng>[]
+        : viewedTrack.isImported
+            ? ImportedTrackBuilder.rawLine(viewedTrack)
+            : TrackQualityEngine.instance.cleanPolyline(viewedTrack.points);
     final activeTrack = ref.watch(trackingStatsProvider);
     final layerState = ref.watch(layerManagerProvider);
     final orientationMode = ref.watch(mapOrientationModeProvider);
@@ -504,11 +512,35 @@ class _MapScreenState extends ConsumerState<MapScreen>
       }
     });
 
+    // "Lihat Detail" from Data → Layer Impor: focus the map on that layer.
+    ref.listen<ImportedMapLayer?>(selectedImportedLayerProvider, (previous, next) {
+      if (next == null) return;
+      // Wait for the tab switch so the map has its size before fitting.
+      Future.delayed(const Duration(milliseconds: 300), () {
+        if (!mounted) return;
+        final fresh = ref
+                .read(importedLayersProvider)
+                .valueOrNull
+                ?.where((l) => l.id == next.id)
+                .firstOrNull ??
+            next;
+        _zoomToImportedLayer(fresh);
+        ref.read(selectedImportedLayerProvider.notifier).state = null;
+      });
+    });
+
     ref.listen(selectedTrackProvider, (previous, next) {
       if (next != null && next.points.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _fitTrackBounds(next.points);
         });
+        // Open the detail sheet automatically for a newly selected track.
+        if (!identical(previous, next)) {
+          Future.delayed(const Duration(milliseconds: 450), () {
+            if (!mounted || !identical(ref.read(selectedTrackProvider), next)) return;
+            showTrackDetailSheet(context, next);
+          });
+        }
       }
     });
 
@@ -607,6 +639,15 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     );
                     if (tappedPoly != null) {
                       FeatureInspectorSheet.showPolygon(context, ref, tappedPoly);
+                      return;
+                    }
+                  }
+
+                  // 2b. Tapped an imported GPX track line -> show it like a recorded track
+                  for (final impLayer in importedLayers.where((l) =>
+                      !_canvasCleared && l.isVisible && l.fileType.toLowerCase() == 'gpx' && ImportedTrackBuilder.canOpen(l))) {
+                    if (impLayer.features.polylines.any((p) => _isNearLine(point, p.points))) {
+                      _openImportedAsTrack(impLayer);
                       return;
                     }
                   }
@@ -717,11 +758,23 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 if (impLayer.renderedImagePath != null && File(impLayer.renderedImagePath!).existsSync())
                   OverlayImageLayer(
                     overlayImages: [
-                      OverlayImage(
-                        bounds: impLayer.bounds!,
-                        imageProvider: FileImage(File(impLayer.renderedImagePath!)),
-                        opacity: impLayer.opacity,
-                      ),
+                      // Exact placement from the PDF's georeference: the page
+                      // corners are computed from the map frame's control
+                      // points, so margins/legend and any rotation line up.
+                      if (impLayer.geoPdfGeoref?.pageCorners case final c? when c.length == 4)
+                        RotatedOverlayImage(
+                          topLeftCorner: c[0],
+                          bottomLeftCorner: c[3],
+                          bottomRightCorner: c[2],
+                          imageProvider: FileImage(File(impLayer.renderedImagePath!)),
+                          opacity: impLayer.opacity,
+                        )
+                      else
+                        OverlayImage(
+                          bounds: impLayer.bounds!,
+                          imageProvider: FileImage(File(impLayer.renderedImagePath!)),
+                          opacity: impLayer.opacity,
+                        ),
                     ],
                   ),
               ],
@@ -730,7 +783,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
               if (layerState.showImportedVectors || layerState.showGeoJson) ...[
                 // Multiple Persistent Imported Layers
                 for (final impLayer in importedLayers.where((l) => l.isVisible && !l.hasMissingFile && l.isVector)) ...[
-                  if (impLayer.features.polylines.isNotEmpty)
+                  // While a layer is opened as a track, the track view draws it.
+                  if (impLayer.features.polylines.isNotEmpty &&
+                      !(viewedTrack?.sourceLayerId != null && viewedTrack?.sourceLayerId == impLayer.id))
                     PolylineLayer(
                       polylines: impLayer.features.polylines.map((p) {
                         final color = impLayer.color ?? p.color;
@@ -741,6 +796,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           strokeWidth: p.strokeWidth,
                         );
                       }).toList(),
+                    ),
+                  // Direction arrows (+ start/finish for track-like files) on
+                  // imported lines, same as recorded tracks.
+                  if (impLayer.features.polylines.isNotEmpty &&
+                      !(viewedTrack?.sourceLayerId != null && viewedTrack?.sourceLayerId == impLayer.id))
+                    TrackDirectionLayer.multi(
+                      lines: [
+                        for (final p in impLayer.features.polylines)
+                          if (p.points.length >= 2) p.points,
+                      ],
+                      color: impLayer.color ?? impLayer.features.polylines.first.color.withValues(alpha: 1),
                     ),
                   if (impLayer.features.polygonItems.isNotEmpty)
                     PolygonLayer(
@@ -1198,17 +1264,30 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       ),
                   ],
                 ),
+              // Direction arrows + start marker on the track being recorded
+              if (layerState.showActiveTrack && activeTrack.cleanPolyline.isNotEmpty)
+                TrackDirectionLayer(
+                  points: activeTrack.cleanPolyline,
+                  color: const Color(0xFF1E88E5),
+                  showFinish: false,
+                ),
 
               // Viewed Track Path (Same TrackQualityEngine filtering for historical consistency)
               if (layerState.showViewedTrack && viewedTrack != null && viewedTrack.points.length >= 2)
                 PolylineLayer(
                   polylines: [
                     Polyline(
-                      points: TrackQualityEngine.instance.cleanPolyline(viewedTrack.points),
+                      points: viewedTrackLine,
                       color: Colors.orangeAccent,
                       strokeWidth: 5,
                     ),
                   ],
+                ),
+              // Direction arrows + start/finish on the viewed track
+              if (layerState.showViewedTrack && viewedTrack != null && viewedTrackLine.length >= 2)
+                TrackDirectionLayer(
+                  points: viewedTrackLine,
+                  color: const Color(0xFFEA580C),
                 ),
 
               // Temporary Navigation Guide Line & Destination Marker (Phase 8)
@@ -1964,6 +2043,16 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         onPressed: () => _fitTrackBounds(viewedTrack.points),
                         child: const Icon(Icons.zoom_out_map),
                       ),
+                      const SizedBox(height: 8),
+                      FloatingActionButton.small(
+                        heroTag: 'track_detail',
+                        backgroundColor: const Color(0xFF2563EB),
+                        foregroundColor: Colors.white,
+                        elevation: 2,
+                        tooltip: 'Detail Track',
+                        onPressed: () => showTrackDetailSheet(context, viewedTrack),
+                        child: const Icon(Icons.query_stats),
+                      ),
                     ],
                   ],
                 ),
@@ -2022,6 +2111,37 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   /// Displays metadata bottom sheet for a GeoPDF layer.
+  /// True when [point] is within ~18 px (on screen) of the line.
+  bool _isNearLine(LatLng point, List<LatLng> line, {double tolerancePx = 18}) {
+    if (line.length < 2) return false;
+    final camera = _mapController.camera;
+    final p = camera.latLngToScreenOffset(point);
+    var a = camera.latLngToScreenOffset(line.first);
+    for (var i = 1; i < line.length; i++) {
+      final b = camera.latLngToScreenOffset(line[i]);
+      final ab = b - a;
+      final len2 = ab.dx * ab.dx + ab.dy * ab.dy;
+      var t = len2 == 0 ? 0.0 : ((p - a).dx * ab.dx + (p - a).dy * ab.dy) / len2;
+      t = t.clamp(0.0, 1.0);
+      final closest = a + ab * t;
+      if ((p - closest).distance <= tolerancePx) return true;
+      a = b;
+    }
+    return false;
+  }
+
+  Future<void> _openImportedAsTrack(ImportedMapLayer layer) async {
+    final track = await ImportedTrackBuilder.fromLayer(layer);
+    if (!mounted) return;
+    if (track == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Garis pada file ini tidak bisa dibuka sebagai track.')),
+      );
+      return;
+    }
+    ref.read(selectedTrackProvider.notifier).state = track;
+  }
+
   void _showGeoPdfDetailSheet(BuildContext context, ImportedMapLayer layer) {
     final metaEntries = <String, String>{
       'Format Dokumen': 'GeoPDF (Raster Georeferensi)',

@@ -169,7 +169,7 @@ class CoordinateSystems {
     }
 
     // 2. UTM keyword detection in WKT or description (e.g. "UTM ZONE 48N", "WGS 84 / UTM ZONE 48S")
-    final utmMatch = RegExp(r'UTM\s*(?:ZONE\s*)?(\d+)\s*([NS])?').firstMatch(upper);
+    final utmMatch = RegExp(r'UTM[\s_]*(?:ZONE[\s_]*)?(\d+)\s*([NS])?').firstMatch(upper);
     if (utmMatch != null) {
       final zone = int.tryParse(utmMatch.group(1)!);
       final hemi = utmMatch.group(2);
@@ -186,7 +186,8 @@ class CoordinateSystems {
     }
 
     // 4. Mercator check
-    if (upper.contains('MERCATOR') || upper.contains('PSEUDO-MERCATOR')) {
+    if (upper.contains('PSEUDO-MERCATOR') ||
+        (upper.contains('MERCATOR') && !upper.contains('TRANSVERSE'))) {
       return (crsType: 'EPSG:3857', epsg: 3857, utmZone: null, utmIsNorth: null);
     }
 

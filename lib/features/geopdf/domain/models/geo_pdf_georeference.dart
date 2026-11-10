@@ -21,6 +21,11 @@ class GeoPdfGeoreference {
   final List<Offset> lpts; // Local PDF point coordinates or normalized (0..1)
   final List<LatLng> gpts; // Ground WGS84 coordinates corresponding to lpts
   final List<LatLng>? neatline; // Map neatline boundary if available
+  /// WGS84 position of the rendered page image corners
+  /// [topLeft, topRight, bottomRight, bottomLeft]. Lets the map place the page
+  /// exactly (map frame + margins, any rotation) instead of stretching the
+  /// whole page into [bounds].
+  final List<LatLng>? pageCorners;
   final List<double>? transformMatrix; // [a, b, c, d, tx, ty]
   final String units; // 'Meters', 'Degrees', 'Feet', etc.
   final bool isValid;
@@ -38,6 +43,7 @@ class GeoPdfGeoreference {
     required this.lpts,
     required this.gpts,
     this.neatline,
+    this.pageCorners,
     this.transformMatrix,
     this.units = 'Degrees',
     this.isValid = true,

@@ -14,6 +14,13 @@ class Track {
   final Duration duration;
   final List<TrackPoint> points;
 
+  /// True for a track built from an imported file (GPX/KML/...), not recorded
+  /// on this device. Not stored in the database.
+  final bool isImported;
+
+  /// Imported layer this track was built from, if any.
+  final int? sourceLayerId;
+
   Track({
     this.id,
     this.projectId = '00000000-0000-0000-0000-000000000001',
@@ -23,6 +30,8 @@ class Track {
     this.distance = 0,
     this.duration = Duration.zero,
     this.points = const [],
+    this.isImported = false,
+    this.sourceLayerId,
   });
 
   Track copyWith({
@@ -44,6 +53,8 @@ class Track {
       distance: distance ?? this.distance,
       duration: duration ?? this.duration,
       points: points ?? this.points,
+      isImported: isImported,
+      sourceLayerId: sourceLayerId,
     );
   }
 
