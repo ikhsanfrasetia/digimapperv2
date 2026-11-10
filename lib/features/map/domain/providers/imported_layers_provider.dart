@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:geotrack/core/services/user_storage.dart';
 import 'package:path/path.dart' as p;
 import '../models/imported_map_layer.dart';
 import '../models/map_vector_features.dart';
@@ -59,7 +59,7 @@ class ImportedLayersNotifier
             // Ensure rendered image exists if layer is visible
             if (meta.isVisible) {
               if (!GeoPdfService.hasRenderedPage(renderedPath)) {
-                final appDir = await getApplicationDocumentsDirectory();
+                final appDir = await UserStorage.userRoot();
                 final safeBase = p.basenameWithoutExtension(meta.filePath);
                 final targetImg = renderedPath ?? p.join(
                   appDir.path,
@@ -175,7 +175,7 @@ class ImportedLayersNotifier
     final fileName = p.basename(sourcePath);
     final layerName = customName ?? p.basenameWithoutExtension(sourcePath);
 
-    final appDir = await getApplicationDocumentsDirectory();
+    final appDir = await UserStorage.userRoot();
     final targetDir = Directory(p.join(appDir.path, 'imported_layers'));
     if (!targetDir.existsSync()) {
       await targetDir.create(recursive: true);
@@ -346,7 +346,7 @@ class ImportedLayersNotifier
     if (layer.isGeoPdf) {
       String? renderedPath = layer.renderedImagePath;
       if (newVisibility && !GeoPdfService.hasRenderedPage(renderedPath)) {
-        final appDir = await getApplicationDocumentsDirectory();
+        final appDir = await UserStorage.userRoot();
         final safeBase = p.basenameWithoutExtension(layer.filePath);
         final targetImg = renderedPath ?? p.join(
           appDir.path,
@@ -499,7 +499,7 @@ class ImportedLayersNotifier
         final owned = p.normalize(
           p.absolute(
             p.join(
-              (await getApplicationDocumentsDirectory()).path,
+              (await UserStorage.userRoot()).path,
               'imported_layers',
             ),
           ),

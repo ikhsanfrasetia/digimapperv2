@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:geotrack/core/services/user_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/basemap_state.dart';
@@ -396,7 +396,7 @@ class BasemapNotifier extends StateNotifier<BasemapState> {
         throw const FileSystemException('File MBTiles tidak ditemukan');
       }
       if (copyToAppStorage) {
-        final appDir = await getApplicationDocumentsDirectory();
+        final appDir = await UserStorage.userRoot();
         final directory = Directory(p.join(appDir.path, 'basemaps'));
         await directory.create(recursive: true);
         // Imports own a copy, even when the source belongs to another project.

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:path/path.dart';
 import 'package:meta/meta.dart';
+import '../../../core/services/user_storage.dart';
 import '../domain/models/tree_mapping_record.dart';
 import '../domain/models/tree_mapping_session.dart';
 
@@ -35,6 +36,10 @@ class TreeMappingDatabase {
     }
   }
 
+  /// Closes the connection so the next access opens the database of the
+  /// user that is active now (login as another account).
+  static Future<void> closeForUserSwitch() => instance.close();
+
   /// Resets test database override and closes connection.
   @visibleForTesting
   static Future<void> resetForTesting() async {
@@ -66,15 +71,20 @@ class TreeMappingDatabase {
     } else if (isAbsolute(filePath)) {
       path = filePath;
     } else {
-      final dbPath = await getDatabasesPath();
+      // Download/DigiMapper/users/<uid>/db: survives uninstall/reinstall.
+      final dbPath = await UserStorage.databaseDirectory();
       path = join(dbPath, filePath);
     }
 
+    final isShared = path != inMemoryDatabasePath && testDatabasePath == null;
     return await openDatabase(
       path,
       version: 2,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
+      onConfigure: (db) async {
+        if (isShared) await UserStorage.configureDatabase(db);
+      },
     );
   }
 

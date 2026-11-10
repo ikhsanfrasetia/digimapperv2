@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:path_provider/path_provider.dart';
+import 'package:geotrack/core/services/user_storage.dart';
 import 'package:path/path.dart' as p;
 import '../models/offline_download_job.dart';
 import '../models/offline_basemap_meta.dart';
@@ -94,7 +94,7 @@ class MapDownloadService {
     if (baseDirectoryPath != null) {
       basemapsDir = Directory(baseDirectoryPath!);
     } else {
-      final appDir = await getApplicationDocumentsDirectory();
+      final appDir = await UserStorage.userRoot();
       basemapsDir = Directory(p.join(appDir.path, 'basemaps'));
     }
     if (!basemapsDir.existsSync()) {

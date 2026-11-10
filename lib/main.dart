@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/services/firebase_service.dart';
+import 'core/services/app_restart.dart';
 import 'core/theme/app_theme.dart';
 import 'features/map/presentation/screens/map_screen.dart';
 import 'features/data_hub/presentation/screens/data_hub_screen.dart';
@@ -20,7 +21,17 @@ void main() async {
   await FirebaseService.initialize();
   await BackgroundTrackingService.initialize();
   await DeviceIdentityService.initialize();
-  runApp(const ProviderScope(child: DigiMapperApp()));
+  // A new ProviderScope (fresh state) is created when another account signs
+  // in, see AppRestart / UserWorkspaceGate.
+  runApp(
+    ValueListenableBuilder<int>(
+      valueListenable: AppRestart.epoch,
+      builder: (context, epoch, _) => ProviderScope(
+        key: ValueKey('app_$epoch'),
+        child: const DigiMapperApp(),
+      ),
+    ),
+  );
 }
 
 class DigiMapperApp extends StatelessWidget {

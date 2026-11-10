@@ -2,6 +2,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'dart:io';
 import 'package:path/path.dart';
 import 'package:meta/meta.dart';
+import '../../../core/services/user_storage.dart';
 import '../domain/models/track.dart';
 import '../../markers/domain/models/waypoint.dart';
 import '../../markers/domain/models/field_marking.dart';
@@ -41,6 +42,10 @@ class TrackDatabase {
     }
   }
 
+  /// Closes the connection so the next access opens the database of the
+  /// user that is active now (login as another account).
+  static Future<void> closeForUserSwitch() => close();
+
   /// Resets test database override and closes connection.
   @visibleForTesting
   static Future<void> resetForTesting() async {
@@ -72,16 +77,19 @@ class TrackDatabase {
     } else if (isAbsolute(filePath)) {
       path = filePath;
     } else {
-      final dbPath = await getDatabasesPath();
+      // Download/DigiMapper/users/<uid>/db: survives uninstall/reinstall.
+      final dbPath = await UserStorage.databaseDirectory();
       path = join(dbPath, filePath);
     }
 
+    final isShared = path != inMemoryDatabasePath && testDatabasePath == null;
     return await openDatabase(
       path,
       version: 12,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async {
+        if (isShared) await UserStorage.configureDatabase(db);
         await db.execute('PRAGMA foreign_keys = ON');
       },
     );

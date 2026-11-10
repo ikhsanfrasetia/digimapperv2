@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:path_provider/path_provider.dart';
+import 'package:geotrack/core/services/user_storage.dart';
 import 'package:path/path.dart' as p;
 import '../models/offline_basemap_meta.dart';
 
@@ -15,7 +15,7 @@ class OfflineBasemapRegistry {
   Future<File> _getIndexFile() async {
     final path =
         baseDirectoryPath ??
-        p.join((await getApplicationDocumentsDirectory()).path, 'basemaps');
+        p.join((await UserStorage.userRoot()).path, 'basemaps');
     final directory = Directory(path);
     await directory.create(recursive: true);
     return File(p.join(path, _indexFileName));

@@ -1,10 +1,10 @@
 import 'dart:io';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'user_storage.dart';
 
 class StorageService {
   static Future<String> getAppDirectory() async {
-    final directory = await getApplicationDocumentsDirectory();
+    final directory = await UserStorage.userRoot();
     return directory.path;
   }
 

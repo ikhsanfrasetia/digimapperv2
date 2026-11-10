@@ -8,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/track_database.dart';
+import '../../../../core/services/user_storage.dart';
 import '../models/track.dart';
 import '../engine/adaptive_gps_engine.dart';
 import '../engine/tracking_profile.dart';
@@ -997,6 +998,11 @@ void onStart(ServiceInstance service) async {
 
   service.on('start_track').listen((event) async {
     if (currentTrackId != null || finalizationPending) return;
+    // A different account may have signed in since this isolate opened its
+    // database: write the new track into the current user's folder.
+    if (await UserStorage.reloadActiveUid()) {
+      await TrackDatabase.closeForUserSwitch();
+    }
     final millis = event?['trial_deadline_ms'] as int?;
     trialDeadline = millis == null
         ? null

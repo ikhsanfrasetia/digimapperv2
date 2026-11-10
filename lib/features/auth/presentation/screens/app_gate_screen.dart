@@ -6,6 +6,7 @@ import '../../domain/providers/auth_providers.dart';
 import 'login_screen.dart';
 import 'email_verification_screen.dart';
 import 'trial_request_screen.dart';
+import 'storage_gate.dart';
 import '../../../../main.dart';
 
 /// AppGate acts as the central router and access gate of DigiMapper.
@@ -19,6 +20,12 @@ class AppGateScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Storage permission is required before anything else: the user's data
+    // lives in Download/DigiMapper so it survives uninstalling the app.
+    return StoragePermissionGate(child: _gate(ref));
+  }
+
+  Widget _gate(WidgetRef ref) {
     final gateStatus = ref.watch(appGateStatusProvider);
 
     switch (gateStatus) {
@@ -39,7 +46,14 @@ class AppGateScreen extends ConsumerWidget {
         return const TrialRequestScreen();
 
       case AppGateStatus.licenseActive:
-        return const MainScreen();
+        final uid = ref.watch(authStateProvider).valueOrNull?.uid;
+        if (uid == null) return const _AccessLoadingScreen();
+        // Each account works in its own folder: Download/DigiMapper/users/<uid>.
+        return UserWorkspaceGate(
+          key: ValueKey('workspace_$uid'),
+          uid: uid,
+          child: const MainScreen(),
+        );
     }
   }
 }
