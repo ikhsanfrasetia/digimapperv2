@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../../domain/providers/tracking_providers.dart';
 
 /// Tells the user why tracking could not start and offers the settings page
@@ -26,6 +27,12 @@ void showTrackingStartFailure(
         label: 'PENGATURAN',
         textColor: Colors.white,
         onPressed: Geolocator.openAppSettings,
+      );
+    case TrackingStartFailure.batteryOptimizationNotExempt:
+      action = SnackBarAction(
+        label: 'IZINKAN',
+        textColor: Colors.white,
+        onPressed: () => Permission.ignoreBatteryOptimizations.request(),
       );
     case TrackingStartFailure.serviceStartFailed:
     case TrackingStartFailure.trialAccessDenied:

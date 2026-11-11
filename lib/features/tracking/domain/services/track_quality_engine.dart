@@ -11,7 +11,9 @@ class TrackQualityProfile {
   final double spikeAcuteAngleThreshold; // max angle in degrees for acute spike rebound (default: 30.0)
 
   const TrackQualityProfile({
-    this.maxAcceptedAccuracy = 35.0,
+    // Low-accuracy fixes (35–100 m, e.g. under canopy) are recorded and kept
+    // as "low quality" instead of disappearing from the line.
+    this.maxAcceptedAccuracy = 100.0,
     this.maxSpeedMps = 40.0,
     this.spikeDistanceThreshold = 20.0,
     this.spikeAcuteAngleThreshold = 30.0,

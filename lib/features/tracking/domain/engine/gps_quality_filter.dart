@@ -13,6 +13,11 @@ class QualityFilterResult {
 }
 
 class GpsQualityFilter {
+  /// Fixes worse than this are unusable and dropped. Fixes between the
+  /// profile's maxAcceptedAccuracy and this are kept but marked as low
+  /// quality (typical under palm/rubber canopy), so the trail is not lost.
+  static const double hardRejectAccuracy = 100.0;
+
   final TrackingProfile profile;
 
   GpsQualityFilter({required this.profile});
@@ -39,8 +44,8 @@ class GpsQualityFilter {
       return QualityFilterResult.invalid('Invalid accuracy value: ${position.accuracy}');
     }
 
-    if (position.accuracy > profile.maxAcceptedAccuracy) {
-      return QualityFilterResult.invalid('Accuracy ${position.accuracy}m exceeds threshold ${profile.maxAcceptedAccuracy}m');
+    if (position.accuracy > hardRejectAccuracy) {
+      return QualityFilterResult.invalid('Accuracy ${position.accuracy}m exceeds hard limit ${hardRejectAccuracy}m');
     }
 
     // 3. Timestamp check

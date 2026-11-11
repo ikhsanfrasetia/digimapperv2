@@ -75,6 +75,35 @@ class TrackSegmenter {
   static bool pointsHaveTime(List<TrackPoint> points) =>
       points.length >= 2 && points.any((p) => p.timestamp != points.first.timestamp);
 
+  /// Splits one continuous segment into runs of good / low-quality fixes
+  /// (see [TrackPoint.isLowQuality]). Neighbouring runs share their boundary
+  /// point so the drawn line stays connected.
+  static List<({bool lowQuality, List<LatLng> points})> qualityRuns(List<TrackPoint> segment) {
+    final runs = <({bool lowQuality, List<LatLng> points})>[];
+    if (segment.isEmpty) return runs;
+    // A stretch counts as low quality when either end is a low-quality fix.
+    bool lowAt(int i) => segment[i].isLowQuality || segment[i + 1].isLowQuality;
+    if (segment.length == 1) {
+      return [
+        (lowQuality: segment.first.isLowQuality, points: [LatLng(segment.first.latitude, segment.first.longitude)]),
+      ];
+    }
+    var currentLow = lowAt(0);
+    var current = <LatLng>[LatLng(segment[0].latitude, segment[0].longitude)];
+    for (var i = 0; i < segment.length - 1; i++) {
+      final low = lowAt(i);
+      final next = LatLng(segment[i + 1].latitude, segment[i + 1].longitude);
+      if (low != currentLow) {
+        runs.add((lowQuality: currentLow, points: current));
+        current = <LatLng>[current.last];
+        currentLow = low;
+      }
+      current.add(next);
+    }
+    runs.add((lowQuality: currentLow, points: current));
+    return runs;
+  }
+
   static TrackSegments split(List<TrackPoint> points) {
     if (points.isEmpty) return const TrackSegments([], []);
     final hasTime = pointsHaveTime(points);

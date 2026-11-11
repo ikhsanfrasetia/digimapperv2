@@ -85,6 +85,7 @@ enum TrackingStartFailure {
   locationPermissionDenied,
   notificationPermissionDenied,
   backgroundLocationDenied,
+  batteryOptimizationNotExempt,
   serviceStartFailed,
 }
 
@@ -113,6 +114,9 @@ class TrackingStartResult {
         return 'Izin notifikasi diperlukan agar perekaman tetap berjalan di background.';
       case TrackingStartFailure.backgroundLocationDenied:
         return 'Pilih izin lokasi "Izinkan sepanjang waktu" agar jejak tidak terputus saat layar mati.';
+      case TrackingStartFailure.batteryOptimizationNotExempt:
+        return 'Izinkan DigiMapper "selalu berjalan di latar belakang" (tanpa pembatasan baterai). '
+            'Tanpa izin ini Android bisa menghentikan perekaman dan jejak terputus.';
       case TrackingStartFailure.serviceStartFailed:
         return 'Layanan perekaman gagal dijalankan. Coba lagi.';
     }
@@ -377,6 +381,12 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         if (!backgroundStatus.isGranted) {
           return TrackingStartFailure.backgroundLocationDenied;
         }
+
+        // Mandatory: without it many phones stop the tracking service in
+        // the background, which shows up as a cut track.
+        if (!await _ensureBatteryOptimizationExemption()) {
+          return TrackingStartFailure.batteryOptimizationNotExempt;
+        }
       }
     } catch (e) {
       debugPrint(
@@ -384,6 +394,22 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
       );
     }
     return null;
+  }
+
+  /// Asks Android to exempt DigiMapper from battery optimization (system
+  /// dialog "Allow app to always run in background?") every time recording is
+  /// started while it is not allowed yet. Returns false when the user did not
+  /// allow it: recording then does not start.
+  Future<bool> _ensureBatteryOptimizationExemption() async {
+    try {
+      if (await Permission.ignoreBatteryOptimizations.isGranted) return true;
+      final status = await Permission.ignoreBatteryOptimizations.request();
+      return status.isGranted;
+    } catch (e) {
+      debugPrint('[TRACKING PERMISSION] Battery optimization request failed: $e');
+      // Could not check (unexpected platform error): do not lock the user out.
+      return true;
+    }
   }
 
   Future<TrackingStartResult> start(

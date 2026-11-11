@@ -17,6 +17,8 @@ class GpsProcessResult {
   final double filteredLongitude;
   final double? altitude;
   final double accuracy;
+  /// Accuracy reported by the GPS for this fix (before smoothing).
+  final double? rawAccuracy;
   final double speed;
   final double? heading;
   final DateTime timestamp;
@@ -34,6 +36,7 @@ class GpsProcessResult {
     required this.filteredLongitude,
     this.altitude,
     required this.accuracy,
+    this.rawAccuracy,
     required this.speed,
     this.heading,
     required this.timestamp,
@@ -288,6 +291,7 @@ class AdaptiveGpsEngine {
       filteredLongitude: filteredCoord.longitude,
       altitude: rawPosition.altitude,
       accuracy: filteredCoord.estimatedAccuracy,
+      rawAccuracy: rawPosition.accuracy,
       speed: rawPosition.speed,
       heading: rawPosition.heading,
       timestamp: rawPosition.timestamp,

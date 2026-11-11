@@ -46,6 +46,8 @@ class TrackStatistics {
   final int pointCount;
   final int stopCount;
   final int signalGapCount;
+  /// Points with GPS accuracy worse than [TrackPoint.lowQualityAccuracy].
+  final int lowQualityCount;
   final double? avgAccuracy;
   final DateTime? startTime;
   final DateTime? finishTime;
@@ -66,6 +68,7 @@ class TrackStatistics {
     required this.pointCount,
     required this.stopCount,
     required this.signalGapCount,
+    this.lowQualityCount = 0,
     required this.avgAccuracy,
     required this.startTime,
     required this.finishTime,
@@ -250,6 +253,7 @@ class TrackStatistics {
       pointCount: track.points.length,
       stopCount: stopCount,
       signalGapCount: gapCount,
+      lowQualityCount: pts.where((p) => p.isLowQuality).length,
       avgAccuracy: avgAcc,
       startTime: start,
       finishTime: finish,

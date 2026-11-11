@@ -114,6 +114,11 @@ class TrackPoint {
     required this.timestamp,
   });
 
+  /// Fixes with worse accuracy are kept but drawn/exported as low quality.
+  static const double lowQualityAccuracy = 35.0;
+
+  bool get isLowQuality => accuracy != null && accuracy! > lowQualityAccuracy;
+
   bool get isValidCoordinate {
     return !latitude.isNaN &&
         !longitude.isNaN &&

@@ -115,6 +115,15 @@ class _TrackDetailSheetState extends State<TrackDetailSheet> {
                 _notice(Icons.info_outline,
                     'File ini tidak menyimpan waktu, jadi durasi dan kecepatan tidak bisa dihitung.'),
               ],
+              if (st.lowQualityCount > 0) ...[
+                const SizedBox(height: 12),
+                _notice(
+                  Icons.gps_not_fixed,
+                  '${st.lowQualityCount} titik (${(st.lowQualityCount * 100 / (st.pointCount == 0 ? 1 : st.pointCount)).round()}%) '
+                  'berakurasi rendah (lebih dari ±${TrackPoint.lowQualityAccuracy.round()} m), misalnya di bawah kanopi. '
+                  'Bagian itu digambar lebih tipis dan transparan.',
+                ),
+              ],
               if (st.signalGapCount > 0) ...[
                 const SizedBox(height: 12),
                 _notice(

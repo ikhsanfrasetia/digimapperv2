@@ -465,18 +465,16 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final viewedTrackLine = [for (final l in viewedSplit.lines) ...l];
     final activeTrack = ref.watch(trackingStatsProvider);
     final activeSplit = TrackSegmenter.split(activeTrack.cleanPoints);
-    final activeLines = activeSplit.lines;
     final liveFix = ref.watch(currentLocationProvider).valueOrNull;
-    if (liveFix != null && activeTrack.isRecording) {
+    List<LatLng>? activeTail;
+    if (liveFix != null && activeTrack.isRecording && activeTrack.cleanPoints.isNotEmpty) {
       // Live tail from the last recorded point to the current position,
       // unless that hop itself is a GPS gap.
-      final lastPoint = activeTrack.cleanPoints.isNotEmpty ? activeTrack.cleanPoints.last : null;
+      final lastPoint = activeTrack.cleanPoints.last;
       final here = TrackPoint(latitude: liveFix.latitude, longitude: liveFix.longitude, timestamp: DateTime.now());
-      if (lastPoint == null) {
-        activeLines.add([LatLng(here.latitude, here.longitude)]);
-      } else if ((lastPoint.latitude != here.latitude || lastPoint.longitude != here.longitude) &&
+      if ((lastPoint.latitude != here.latitude || lastPoint.longitude != here.longitude) &&
           !TrackSegmenter.isGap(lastPoint, here, hasTime: true)) {
-        activeLines.last.add(LatLng(here.latitude, here.longitude));
+        activeTail = [LatLng(lastPoint.latitude, lastPoint.longitude), LatLng(here.latitude, here.longitude)];
       }
     }
     final layerState = ref.watch(layerManagerProvider);
@@ -1270,9 +1268,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 PolylineLayer(
                   polylines: [
                     for (final g in activeSplit.gaps) _gapPolyline(g.line),
-                    for (final line in activeLines)
-                      if (line.length >= 2)
-                        Polyline(points: line, color: const Color(0xFF1E88E5), strokeWidth: 4.5),
+                    for (final segment in activeSplit.segments)
+                      for (final run in TrackSegmenter.qualityRuns(segment))
+                        if (run.points.length >= 2) _trackRunPolyline(run, const Color(0xFF1E88E5), 4.5),
+                    if (activeTail != null)
+                      Polyline(points: activeTail, color: const Color(0xFF1E88E5), strokeWidth: 4.5),
                   ],
                 ),
                 if (activeSplit.gaps.isNotEmpty) _gapLabels(activeSplit.gaps),
@@ -1290,8 +1290,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 PolylineLayer(
                   polylines: [
                     for (final g in viewedSplit.gaps) _gapPolyline(g.line),
-                    for (final line in viewedSplit.drawableLines)
-                      Polyline(points: line, color: Colors.orangeAccent, strokeWidth: 5),
+                    for (final segment in viewedSplit.segments)
+                      for (final run in TrackSegmenter.qualityRuns(segment))
+                        if (run.points.length >= 2) _trackRunPolyline(run, Colors.orangeAccent, 5),
                   ],
                 ),
                 if (viewedSplit.gaps.isNotEmpty) _gapLabels(viewedSplit.gaps),
@@ -2128,12 +2129,24 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   /// Displays metadata bottom sheet for a GeoPDF layer.
+  // Not const: StrokePattern.dashed asserts on the list length, which Dart
+  // cannot evaluate at compile time.
+  static final StrokePattern _gapPattern = StrokePattern.dashed(segments: const [10, 8]);
+
+  /// Track line part; low-quality GPS stretches (e.g. under canopy) are drawn
+  /// thinner and translucent so they are visible but clearly less certain.
+  Polyline _trackRunPolyline(({bool lowQuality, List<LatLng> points}) run, Color color, double width) => Polyline(
+        points: run.points,
+        color: run.lowQuality ? color.withValues(alpha: 0.4) : color,
+        strokeWidth: run.lowQuality ? width * 0.6 : width,
+      );
+
   /// Grey dashed line drawn where a track has no GPS points.
   Polyline _gapPolyline(List<LatLng> line) => Polyline(
         points: line,
         color: const Color(0xFF94A3B8),
         strokeWidth: 3,
-        pattern: const StrokePattern.dashed(segments: [10, 8]),
+        pattern: _gapPattern,
       );
 
   /// "Sinyal GPS hilang" chip in the middle of each gap.

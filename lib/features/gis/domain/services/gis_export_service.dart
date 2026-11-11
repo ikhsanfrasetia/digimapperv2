@@ -447,6 +447,7 @@ class GisExportService {
           'duration_s': track.duration.inSeconds,
           'gps_gaps': split.gaps.length,
           'gps_gap_s': split.totalGapDuration.inSeconds,
+          'low_quality_pts': points.where((p) => p.isLowQuality).length,
         },
         'geometry': {
           'type': 'MultiLineString',
@@ -741,6 +742,7 @@ class GisExportService {
         _writeKmlExtendedData(buffer, {
           'DistanceMeters': trk.distance,
           'DurationSeconds': trk.duration.inSeconds,
+          'LowQualityPoints': pts.where((p) => p.isLowQuality).length,
           'StartTime': trk.startTime.toIso8601String(),
           if (trk.endTime != null) 'EndTime': trk.endTime!.toIso8601String(),
         });
@@ -1028,6 +1030,7 @@ class GisExportService {
           'duration_s': track.duration.inSeconds,
           'segment': i + 1,
           'segments': parts.length,
+          'low_q_pts': part.where((p) => p.isLowQuality).length,
           'gps_gaps': split.gaps.length,
           'gps_gap_s': split.totalGapDuration.inSeconds,
         },

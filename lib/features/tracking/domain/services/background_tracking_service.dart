@@ -613,7 +613,9 @@ void onStart(ServiceInstance service) async {
                 rawLatitude: result.rawLatitude,
                 rawLongitude: result.rawLongitude,
                 altitude: result.altitude,
-                accuracy: result.accuracy,
+                // GPS-reported accuracy: lets the map and exports mark
+                // low-quality stretches (e.g. under canopy).
+                accuracy: result.rawAccuracy ?? result.accuracy,
                 speed: result.speed,
                 heading: result.heading,
                 isFiltered: true,
