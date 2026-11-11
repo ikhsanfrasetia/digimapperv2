@@ -198,6 +198,7 @@ class AdaptiveGpsEngine {
       accuracy: rawPosition.accuracy,
       timestamp: rawPosition.timestamp,
       speed: rawPosition.speed,
+      heading: rawPosition.heading,
       isTurnActive: isTurn,
     );
 

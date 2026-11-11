@@ -12,34 +12,108 @@ class FilteredCoordinate {
   });
 }
 
+/// One axis (east or north) of a constant-velocity Kalman filter:
+/// state [position (m), velocity (m/s)] with a 2x2 covariance.
+class _Axis {
+  double pos;
+  double vel;
+  double p00, p01, p11;
+
+  _Axis(this.pos, double posVar)
+      : vel = 0,
+        p00 = posVar,
+        p01 = 0,
+        p11 = 25; // unknown start velocity (±5 m/s)
+
+  /// x = x + v·dt, P = F P Fᵀ + Q (white-noise acceleration, density [q]).
+  void predict(double dt, double q) {
+    pos += vel * dt;
+    final dt2 = dt * dt;
+    final n00 = p00 + 2 * dt * p01 + dt2 * p11 + q * dt2 * dt / 3;
+    final n01 = p01 + dt * p11 + q * dt2 / 2;
+    final n11 = p11 + q * dt;
+    p00 = n00;
+    p01 = n01;
+    p11 = n11;
+  }
+
+  /// Position measurement [z] with variance [r].
+  void updatePosition(double z, double r) {
+    final s = p00 + r;
+    final k0 = p00 / s;
+    final k1 = p01 / s;
+    final y = z - pos;
+    pos += k0 * y;
+    vel += k1 * y;
+    final n00 = (1 - k0) * p00;
+    final n01 = (1 - k0) * p01;
+    final n11 = p11 - k1 * p01;
+    p00 = n00;
+    p01 = n01;
+    p11 = n11;
+  }
+
+  /// Velocity measurement [z] (Doppler speed + heading) with variance [r].
+  void updateVelocity(double z, double r) {
+    final s = p11 + r;
+    final k0 = p01 / s;
+    final k1 = p11 / s;
+    final y = z - vel;
+    pos += k0 * y;
+    vel += k1 * y;
+    final n00 = p00 - k0 * p01;
+    final n01 = (1 - k1) * p01;
+    final n11 = (1 - k1) * p11;
+    p00 = n00;
+    p01 = n01;
+    p11 = n11;
+  }
+}
+
+/// GPS smoother with a constant-velocity model.
+///
+/// The previous filter only modelled position, so at speed it pulled every
+/// fix back towards the previous one: the line lagged behind the vehicle and
+/// cut corners. Modelling velocity (and feeding the GPS Doppler speed and
+/// heading when available) predicts where the device is going, so the
+/// smoothed line stays on the road at 80–100 km/h and through bends, while
+/// still suppressing jitter when standing still.
 class GpsKalmanFilter {
-  static const double _degToMeters = 111320.0;
+  static const double _mPerDegLat = 111320.0;
 
-  double? _lat;
-  double? _lng;
-  double _variance = -1.0;
-  DateTime? _lastTimestamp;
+  /// A pause in fixes longer than this restarts the filter at the new fix
+  /// instead of extrapolating across the gap.
+  static const double _maxPredictSeconds = 30.0;
 
-  // Process noise parameter (in meters per second)
+  /// Kept for API compatibility; base acceleration noise (m/s²).
   final double processNoiseSpeed;
+
+  double? _refLat;
+  double? _refLng;
+  double _mPerDegLng = _mPerDegLat;
+  _Axis? _east;
+  _Axis? _north;
+  DateTime? _lastTimestamp;
 
   GpsKalmanFilter({this.processNoiseSpeed = 3.0});
 
-  bool get isInitialized => _lat != null && _lng != null && _variance > 0;
+  bool get isInitialized => _east != null && _north != null;
 
   void reset() {
-    _lat = null;
-    _lng = null;
-    _variance = -1.0;
+    _refLat = null;
+    _refLng = null;
+    _east = null;
+    _north = null;
     _lastTimestamp = null;
   }
 
   void setState(double lat, double lng, double accuracy, DateTime timestamp) {
-    _lat = lat;
-    _lng = lng;
     final acc = accuracy > 0 ? accuracy : 5.0;
-    final accDeg = acc / _degToMeters;
-    _variance = accDeg * accDeg;
+    _refLat = lat;
+    _refLng = lng;
+    _mPerDegLng = _mPerDegLat * cos(lat * pi / 180).abs().clamp(0.01, 1.0);
+    _east = _Axis(0, acc * acc);
+    _north = _Axis(0, acc * acc);
     _lastTimestamp = timestamp;
   }
 
@@ -49,71 +123,74 @@ class GpsKalmanFilter {
     required double accuracy,
     required DateTime timestamp,
     double speed = 0.0,
+    double? heading,
     bool isTurnActive = false,
   }) {
     final acc = accuracy > 0 ? accuracy : 5.0;
-    final cosLat = cos(rawLat * (pi / 180.0)).abs().clamp(0.01, 1.0);
-    final lonDegToMeters = _degToMeters * cosLat;
-    final avgDegToMeters = (_degToMeters + lonDegToMeters) / 2.0;
-    final accDeg = acc / avgDegToMeters;
-    final measurementVariance = accDeg * accDeg;
 
     if (!isInitialized || _lastTimestamp == null) {
       setState(rawLat, rawLng, acc, timestamp);
-      return FilteredCoordinate(
-        latitude: rawLat,
-        longitude: rawLng,
-        estimatedAccuracy: acc,
-      );
+      return FilteredCoordinate(latitude: rawLat, longitude: rawLng, estimatedAccuracy: acc);
     }
 
-    // 1. Compute time delta
-    final dtSec = timestamp.difference(_lastTimestamp!).inMilliseconds / 1000.0;
+    final dt = timestamp.difference(_lastTimestamp!).inMilliseconds / 1000.0;
+    if (dt > _maxPredictSeconds) {
+      // Long gap (signal lost, service paused): start fresh at this fix.
+      setState(rawLat, rawLng, acc, timestamp);
+      return FilteredCoordinate(latitude: rawLat, longitude: rawLng, estimatedAccuracy: acc);
+    }
     _lastTimestamp = timestamp;
-    final effectiveDt = (dtSec <= 0.05 ? 0.05 : dtSec).clamp(0.05, 30.0);
 
-    // 2. Predict step: Process noise increases variance
-    // Calculate implied physical speed if speed argument is zero/omitted
-    final impliedSpeed = (_lat != null && _lng != null)
-        ? (sqrt(pow((rawLat - _lat!) * _degToMeters, 2) + pow((rawLng - _lng!) * lonDegToMeters, 2)) / effectiveDt)
-        : 0.0;
-    final effectiveSpeed = speed > 0.1 ? speed : impliedSpeed;
+    final zx = (rawLng - _refLng!) * _mPerDegLng;
+    final zy = (rawLat - _refLat!) * _mPerDegLat;
+    final east = _east!;
+    final north = _north!;
 
-    // Scale process noise dynamically to track physical movement tightly without lag
-    double effectiveProcessSpeed;
+    // Acceleration noise: low when standing (kills drift), higher in turns
+    // and at speed so the filter follows real manoeuvres without lag.
+    final double q;
+    final moving = speed > 0.4;
     if (isTurnActive) {
-      effectiveProcessSpeed = max(8.0, effectiveSpeed * 2.5);
-    } else if (effectiveSpeed > 0.4) {
-      effectiveProcessSpeed = max(processNoiseSpeed, effectiveSpeed * 1.25);
+      q = 9.0;
+    } else if (speed > 10.0) {
+      q = max(processNoiseSpeed, 4.0);
+    } else if (moving) {
+      q = max(processNoiseSpeed * 0.5, 1.5);
     } else {
-      effectiveProcessSpeed = 0.2; // Suppress stationary jitter/drift
+      q = 0.05;
     }
 
-    final processNoiseDeg = (effectiveProcessSpeed * effectiveDt) / avgDegToMeters;
-    final processNoiseVariance = processNoiseDeg * processNoiseDeg;
-    final predictedVariance = _variance + processNoiseVariance;
-
-    // 3. Update step: Kalman Gain calculation
-    double kalmanGain = predictedVariance / (predictedVariance + measurementVariance);
-    
-    // Ensure responsive gain during turns and active movement to prevent lag
-    if (isTurnActive) {
-      kalmanGain = max(kalmanGain, 0.85);
-    } else if (speed > 1.0) {
-      kalmanGain = max(kalmanGain, 0.45);
+    if (dt > 0) {
+      east.predict(dt, q);
+      north.predict(dt, q);
+    }
+    if (!moving) {
+      // Standing still: bleed off velocity so the point does not creep.
+      east.vel *= 0.3;
+      north.vel *= 0.3;
     }
 
-    // Update state estimates
-    _lat = _lat! + kalmanGain * (rawLat - _lat!);
-    _lng = _lng! + kalmanGain * (rawLng - _lng!);
-    _variance = (1.0 - kalmanGain) * predictedVariance;
+    final r = acc * acc;
+    east.updatePosition(zx, r);
+    north.updatePosition(zy, r);
 
-    final estimatedAccMeters = sqrt(_variance) * avgDegToMeters;
+    // Doppler speed + heading are far more precise than position deltas.
+    final h = heading;
+    if (speed > 1.0 && h != null && h.isFinite && h >= 0 && h <= 360) {
+      final rad = h * pi / 180;
+      const rv = 1.0; // (1 m/s)²
+      east.updateVelocity(speed * sin(rad), rv);
+      north.updateVelocity(speed * cos(rad), rv);
+    }
+
+    final lat = _refLat! + north.pos / _mPerDegLat;
+    final lng = _refLng! + east.pos / _mPerDegLng;
+    final estAcc = sqrt((east.p00 + north.p00) / 2);
 
     return FilteredCoordinate(
-      latitude: _lat!,
-      longitude: _lng!,
-      estimatedAccuracy: estimatedAccMeters.clamp(0.5, 50.0),
+      latitude: lat,
+      longitude: lng,
+      estimatedAccuracy: estAcc.isFinite ? estAcc.clamp(0.5, 50.0) : acc,
     );
   }
 }

@@ -24,6 +24,7 @@ import 'package:geotrack/features/tracking/domain/services/track_quality_engine.
 import 'package:geotrack/features/tracking/presentation/widgets/track_direction_layer.dart';
 import 'package:geotrack/features/tracking/presentation/widgets/track_detail_sheet.dart';
 import 'package:geotrack/features/tracking/domain/services/imported_track_builder.dart';
+import 'package:geotrack/features/tracking/domain/services/track_segmenter.dart';
 import 'package:geotrack/features/markers/domain/models/marker_category.dart';
 import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/features/markers/presentation/widgets/quick_mark_dialog.dart';
@@ -452,12 +453,32 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final importedLayersRaw = ref.watch(importedLayersProvider).valueOrNull ?? const <ImportedMapLayer>[];
     final importedLayers = (List<ImportedMapLayer>.from(importedLayersRaw))..sort((a, b) => a.zIndex.compareTo(b.zIndex));
     final viewedTrack = ref.watch(selectedTrackProvider);
-    final viewedTrackLine = viewedTrack == null || viewedTrack.points.length < 2
-        ? const <LatLng>[]
-        : viewedTrack.isImported
-            ? ImportedTrackBuilder.rawLine(viewedTrack)
-            : TrackQualityEngine.instance.cleanPolyline(viewedTrack.points);
+    // Tracks are split where GPS was lost: the parts are drawn solid, the
+    // holes as a grey dashed "Sinyal GPS hilang" line (no fake straight line).
+    final viewedSplit = TrackSegmenter.split(
+      viewedTrack == null || viewedTrack.points.length < 2
+          ? const <TrackPoint>[]
+          : viewedTrack.isImported
+              ? viewedTrack.points.where((p) => p.isValidCoordinate).toList()
+              : TrackQualityEngine.instance.cleanPoints(viewedTrack.points),
+    );
+    final viewedTrackLine = [for (final l in viewedSplit.lines) ...l];
     final activeTrack = ref.watch(trackingStatsProvider);
+    final activeSplit = TrackSegmenter.split(activeTrack.cleanPoints);
+    final activeLines = activeSplit.lines;
+    final liveFix = ref.watch(currentLocationProvider).valueOrNull;
+    if (liveFix != null && activeTrack.isRecording) {
+      // Live tail from the last recorded point to the current position,
+      // unless that hop itself is a GPS gap.
+      final lastPoint = activeTrack.cleanPoints.isNotEmpty ? activeTrack.cleanPoints.last : null;
+      final here = TrackPoint(latitude: liveFix.latitude, longitude: liveFix.longitude, timestamp: DateTime.now());
+      if (lastPoint == null) {
+        activeLines.add([LatLng(here.latitude, here.longitude)]);
+      } else if ((lastPoint.latitude != here.latitude || lastPoint.longitude != here.longitude) &&
+          !TrackSegmenter.isGap(lastPoint, here, hasTime: true)) {
+        activeLines.last.add(LatLng(here.latitude, here.longitude));
+      }
+    }
     final layerState = ref.watch(layerManagerProvider);
     final orientationMode = ref.watch(mapOrientationModeProvider);
     final isFollowing = ref.watch(isFollowingUserProvider);
@@ -1244,51 +1265,42 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ],
                 ),
 
-              // Active Tracking Path (Clean live polyline with anomalies filtered out)
-              if (layerState.showActiveTrack && (activeTrack.cleanPoints.isNotEmpty || activeTrack.isRecording))
+              // Active Tracking Path (clean live polyline, split at GPS gaps)
+              if (layerState.showActiveTrack && (activeTrack.cleanPoints.isNotEmpty || activeTrack.isRecording)) ...[
                 PolylineLayer(
                   polylines: [
-                    if (activeTrack.cleanPoints.length >= 2 || (activeTrack.cleanPoints.isNotEmpty && currentLocationAsync.valueOrNull != null))
-                      Polyline(
-                        points: (currentLocationAsync.valueOrNull != null &&
-                                (activeTrack.cleanPoints.isEmpty ||
-                                 activeTrack.cleanPoints.last.latitude != currentLocationAsync.valueOrNull!.latitude ||
-                                 activeTrack.cleanPoints.last.longitude != currentLocationAsync.valueOrNull!.longitude))
-                            ? [
-                                ...activeTrack.cleanPolyline,
-                                LatLng(currentLocationAsync.valueOrNull!.latitude, currentLocationAsync.valueOrNull!.longitude),
-                              ]
-                            : activeTrack.cleanPolyline,
-                        color: const Color(0xFF1E88E5),
-                        strokeWidth: 4.5,
-                      ),
+                    for (final g in activeSplit.gaps) _gapPolyline(g.line),
+                    for (final line in activeLines)
+                      if (line.length >= 2)
+                        Polyline(points: line, color: const Color(0xFF1E88E5), strokeWidth: 4.5),
                   ],
                 ),
+                if (activeSplit.gaps.isNotEmpty) _gapLabels(activeSplit.gaps),
+              ],
               // Direction arrows + start marker on the track being recorded
-              if (layerState.showActiveTrack && activeTrack.cleanPolyline.isNotEmpty)
-                TrackDirectionLayer(
-                  points: activeTrack.cleanPolyline,
+              if (layerState.showActiveTrack && activeTrack.cleanPoints.isNotEmpty)
+                TrackDirectionLayer.segmented(
+                  segments: activeSplit.lines,
                   color: const Color(0xFF1E88E5),
                   showFinish: false,
                 ),
 
-              // Viewed Track Path (Same TrackQualityEngine filtering for historical consistency)
-              if (layerState.showViewedTrack && viewedTrack != null && viewedTrack.points.length >= 2)
+              // Viewed Track Path (same TrackQualityEngine filtering, split at GPS gaps)
+              if (layerState.showViewedTrack && viewedTrack != null && viewedTrackLine.length >= 2) ...[
                 PolylineLayer(
                   polylines: [
-                    Polyline(
-                      points: viewedTrackLine,
-                      color: Colors.orangeAccent,
-                      strokeWidth: 5,
-                    ),
+                    for (final g in viewedSplit.gaps) _gapPolyline(g.line),
+                    for (final line in viewedSplit.drawableLines)
+                      Polyline(points: line, color: Colors.orangeAccent, strokeWidth: 5),
                   ],
                 ),
-              // Direction arrows + start/finish on the viewed track
-              if (layerState.showViewedTrack && viewedTrack != null && viewedTrackLine.length >= 2)
-                TrackDirectionLayer(
-                  points: viewedTrackLine,
+                if (viewedSplit.gaps.isNotEmpty) _gapLabels(viewedSplit.gaps),
+                // Direction arrows + start/finish on the viewed track
+                TrackDirectionLayer.segmented(
+                  segments: viewedSplit.lines,
                   color: const Color(0xFFEA580C),
                 ),
+              ],
 
               // Temporary Navigation Guide Line & Destination Marker (Phase 8)
               if (navSession.isActive && navSession.target != null && currentLocationAsync.value != null) ...[
@@ -2028,27 +2040,32 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       const SizedBox(height: 12),
                       FloatingActionButton.small(
                         heroTag: 'clear_view',
-                        backgroundColor: const Color(0xFFEF4444),
-                        foregroundColor: Colors.white,
+                        tooltip: 'Tutup Track',
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF475569),
                         elevation: 2,
+                        shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
                         onPressed: () => ref.read(selectedTrackProvider.notifier).state = null,
                         child: const Icon(Icons.close),
                       ),
                       const SizedBox(height: 8),
                       FloatingActionButton.small(
                         heroTag: 'fit_bounds',
-                        backgroundColor: const Color(0xFF10B981),
-                        foregroundColor: Colors.white,
+                        tooltip: 'Fokus ke Track',
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF475569),
                         elevation: 2,
+                        shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
                         onPressed: () => _fitTrackBounds(viewedTrack.points),
                         child: const Icon(Icons.zoom_out_map),
                       ),
                       const SizedBox(height: 8),
                       FloatingActionButton.small(
                         heroTag: 'track_detail',
-                        backgroundColor: const Color(0xFF2563EB),
-                        foregroundColor: Colors.white,
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF475569),
                         elevation: 2,
+                        shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
                         tooltip: 'Detail Track',
                         onPressed: () => showTrackDetailSheet(context, viewedTrack),
                         child: const Icon(Icons.query_stats),
@@ -2111,6 +2128,46 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   /// Displays metadata bottom sheet for a GeoPDF layer.
+  /// Grey dashed line drawn where a track has no GPS points.
+  Polyline _gapPolyline(List<LatLng> line) => Polyline(
+        points: line,
+        color: const Color(0xFF94A3B8),
+        strokeWidth: 3,
+        pattern: const StrokePattern.dashed(segments: [10, 8]),
+      );
+
+  /// "Sinyal GPS hilang" chip in the middle of each gap.
+  Widget _gapLabels(List<TrackGap> gaps) {
+    return MarkerLayer(
+      markers: [
+        for (final g in gaps.take(40))
+          Marker(
+            point: LatLng(
+              (g.from.latitude + g.to.latitude) / 2,
+              (g.from.longitude + g.to.longitude) / 2,
+            ),
+            width: 112,
+            height: 20,
+            rotate: true,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFF94A3B8)),
+                ),
+                child: const Text(
+                  'Sinyal GPS hilang',
+                  style: TextStyle(fontSize: 9.5, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   /// True when [point] is within ~18 px (on screen) of the line.
   bool _isNearLine(LatLng point, List<LatLng> line, {double tolerancePx = 18}) {
     if (line.length < 2) return false;

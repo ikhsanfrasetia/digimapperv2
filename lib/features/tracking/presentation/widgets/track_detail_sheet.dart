@@ -120,7 +120,7 @@ class _TrackDetailSheetState extends State<TrackDetailSheet> {
                 _notice(
                   Icons.signal_cellular_connected_no_internet_4_bar,
                   'Sinyal GPS terputus ${st.signalGapCount}× (total ${_fmtDuration(st.gapTime)}). '
-                  'Garis pada bagian itu bisa lurus/kurang akurat.',
+                  'Bagian itu ditampilkan sebagai garis putus-putus abu-abu.',
                 ),
               ],
               const SizedBox(height: 20),

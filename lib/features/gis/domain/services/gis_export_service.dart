@@ -10,6 +10,7 @@ import '../../../markers/domain/models/field_marking.dart';
 import '../../../markers/domain/models/field_marking_photo.dart';
 import '../../../tracking/domain/models/track.dart';
 import '../../../tracking/data/track_database.dart';
+import '../../../tracking/domain/services/track_segmenter.dart';
 import '../models/line_feature.dart';
 import '../models/polygon_feature.dart';
 import '../models/gis_feature.dart';
@@ -310,30 +311,7 @@ class GisExportService {
           allGisFeatures.add(PolygonGisFeature.fromPolygon(p));
         }
         for (final track in tracks) {
-          final trackPoints = trackPointsMap[track.id] ?? track.points;
-          final coordinates = trackPoints
-              .where((point) => point.isValidCoordinate)
-              .map((point) => LatLng(point.latitude, point.longitude))
-              .toList();
-          if (coordinates.length < 2) continue;
-
-          allGisFeatures.add(LineGisFeature.fromLine(LineFeature(
-            id: track.id,
-            projectId: track.projectId,
-            name: track.name,
-            category: 'TRACK',
-            points: coordinates,
-            lengthMeters: track.distance,
-            createdAt: track.startTime,
-            customAttributes: {
-              'feature_type': 'Track',
-              if (track.id != null) 'track_id': track.id,
-              'start_time': track.startTime.toUtc().toIso8601String(),
-              if (track.endTime != null) 'end_time': track.endTime!.toUtc().toIso8601String(),
-              'distance_m': track.distance,
-              'duration_s': track.duration.inSeconds,
-            },
-          )));
+          allGisFeatures.addAll(_trackGisFeatures(track, trackPointsMap[track.id] ?? track.points));
         }
         if (allGisFeatures.isEmpty) {
           throw StateError(
@@ -359,6 +337,9 @@ class GisExportService {
         }
         for (final p in polygons) {
           allGisFeatures.add(PolygonGisFeature.fromPolygon(p));
+        }
+        for (final track in tracks) {
+          allGisFeatures.addAll(_trackGisFeatures(track, trackPointsMap[track.id] ?? track.points));
         }
         return await GeoPackageService.exportFeaturesToGpkg(
           features: allGisFeatures,
@@ -449,6 +430,11 @@ class GisExportService {
       final points = trackPointsMap[track.id!] ?? [];
       if (points.length < 2) continue;
 
+      // Parts where GPS was continuous; holes become separate grey
+      // "Sinyal GPS hilang" features instead of a fake straight line.
+      final split = _splitTrack(points);
+      final parts = split.segments.where((s) => s.length >= 2).toList();
+      if (parts.isEmpty) continue;
       features.add({
         'type': 'Feature',
         'id': 'track_${track.id}',
@@ -459,12 +445,40 @@ class GisExportService {
           'end_time': track.endTime?.toIso8601String(),
           'distance_m': track.distance,
           'duration_s': track.duration.inSeconds,
+          'gps_gaps': split.gaps.length,
+          'gps_gap_s': split.totalGapDuration.inSeconds,
         },
         'geometry': {
-          'type': 'LineString',
-          'coordinates': points.map((p) => [p.longitude, p.latitude, p.altitude ?? 0.0]).toList(),
+          'type': 'MultiLineString',
+          'coordinates': [
+            for (final part in parts) part.map((p) => [p.longitude, p.latitude, p.altitude ?? 0.0]).toList(),
+          ],
         },
       });
+      for (var i = 0; i < split.gaps.length; i++) {
+        final g = split.gaps[i];
+        features.add({
+          'type': 'Feature',
+          'id': 'track_${track.id}_gap_${i + 1}',
+          'properties': {
+            'feature_type': 'GpsGap',
+            'name': 'Sinyal GPS hilang',
+            'track_id': track.id,
+            'track_name': track.name,
+            'gap_start': g.from.timestamp.toIso8601String(),
+            'gap_end': g.to.timestamp.toIso8601String(),
+            'gap_s': g.duration.inSeconds,
+            'gap_m': g.distanceMeters.round(),
+          },
+          'geometry': {
+            'type': 'LineString',
+            'coordinates': [
+              [g.from.longitude, g.from.latitude],
+              [g.to.longitude, g.to.latitude],
+            ],
+          },
+        });
+      }
     }
 
     final collection = {
@@ -517,6 +531,13 @@ class GisExportService {
     buffer.writeln('        <scale>1.1</scale>');
     buffer.writeln('        <Icon><href>http://maps.google.com/mapfiles/kml/shapes/target.png</href></Icon>');
     buffer.writeln('      </IconStyle>');
+    buffer.writeln('    </Style>');
+
+    buffer.writeln('    <Style id="gapStyle">');
+    buffer.writeln('      <LineStyle>');
+    buffer.writeln('        <color>99b8a394</color>');
+    buffer.writeln('        <width>2</width>');
+    buffer.writeln('      </LineStyle>');
     buffer.writeln('    </Style>');
 
     buffer.writeln('    <Style id="trackStyle">');
@@ -723,15 +744,33 @@ class GisExportService {
           'StartTime': trk.startTime.toIso8601String(),
           if (trk.endTime != null) 'EndTime': trk.endTime!.toIso8601String(),
         });
-        buffer.writeln('        <LineString>');
-        buffer.writeln('          <tessellate>1</tessellate>');
-        buffer.writeln('          <coordinates>');
-        for (final p in pts) {
-          buffer.write('            ${p.longitude},${p.latitude},${p.altitude ?? 0}\n');
+        final split = _splitTrack(pts);
+        buffer.writeln('        <MultiGeometry>');
+        for (final part in split.segments.where((s) => s.length >= 2)) {
+          buffer.writeln('        <LineString>');
+          buffer.writeln('          <tessellate>1</tessellate>');
+          buffer.writeln('          <coordinates>');
+          for (final p in part) {
+            buffer.write('            ${p.longitude},${p.latitude},${p.altitude ?? 0}\n');
+          }
+          buffer.writeln('          </coordinates>');
+          buffer.writeln('        </LineString>');
         }
-        buffer.writeln('          </coordinates>');
-        buffer.writeln('        </LineString>');
+        buffer.writeln('        </MultiGeometry>');
         buffer.writeln('      </Placemark>');
+
+        // Holes in the recording: grey "Sinyal GPS hilang" lines.
+        for (final g in split.gaps) {
+          buffer.writeln('      <Placemark>');
+          buffer.writeln('        <name>Sinyal GPS hilang</name>');
+          buffer.writeln('        <description>${_escapeXml(trk.name)}: ${g.from.timestamp.toIso8601String()} – '
+              '${g.to.timestamp.toIso8601String()} (${g.duration.inSeconds} detik, ${g.distanceMeters.round()} m)</description>');
+          buffer.writeln('        <styleUrl>#gapStyle</styleUrl>');
+          buffer.writeln('        <LineString><tessellate>1</tessellate><coordinates>');
+          buffer.writeln('          ${g.from.longitude},${g.from.latitude},0 ${g.to.longitude},${g.to.latitude},0');
+          buffer.writeln('        </coordinates></LineString>');
+          buffer.writeln('      </Placemark>');
+        }
       }
       buffer.writeln('    </Folder>');
     }
@@ -902,8 +941,10 @@ class GisExportService {
       final pts = trackPointsMap[trk.id!] ?? [];
       if (pts.length < 2) continue;
 
-      final wktCoords = pts.map((p) => '${p.longitude} ${p.latitude}').join(', ');
-      final wkt = 'LINESTRING($wktCoords)';
+      final split = _splitTrack(pts);
+      final parts = split.segments.where((s) => s.length >= 2).toList();
+      if (parts.isEmpty) continue;
+      final wkt = 'MULTILINESTRING(${parts.map((part) => '(${part.map((p) => '${p.longitude} ${p.latitude}').join(', ')})').join(', ')})';
       final start = pts.first;
 
       final row = [
@@ -924,6 +965,27 @@ class GisExportService {
         ...sortedAttrKeys.map((_) => ''),
       ];
       buffer.writeln(row.map(_csvEscape).join(','));
+
+      for (final g in split.gaps) {
+        final gapRow = [
+          'GpsGap',
+          trk.id.toString(),
+          'Sinyal GPS hilang',
+          trk.name,
+          '${g.from.timestamp.toIso8601String()} - ${g.to.timestamp.toIso8601String()} (${g.duration.inSeconds} detik)',
+          g.from.latitude.toString(),
+          g.from.longitude.toString(),
+          '',
+          '',
+          g.distanceMeters.toStringAsFixed(1),
+          '',
+          '',
+          g.from.timestamp.toIso8601String(),
+          'LINESTRING(${g.from.longitude} ${g.from.latitude}, ${g.to.longitude} ${g.to.latitude})',
+          ...sortedAttrKeys.map((_) => ''),
+        ];
+        buffer.writeln(gapRow.map(_csvEscape).join(','));
+      }
     }
 
     return buffer.toString();
@@ -932,6 +994,65 @@ class GisExportService {
   // ==========================================
   // HELPERS
   // ==========================================
+
+  static TrackSegments _splitTrack(List<TrackPoint> points) =>
+      TrackSegmenter.split(points.where((p) => p.isValidCoordinate && !p.isOutlier).toList());
+
+  /// A track as line features for Shapefile / GeoPackage: one feature per
+  /// continuous part, plus one "Sinyal GPS hilang" line per GPS gap
+  /// (category GPS_GAP), so no fake straight line is exported.
+  static List<GisFeature> _trackGisFeatures(Track track, List<TrackPoint> points) {
+    final split = _splitTrack(points);
+    final parts = split.segments.where((s) => s.length >= 2).toList();
+    final out = <GisFeature>[];
+    for (var i = 0; i < parts.length; i++) {
+      final part = parts[i];
+      var length = 0.0;
+      for (var j = 1; j < part.length; j++) {
+        length += TrackSegmenter.distance(part[j - 1], part[j]);
+      }
+      out.add(LineGisFeature.fromLine(LineFeature(
+        id: track.id,
+        projectId: track.projectId,
+        name: parts.length > 1 ? '${track.name} (bagian ${i + 1}/${parts.length})' : track.name,
+        category: 'TRACK',
+        points: [for (final p in part) LatLng(p.latitude, p.longitude)],
+        lengthMeters: parts.length > 1 ? length : track.distance,
+        createdAt: track.startTime,
+        customAttributes: {
+          'feature_type': 'Track',
+          if (track.id != null) 'track_id': track.id,
+          'start_time': track.startTime.toUtc().toIso8601String(),
+          if (track.endTime != null) 'end_time': track.endTime!.toUtc().toIso8601String(),
+          'distance_m': track.distance,
+          'duration_s': track.duration.inSeconds,
+          'segment': i + 1,
+          'segments': parts.length,
+          'gps_gaps': split.gaps.length,
+          'gps_gap_s': split.totalGapDuration.inSeconds,
+        },
+      )));
+    }
+    for (final g in split.gaps) {
+      out.add(LineGisFeature.fromLine(LineFeature(
+        projectId: track.projectId,
+        name: 'Sinyal GPS hilang',
+        category: 'GPS_GAP',
+        points: g.line,
+        lengthMeters: g.distanceMeters,
+        createdAt: g.from.timestamp,
+        customAttributes: {
+          'feature_type': 'GpsGap',
+          if (track.id != null) 'track_id': track.id,
+          'track_name': track.name,
+          'gap_start': g.from.timestamp.toUtc().toIso8601String(),
+          'gap_end': g.to.timestamp.toUtc().toIso8601String(),
+          'gap_s': g.duration.inSeconds,
+        },
+      )));
+    }
+    return out;
+  }
 
   static void _writeKmlExtendedData(StringBuffer buffer, Map<String, dynamic> data) {
     if (data.isEmpty) return;

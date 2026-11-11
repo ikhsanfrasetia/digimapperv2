@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/track.dart';
 import 'track_quality_engine.dart';
+import 'track_segmenter.dart';
 
 /// One sample of the elevation profile: distance from the start (km) and the
 /// smoothed GPS elevation (m) at that spot.
@@ -125,7 +126,8 @@ class TrackStatistics {
       final dtMs = b.timestamp.difference(a.timestamp).inMilliseconds;
       if (dtMs <= 0) continue;
 
-      if (dtMs > gapThreshold.inMilliseconds) {
+      // Same rule as the dashed "Sinyal GPS hilang" line on the map.
+      if (dtMs > gapThreshold.inMilliseconds || TrackSegmenter.isGap(a, b, hasTime: true, meters: d)) {
         gapMs += dtMs;
         gapCount++;
         if (currentStopMs >= minStopDuration.inMilliseconds) stopCount++;

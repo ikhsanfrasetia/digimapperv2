@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 import '../../../core/services/storage_service.dart';
 import '../domain/models/track.dart';
+import '../domain/services/track_segmenter.dart';
 
 class KMLExporter {
   static Future<File> export(Track track, List<TrackPoint> points, {bool isKmz = false}) async {
@@ -23,24 +24,50 @@ class KMLExporter {
     buffer.writeln('        <width>4</width>');
     buffer.writeln('      </LineStyle>');
     buffer.writeln('    </Style>');
-    
-    // Placemark
+    buffer.writeln('    <Style id="gapStyle">');
+    buffer.writeln('      <LineStyle>');
+    buffer.writeln('        <color>99b8a394</color>'); // translucent grey
+    buffer.writeln('        <width>2</width>');
+    buffer.writeln('      </LineStyle>');
+    buffer.writeln('    </Style>');
+
+    final split = TrackSegmenter.split(
+      points.where((p) => p.isValidCoordinate && !p.isOutlier).toList(),
+    );
+    final parts = split.segments.where((s) => s.length >= 2).toList();
+
+    // Placemark (one LineString per continuous part)
     buffer.writeln('    <Placemark>');
     buffer.writeln('      <name>${track.name}</name>');
     buffer.writeln('      <styleUrl>#trackStyle</styleUrl>');
-    buffer.writeln('      <LineString>');
-    buffer.writeln('        <extrude>1</extrude>');
-    buffer.writeln('        <tessellate>1</tessellate>');
-    buffer.writeln('        <altitudeMode>absolute</altitudeMode>');
-    buffer.writeln('        <coordinates>');
-    
-    for (final point in points) {
-      buffer.write('          ${point.longitude},${point.latitude},${point.altitude ?? 0}\n');
+    buffer.writeln('      <MultiGeometry>');
+    for (final part in parts) {
+      buffer.writeln('      <LineString>');
+      buffer.writeln('        <extrude>1</extrude>');
+      buffer.writeln('        <tessellate>1</tessellate>');
+      buffer.writeln('        <altitudeMode>absolute</altitudeMode>');
+      buffer.writeln('        <coordinates>');
+      for (final point in part) {
+        buffer.write('          ${point.longitude},${point.latitude},${point.altitude ?? 0}\n');
+      }
+      buffer.writeln('        </coordinates>');
+      buffer.writeln('      </LineString>');
     }
-    
-    buffer.writeln('        </coordinates>');
-    buffer.writeln('      </LineString>');
+    buffer.writeln('      </MultiGeometry>');
     buffer.writeln('    </Placemark>');
+
+    // Where GPS was lost: a grey "Sinyal GPS hilang" line per gap.
+    for (final gap in split.gaps) {
+      buffer.writeln('    <Placemark>');
+      buffer.writeln('      <name>Sinyal GPS hilang</name>');
+      buffer.writeln('      <description>${gap.from.timestamp.toIso8601String()} – ${gap.to.timestamp.toIso8601String()} '
+          '(${gap.duration.inSeconds} detik, ${gap.distanceMeters.round()} m)</description>');
+      buffer.writeln('      <styleUrl>#gapStyle</styleUrl>');
+      buffer.writeln('      <LineString><tessellate>1</tessellate><coordinates>');
+      buffer.writeln('        ${gap.from.longitude},${gap.from.latitude},0 ${gap.to.longitude},${gap.to.latitude},0');
+      buffer.writeln('      </coordinates></LineString>');
+      buffer.writeln('    </Placemark>');
+    }
     
     buffer.writeln('  </Document>');
     buffer.writeln('</kml>');

@@ -57,7 +57,9 @@ class TrackingProfile {
       stationaryInterval: Duration(seconds: 10),
       slowMovementInterval: Duration(seconds: 5),
       normalMovementInterval: Duration(seconds: 4),
-      highSpeedInterval: Duration(seconds: 2),
+      // 1 s at vehicle speed in every profile: at 100 km/h 2 s means a point
+      // every ~56 m, which turns bends into straight chords.
+      highSpeedInterval: Duration(seconds: 1),
       turnInterval: Duration(seconds: 2),
       distanceThreshold: 5.0,
       stationaryDistanceThreshold: 3.0,

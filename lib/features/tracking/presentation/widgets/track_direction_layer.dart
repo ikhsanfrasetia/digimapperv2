@@ -24,6 +24,10 @@ class TrackDirectionLayer extends StatelessWidget {
   /// lines, so a file full of roads/boundaries doesn't get covered in flags.
   final int maxEndpointLines;
 
+  /// All [lines] are parts of one track (split where GPS was lost): arrows on
+  /// every part, but only one start (first part) and one finish (last part).
+  final bool singleTrack;
+
   /// Single track (recorded / viewed).
   TrackDirectionLayer({
     super.key,
@@ -34,7 +38,21 @@ class TrackDirectionLayer extends StatelessWidget {
     this.spacingPx = 90,
     this.maxArrows = 300,
   })  : lines = [points],
-        maxEndpointLines = 1;
+        maxEndpointLines = 1,
+        singleTrack = true;
+
+  /// One track split into parts at GPS gaps.
+  const TrackDirectionLayer.segmented({
+    super.key,
+    required List<List<LatLng>> segments,
+    required this.color,
+    this.showStart = true,
+    this.showFinish = true,
+    this.spacingPx = 90,
+    this.maxArrows = 300,
+  })  : lines = segments,
+        maxEndpointLines = 1,
+        singleTrack = true;
 
   /// Several lines at once, e.g. the line features of an imported GPX/KML/
   /// GeoJSON/Shapefile layer.
@@ -47,7 +65,7 @@ class TrackDirectionLayer extends StatelessWidget {
     this.spacingPx = 90,
     this.maxArrows = 300,
     this.maxEndpointLines = 10,
-  });
+  }) : singleTrack = false;
 
   // Web Mercator world pixel coordinates at [zoom] (256 px tiles).
   static ({double x, double y}) _project(LatLng p, double zoom) {
@@ -131,8 +149,14 @@ class TrackDirectionLayer extends StatelessWidget {
     }
 
     final endpoints = <Marker>[];
-    if (drawable.length <= maxEndpointLines) {
-      for (final line in drawable) {
+    final totalPoints = drawable.fold<int>(0, (n, l) => n + l.length);
+    final endpointLines = singleTrack
+        ? [
+            totalPoints >= 2 ? [drawable.first.first, drawable.last.last] : [drawable.first.first],
+          ]
+        : drawable;
+    if (endpointLines.length <= maxEndpointLines) {
+      for (final line in endpointLines) {
         final start = line.first;
         final finish = line.last;
         // When start and finish are almost on top of each other (a loop),
