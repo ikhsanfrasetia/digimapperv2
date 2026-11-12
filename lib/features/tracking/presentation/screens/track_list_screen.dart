@@ -146,6 +146,7 @@ class TrackListScreen extends ConsumerWidget {
                       onSelected: (value) async {
                         if (value == 'view_on_map') {
                           final points = await TrackDatabase.instance.getPointsForTrack(track.id!);
+                          final events = await TrackDatabase.instance.getEventsForTrack(track.id!);
                           final trackWithPoints = Track(
                             id: track.id,
                             name: track.name,
@@ -154,15 +155,31 @@ class TrackListScreen extends ConsumerWidget {
                             distance: track.distance,
                             duration: track.duration,
                             points: points,
+                            events: events,
                           );
                           ref.read(selectedTrackProvider.notifier).state = trackWithPoints;
                           ref.read(navigationTabIndexProvider.notifier).state = 0; // Switch to Map
                         } else if (value == 'export_gpx' || value == 'export_kml' || value == 'export_kmz') {
-                          final points = await TrackDatabase.instance.getPointsForTrack(track.id!);
-                          final file = value == 'export_gpx'
-                              ? await GPXExporter.export(track, points)
-                              : await KMLExporter.export(track, points, isKmz: value == 'export_kmz');
-                          await Share.shareXFiles([XFile(file.path)], text: 'Exported track: ${track.name}');
+                          final messenger = ScaffoldMessenger.of(context);
+                          try {
+                            final points = await TrackDatabase.instance.getPointsForTrack(track.id!);
+                            final events = await TrackDatabase.instance.getEventsForTrack(track.id!);
+                            final file = value == 'export_gpx'
+                                ? await GPXExporter.export(track, points, events: events)
+                                : await KMLExporter.export(track, points, isKmz: value == 'export_kmz', events: events);
+                            messenger.showSnackBar(SnackBar(
+                              content: Text('Tersimpan di Download/DigiMapper/…/exports/${file.uri.pathSegments.last}'),
+                              duration: const Duration(seconds: 3),
+                            ));
+                            await Share.shareXFiles([XFile(file.path)], text: 'Exported track: ${track.name}');
+                          } catch (e) {
+                            // Previously errors were swallowed and nothing happened.
+                            messenger.showSnackBar(SnackBar(
+                              content: Text('Ekspor gagal: $e'),
+                              backgroundColor: Colors.redAccent,
+                              duration: const Duration(seconds: 6),
+                            ));
+                          }
                         } else if (value == 'delete') {
                           final activeProjectId = ref.read(activeProjectIdProvider);
                           await TrackDatabase.instance.deleteTrackScoped(track.id!, activeProjectId);

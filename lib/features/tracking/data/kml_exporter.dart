@@ -7,7 +7,7 @@ import '../domain/models/track.dart';
 import '../domain/services/track_segmenter.dart';
 
 class KMLExporter {
-  static Future<File> export(Track track, List<TrackPoint> points, {bool isKmz = false}) async {
+  static Future<File> export(Track track, List<TrackPoint> points, {bool isKmz = false, List<TrackEvent> events = const []}) async {
     final buffer = StringBuffer();
     
     // Header
@@ -24,6 +24,13 @@ class KMLExporter {
     buffer.writeln('        <width>4</width>');
     buffer.writeln('      </LineStyle>');
     buffer.writeln('    </Style>');
+    buffer.writeln('    <Style id="pauseStyle">');
+    buffer.writeln('      <LineStyle>');
+    buffer.writeln('        <color>cc0b9ef5</color>'); // amber
+    buffer.writeln('        <width>2</width>');
+    buffer.writeln('      </LineStyle>');
+    buffer.writeln('      <IconStyle><color>ff0b9ef5</color></IconStyle>');
+    buffer.writeln('    </Style>');
     buffer.writeln('    <Style id="gapStyle">');
     buffer.writeln('      <LineStyle>');
     buffer.writeln('        <color>99b8a394</color>'); // translucent grey
@@ -33,6 +40,7 @@ class KMLExporter {
 
     final split = TrackSegmenter.split(
       points.where((p) => p.isValidCoordinate && !p.isOutlier).toList(),
+      events: events,
     );
     final parts = split.segments.where((s) => s.length >= 2).toList();
 
@@ -56,8 +64,27 @@ class KMLExporter {
     buffer.writeln('      </MultiGeometry>');
     buffer.writeln('    </Placemark>');
 
+    // Jeda / Lanjut: amber line between them plus a point for each.
+    var n = 0;
+    for (final g in split.pauses) {
+      n++;
+      final start = g.pause?.start ?? g.from.timestamp;
+      final end = g.pause?.end ?? g.to.timestamp;
+      final label = 'Jeda $n: ${start.toIso8601String()} – ${end.toIso8601String()} (${end.difference(start).inMinutes} mnt)';
+      buffer.writeln('    <Placemark><name>Jeda $n</name><description>$label</description><styleUrl>#pauseStyle</styleUrl>');
+      buffer.writeln('      <TimeStamp><when>${start.toIso8601String()}</when></TimeStamp>');
+      buffer.writeln('      <Point><coordinates>${g.from.longitude},${g.from.latitude},0</coordinates></Point></Placemark>');
+      buffer.writeln('    <Placemark><name>Lanjut $n</name><styleUrl>#pauseStyle</styleUrl>');
+      buffer.writeln('      <TimeStamp><when>${end.toIso8601String()}</when></TimeStamp>');
+      buffer.writeln('      <Point><coordinates>${g.to.longitude},${g.to.latitude},0</coordinates></Point></Placemark>');
+      buffer.writeln('    <Placemark><name>Jeda $n</name><description>$label</description><styleUrl>#pauseStyle</styleUrl>');
+      buffer.writeln('      <LineString><tessellate>1</tessellate><coordinates>');
+      buffer.writeln('        ${g.from.longitude},${g.from.latitude},0 ${g.to.longitude},${g.to.latitude},0');
+      buffer.writeln('      </coordinates></LineString></Placemark>');
+    }
+
     // Where GPS was lost: a grey "Sinyal GPS hilang" line per gap.
-    for (final gap in split.gaps) {
+    for (final gap in split.signalGaps) {
       buffer.writeln('    <Placemark>');
       buffer.writeln('      <name>Sinyal GPS hilang</name>');
       buffer.writeln('      <description>${gap.from.timestamp.toIso8601String()} – ${gap.to.timestamp.toIso8601String()} '
@@ -74,7 +101,9 @@ class KMLExporter {
     
     final kmlContent = buffer.toString();
     final exportDir = await StorageService.getExportsDirectory();
-    final baseName = track.name.replaceAll(' ', '_');
+    // Shared storage (Download/DigiMapper) only accepts FAT-safe names
+    // (no ':' etc.), otherwise writing the file fails.
+    final baseName = track.name.replaceAll(RegExp(r'[^\w\-]+'), '_');
     final timestamp = DateTime.now().millisecondsSinceEpoch;
 
     if (isKmz) {

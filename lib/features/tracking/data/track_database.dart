@@ -85,7 +85,7 @@ class TrackDatabase {
     final isShared = path != inMemoryDatabasePath && testDatabasePath == null;
     return await openDatabase(
       path,
-      version: 12,
+      version: 13,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async {
@@ -129,6 +129,23 @@ class TrackDatabase {
     await _createV10Tables(db);
     await _createV11Tables(db);
     await _createV12Tables(db);
+    await _createV13Tables(db);
+  }
+
+  /// v13: Jeda / Lanjut moments per track.
+  Future _createV13Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS track_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        track_id INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        timestamp TEXT NOT NULL,
+        latitude REAL,
+        longitude REAL,
+        FOREIGN KEY (track_id) REFERENCES tracks (id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_track_events_track ON track_events (track_id)');
   }
 
   Future _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -161,6 +178,9 @@ class TrackDatabase {
     }
     if (oldVersion < 12) {
       await _upgradeToV12(db);
+    }
+    if (oldVersion < 13) {
+      await _createV13Tables(db);
     }
   }
 
@@ -575,6 +595,25 @@ class TrackDatabase {
       orderBy: 'timestamp ASC',
     );
     return result.map((json) => TrackPoint.fromMap(json)).toList();
+  }
+
+  // ==================== TRACK EVENTS (JEDA / LANJUT) ====================
+
+  Future<int> insertTrackEvent(TrackEvent event) async {
+    final db = await instance.database;
+    final map = event.toMap()..remove('id');
+    return db.insert('track_events', map);
+  }
+
+  Future<List<TrackEvent>> getEventsForTrack(int trackId) async {
+    final db = await instance.database;
+    final rows = await db.query(
+      'track_events',
+      where: 'track_id = ?',
+      whereArgs: [trackId],
+      orderBy: 'timestamp ASC',
+    );
+    return rows.map(TrackEvent.fromMap).toList();
   }
 
   Future<void> deleteTrack(int id) async {

@@ -85,7 +85,6 @@ enum TrackingStartFailure {
   locationPermissionDenied,
   notificationPermissionDenied,
   backgroundLocationDenied,
-  batteryOptimizationNotExempt,
   serviceStartFailed,
 }
 
@@ -114,9 +113,6 @@ class TrackingStartResult {
         return 'Izin notifikasi diperlukan agar perekaman tetap berjalan di background.';
       case TrackingStartFailure.backgroundLocationDenied:
         return 'Pilih izin lokasi "Izinkan sepanjang waktu" agar jejak tidak terputus saat layar mati.';
-      case TrackingStartFailure.batteryOptimizationNotExempt:
-        return 'Izinkan DigiMapper "selalu berjalan di latar belakang" (tanpa pembatasan baterai). '
-            'Tanpa izin ini Android bisa menghentikan perekaman dan jejak terputus.';
       case TrackingStartFailure.serviceStartFailed:
         return 'Layanan perekaman gagal dijalankan. Coba lagi.';
     }
@@ -129,6 +125,21 @@ final trackingStatsProvider =
     });
 
 final selectedTrackProvider = StateProvider<Track?>((ref) => null);
+
+/// Jeda / Lanjut moments of the track being recorded, so the live line can
+/// show them too. The background service writes them; reloaded whenever the
+/// recording state changes (short delay so the service has saved the event).
+final activeTrackEventsProvider = FutureProvider.autoDispose<List<TrackEvent>>((ref) async {
+  final key = ref.watch(trackingStatsProvider.select((s) => (s.trackId, s.status)));
+  final trackId = key.$1;
+  if (trackId == null) return const [];
+  await Future.delayed(const Duration(milliseconds: 700));
+  try {
+    return await TrackDatabase.instance.getEventsForTrack(trackId);
+  } catch (_) {
+    return const [];
+  }
+});
 
 class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
   final Ref? ref;
@@ -382,11 +393,9 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
           return TrackingStartFailure.backgroundLocationDenied;
         }
 
-        // Mandatory: without it many phones stop the tracking service in
-        // the background, which shows up as a cut track.
-        if (!await _ensureBatteryOptimizationExemption()) {
-          return TrackingStartFailure.batteryOptimizationNotExempt;
-        }
+        // Battery optimization exemption is optional: the user can turn it
+        // on in Pengaturan ("Perekaman di latar belakang tanpa batasan
+        // baterai"). It is never requested automatically.
       }
     } catch (e) {
       debugPrint(
@@ -396,21 +405,6 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
     return null;
   }
 
-  /// Asks Android to exempt DigiMapper from battery optimization (system
-  /// dialog "Allow app to always run in background?") every time recording is
-  /// started while it is not allowed yet. Returns false when the user did not
-  /// allow it: recording then does not start.
-  Future<bool> _ensureBatteryOptimizationExemption() async {
-    try {
-      if (await Permission.ignoreBatteryOptimizations.isGranted) return true;
-      final status = await Permission.ignoreBatteryOptimizations.request();
-      return status.isGranted;
-    } catch (e) {
-      debugPrint('[TRACKING PERMISSION] Battery optimization request failed: $e');
-      // Could not check (unexpected platform error): do not lock the user out.
-      return true;
-    }
-  }
 
   Future<TrackingStartResult> start(
     String trackName, {

@@ -172,6 +172,32 @@ class GisExportService {
     );
   }
 
+  Future<List<Track>> _attachEvents(List<Track> tracks) async {
+    final out = <Track>[];
+    for (final t in tracks) {
+      if (t.id == null || t.events.isNotEmpty) {
+        out.add(t);
+        continue;
+      }
+      List<TrackEvent> events = const [];
+      try {
+        events = await _db.getEventsForTrack(t.id!);
+      } catch (_) {}
+      out.add(Track(
+        id: t.id,
+        projectId: t.projectId,
+        name: t.name,
+        startTime: t.startTime,
+        endTime: t.endTime,
+        distance: t.distance,
+        duration: t.duration,
+        points: t.points,
+        events: events,
+      ));
+    }
+    return out;
+  }
+
   Future<Map<int, List<TrackPoint>>> _loadTrackPoints(List<Track> tracks) async {
     final map = <int, List<TrackPoint>>{};
     for (final track in tracks) {
@@ -197,6 +223,8 @@ class GisExportService {
     required Map<int, List<FieldMarkingPhoto>> photosMap,
     Map<int, List<FieldMarkingPhoto>> waypointPhotosMap = const {},
   }) async {
+    // Jeda / Lanjut moments travel with each track into every format.
+    tracks = await _attachEvents(tracks);
     final exportDir = await StorageService.getExportsDirectory();
     final safeProject = projectName.replaceAll(RegExp(r'[^\w\-]'), '_');
     final timestamp = DateTime.now().millisecondsSinceEpoch;
@@ -432,7 +460,7 @@ class GisExportService {
 
       // Parts where GPS was continuous; holes become separate grey
       // "Sinyal GPS hilang" features instead of a fake straight line.
-      final split = _splitTrack(points);
+      final split = _splitTrack(points, track.events);
       final parts = split.segments.where((s) => s.length >= 2).toList();
       if (parts.isEmpty) continue;
       features.add({
@@ -445,8 +473,10 @@ class GisExportService {
           'end_time': track.endTime?.toIso8601String(),
           'distance_m': track.distance,
           'duration_s': track.duration.inSeconds,
-          'gps_gaps': split.gaps.length,
+          'gps_gaps': split.signalGaps.length,
           'gps_gap_s': split.totalGapDuration.inSeconds,
+          'pause_count': split.pauses.length,
+          'pause_s': split.totalPauseDuration.inSeconds,
           'low_quality_pts': points.where((p) => p.isLowQuality).length,
         },
         'geometry': {
@@ -456,8 +486,47 @@ class GisExportService {
           ],
         },
       });
-      for (var i = 0; i < split.gaps.length; i++) {
-        final g = split.gaps[i];
+      final pauses = split.pauses;
+      for (var i = 0; i < pauses.length; i++) {
+        final g = pauses[i];
+        final start = g.pause?.start ?? g.from.timestamp;
+        final end = g.pause?.end ?? g.to.timestamp;
+        final common = {
+          'track_id': track.id,
+          'track_name': track.name,
+          'jeda_ke': i + 1,
+          'jeda_mulai': start.toIso8601String(),
+          'lanjut': end.toIso8601String(),
+          'durasi_jeda_s': end.difference(start).inSeconds,
+        };
+        features.add({
+          'type': 'Feature',
+          'id': 'track_${track.id}_jeda_${i + 1}',
+          'properties': {'feature_type': 'Jeda', 'name': 'Jeda ${i + 1}', ...common},
+          'geometry': {'type': 'Point', 'coordinates': [g.from.longitude, g.from.latitude]},
+        });
+        features.add({
+          'type': 'Feature',
+          'id': 'track_${track.id}_lanjut_${i + 1}',
+          'properties': {'feature_type': 'Lanjut', 'name': 'Lanjut ${i + 1}', ...common},
+          'geometry': {'type': 'Point', 'coordinates': [g.to.longitude, g.to.latitude]},
+        });
+        features.add({
+          'type': 'Feature',
+          'id': 'track_${track.id}_jeda_line_${i + 1}',
+          'properties': {'feature_type': 'JedaLine', 'name': 'Jeda ${i + 1}', ...common},
+          'geometry': {
+            'type': 'LineString',
+            'coordinates': [
+              [g.from.longitude, g.from.latitude],
+              [g.to.longitude, g.to.latitude],
+            ],
+          },
+        });
+      }
+      final signalGaps = split.signalGaps;
+      for (var i = 0; i < signalGaps.length; i++) {
+        final g = signalGaps[i];
         features.add({
           'type': 'Feature',
           'id': 'track_${track.id}_gap_${i + 1}',
@@ -534,6 +603,13 @@ class GisExportService {
     buffer.writeln('      </IconStyle>');
     buffer.writeln('    </Style>');
 
+    buffer.writeln('    <Style id="pauseStyle">');
+    buffer.writeln('      <LineStyle>');
+    buffer.writeln('        <color>cc0b9ef5</color>');
+    buffer.writeln('        <width>2</width>');
+    buffer.writeln('      </LineStyle>');
+    buffer.writeln('      <IconStyle><color>ff0b9ef5</color></IconStyle>');
+    buffer.writeln('    </Style>');
     buffer.writeln('    <Style id="gapStyle">');
     buffer.writeln('      <LineStyle>');
     buffer.writeln('        <color>99b8a394</color>');
@@ -746,7 +822,7 @@ class GisExportService {
           'StartTime': trk.startTime.toIso8601String(),
           if (trk.endTime != null) 'EndTime': trk.endTime!.toIso8601String(),
         });
-        final split = _splitTrack(pts);
+        final split = _splitTrack(pts, trk.events);
         buffer.writeln('        <MultiGeometry>');
         for (final part in split.segments.where((s) => s.length >= 2)) {
           buffer.writeln('        <LineString>');
@@ -761,8 +837,28 @@ class GisExportService {
         buffer.writeln('        </MultiGeometry>');
         buffer.writeln('      </Placemark>');
 
+        // Jeda / Lanjut: points plus an amber line between them.
+        var jedaNo = 0;
+        for (final g in split.pauses) {
+          jedaNo++;
+          final start = g.pause?.start ?? g.from.timestamp;
+          final end = g.pause?.end ?? g.to.timestamp;
+          final desc = '${_escapeXml(trk.name)}: Jeda $jedaNo ${start.toIso8601String()} – ${end.toIso8601String()} '
+              '(${end.difference(start).inMinutes} mnt)';
+          buffer.writeln('      <Placemark><name>Jeda $jedaNo</name><description>$desc</description><styleUrl>#pauseStyle</styleUrl>');
+          buffer.writeln('        <TimeStamp><when>${start.toIso8601String()}</when></TimeStamp>');
+          buffer.writeln('        <Point><coordinates>${g.from.longitude},${g.from.latitude},0</coordinates></Point></Placemark>');
+          buffer.writeln('      <Placemark><name>Lanjut $jedaNo</name><description>$desc</description><styleUrl>#pauseStyle</styleUrl>');
+          buffer.writeln('        <TimeStamp><when>${end.toIso8601String()}</when></TimeStamp>');
+          buffer.writeln('        <Point><coordinates>${g.to.longitude},${g.to.latitude},0</coordinates></Point></Placemark>');
+          buffer.writeln('      <Placemark><name>Jeda $jedaNo</name><description>$desc</description><styleUrl>#pauseStyle</styleUrl>');
+          buffer.writeln('        <LineString><tessellate>1</tessellate><coordinates>');
+          buffer.writeln('          ${g.from.longitude},${g.from.latitude},0 ${g.to.longitude},${g.to.latitude},0');
+          buffer.writeln('        </coordinates></LineString></Placemark>');
+        }
+
         // Holes in the recording: grey "Sinyal GPS hilang" lines.
-        for (final g in split.gaps) {
+        for (final g in split.signalGaps) {
           buffer.writeln('      <Placemark>');
           buffer.writeln('        <name>Sinyal GPS hilang</name>');
           buffer.writeln('        <description>${_escapeXml(trk.name)}: ${g.from.timestamp.toIso8601String()} – '
@@ -943,7 +1039,7 @@ class GisExportService {
       final pts = trackPointsMap[trk.id!] ?? [];
       if (pts.length < 2) continue;
 
-      final split = _splitTrack(pts);
+      final split = _splitTrack(pts, trk.events);
       final parts = split.segments.where((s) => s.length >= 2).toList();
       if (parts.isEmpty) continue;
       final wkt = 'MULTILINESTRING(${parts.map((part) => '(${part.map((p) => '${p.longitude} ${p.latitude}').join(', ')})').join(', ')})';
@@ -968,7 +1064,39 @@ class GisExportService {
       ];
       buffer.writeln(row.map(_csvEscape).join(','));
 
-      for (final g in split.gaps) {
+      var jedaNo = 0;
+      for (final g in split.pauses) {
+        jedaNo++;
+        final start = g.pause?.start ?? g.from.timestamp;
+        final end = g.pause?.end ?? g.to.timestamp;
+        for (final row in [
+          ['Jeda', 'Jeda $jedaNo', g.from, start],
+          ['Lanjut', 'Lanjut $jedaNo', g.to, end],
+        ]) {
+          final pt = row[2] as TrackPoint;
+          final when = row[3] as DateTime;
+          final eventRow = [
+            row[0] as String,
+            trk.id.toString(),
+            row[1] as String,
+            trk.name,
+            'Jeda ${start.toIso8601String()} - ${end.toIso8601String()} (${end.difference(start).inSeconds} detik)',
+            pt.latitude.toString(),
+            pt.longitude.toString(),
+            pt.altitude?.toString() ?? '',
+            '',
+            '',
+            '',
+            '',
+            when.toIso8601String(),
+            'POINT(${pt.longitude} ${pt.latitude})',
+            ...sortedAttrKeys.map((_) => ''),
+          ];
+          buffer.writeln(eventRow.map(_csvEscape).join(','));
+        }
+      }
+
+      for (final g in split.signalGaps) {
         final gapRow = [
           'GpsGap',
           trk.id.toString(),
@@ -997,14 +1125,17 @@ class GisExportService {
   // HELPERS
   // ==========================================
 
-  static TrackSegments _splitTrack(List<TrackPoint> points) =>
-      TrackSegmenter.split(points.where((p) => p.isValidCoordinate && !p.isOutlier).toList());
+  static TrackSegments _splitTrack(List<TrackPoint> points, [List<TrackEvent> events = const []]) =>
+      TrackSegmenter.split(
+        points.where((p) => p.isValidCoordinate && !p.isOutlier).toList(),
+        events: events,
+      );
 
   /// A track as line features for Shapefile / GeoPackage: one feature per
   /// continuous part, plus one "Sinyal GPS hilang" line per GPS gap
   /// (category GPS_GAP), so no fake straight line is exported.
   static List<GisFeature> _trackGisFeatures(Track track, List<TrackPoint> points) {
-    final split = _splitTrack(points);
+    final split = _splitTrack(points, track.events);
     final parts = split.segments.where((s) => s.length >= 2).toList();
     final out = <GisFeature>[];
     for (var i = 0; i < parts.length; i++) {
@@ -1031,12 +1162,37 @@ class GisExportService {
           'segment': i + 1,
           'segments': parts.length,
           'low_q_pts': part.where((p) => p.isLowQuality).length,
-          'gps_gaps': split.gaps.length,
+          'gps_gaps': split.signalGaps.length,
           'gps_gap_s': split.totalGapDuration.inSeconds,
+          'jeda': split.pauses.length,
+          'jeda_s': split.totalPauseDuration.inSeconds,
         },
       )));
     }
-    for (final g in split.gaps) {
+    // Jeda: line from the Jeda spot to the Lanjut spot (category JEDA).
+    var jedaNo = 0;
+    for (final g in split.pauses) {
+      jedaNo++;
+      final start = g.pause?.start ?? g.from.timestamp;
+      final end = g.pause?.end ?? g.to.timestamp;
+      out.add(LineGisFeature.fromLine(LineFeature(
+        projectId: track.projectId,
+        name: 'Jeda $jedaNo',
+        category: 'JEDA',
+        points: g.line,
+        lengthMeters: g.distanceMeters,
+        createdAt: start,
+        customAttributes: {
+          'feature_type': 'Jeda',
+          if (track.id != null) 'track_id': track.id,
+          'track_name': track.name,
+          'jeda_mulai': start.toUtc().toIso8601String(),
+          'lanjut': end.toUtc().toIso8601String(),
+          'jeda_s': end.difference(start).inSeconds,
+        },
+      )));
+    }
+    for (final g in split.signalGaps) {
       out.add(LineGisFeature.fromLine(LineFeature(
         projectId: track.projectId,
         name: 'Sinyal GPS hilang',

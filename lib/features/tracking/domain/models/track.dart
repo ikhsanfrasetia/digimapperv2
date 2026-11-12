@@ -21,6 +21,10 @@ class Track {
   /// Imported layer this track was built from, if any.
   final int? sourceLayerId;
 
+  /// Jeda / Lanjut moments of this track (loaded separately, not part of
+  /// the tracks table row).
+  final List<TrackEvent> events;
+
   Track({
     this.id,
     this.projectId = '00000000-0000-0000-0000-000000000001',
@@ -32,6 +36,7 @@ class Track {
     this.points = const [],
     this.isImported = false,
     this.sourceLayerId,
+    this.events = const [],
   });
 
   Track copyWith({
@@ -55,6 +60,7 @@ class Track {
       points: points ?? this.points,
       isImported: isImported,
       sourceLayerId: sourceLayerId,
+      events: events,
     );
   }
 
@@ -158,4 +164,49 @@ class TrackPoint {
       timestamp: DateTime.parse(map['timestamp']),
     );
   }
+}
+
+enum TrackEventType { pause, resume }
+
+/// A moment the user pressed Jeda (pause) or Lanjut (resume).
+///
+/// Only the time is required: where it happened is taken from the last point
+/// before / first point after it. [latitude]/[longitude] are stored when known.
+class TrackEvent {
+  final int? id;
+  final int trackId;
+  final TrackEventType type;
+  final DateTime timestamp;
+  final double? latitude;
+  final double? longitude;
+
+  const TrackEvent({
+    this.id,
+    required this.trackId,
+    required this.type,
+    required this.timestamp,
+    this.latitude,
+    this.longitude,
+  });
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'track_id': trackId,
+        'type': type.name,
+        'timestamp': timestamp.toIso8601String(),
+        'latitude': latitude,
+        'longitude': longitude,
+      };
+
+  factory TrackEvent.fromMap(Map<String, dynamic> map) => TrackEvent(
+        id: map['id'] as int?,
+        trackId: map['track_id'] as int,
+        type: TrackEventType.values.firstWhere(
+          (t) => t.name == map['type'],
+          orElse: () => TrackEventType.pause,
+        ),
+        timestamp: DateTime.parse(map['timestamp'] as String),
+        latitude: (map['latitude'] as num?)?.toDouble(),
+        longitude: (map['longitude'] as num?)?.toDouble(),
+      );
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/models/track.dart';
 import '../../domain/services/track_statistics.dart';
+import '../../domain/services/track_segmenter.dart';
 
 /// Opens the track detail as a draggable bottom sheet over the map, so the
 /// line, arrows and start/finish stay visible above it.
@@ -97,6 +98,8 @@ class _TrackDetailSheetState extends State<TrackDetailSheet> {
                   _Stat('WAKTU BERGERAK', _fmtDuration(st.movingTime), null),
                   _Stat('WAKTU BERHENTI', _fmtDuration(st.stoppedTime),
                       st.stopCount > 0 ? '${st.stopCount}× berhenti >1 mnt' : null),
+                  if (st.pauseCount > 0)
+                    _Stat('WAKTU JEDA', _fmtDuration(st.pauseTime), '${st.pauseCount}× jeda'),
                   _Stat('KEC. RATA-RATA', '${_fmtNum(avgKmh, 1)} km/h',
                       '${_fmtNum(avgKmh * 0.621371, 1)} mph · saat bergerak'),
                 ],
@@ -132,6 +135,13 @@ class _TrackDetailSheetState extends State<TrackDetailSheet> {
                   'Bagian itu ditampilkan sebagai garis putus-putus abu-abu.',
                 ),
               ],
+              if (st.pauses.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                const Text('Jeda & Lanjut',
+                    style: TextStyle(color: _ink, fontSize: 15, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                for (var i = 0; i < st.pauses.length; i++) _pauseRow(i, st.pauses[i]),
+              ],
               const SizedBox(height: 20),
               Row(
                 children: [
@@ -161,6 +171,38 @@ class _TrackDetailSheetState extends State<TrackDetailSheet> {
           ),
         );
       },
+    );
+  }
+
+  Widget _pauseRow(int index, PauseInterval p) {
+    final end = p.end;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.pause_circle_filled, size: 18, color: Color(0xFFD97706)),
+          const SizedBox(width: 8),
+          Text('Jeda ${index + 1}', style: const TextStyle(color: _ink, fontWeight: FontWeight.w600)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              end == null
+                  ? '${_fmtTime(p.start)} – (tidak dilanjutkan)'
+                  : '${_fmtTime(p.start)} – ${_fmtTime(end)}  (lanjut)',
+              style: const TextStyle(color: _muted, fontSize: 12.5),
+            ),
+          ),
+          if (end != null)
+            Text(_fmtDuration(end.difference(p.start)),
+                style: const TextStyle(color: Color(0xFF92400E), fontWeight: FontWeight.w600)),
+        ],
+      ),
     );
   }
 

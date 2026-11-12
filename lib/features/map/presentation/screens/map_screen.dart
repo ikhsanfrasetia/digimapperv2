@@ -461,10 +461,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
           : viewedTrack.isImported
               ? viewedTrack.points.where((p) => p.isValidCoordinate).toList()
               : TrackQualityEngine.instance.cleanPoints(viewedTrack.points),
+      events: viewedTrack?.events ?? const [],
     );
     final viewedTrackLine = [for (final l in viewedSplit.lines) ...l];
     final activeTrack = ref.watch(trackingStatsProvider);
-    final activeSplit = TrackSegmenter.split(activeTrack.cleanPoints);
+    final activeEvents = ref.watch(activeTrackEventsProvider).valueOrNull ?? const <TrackEvent>[];
+    final activeSplit = TrackSegmenter.split(activeTrack.cleanPoints, events: activeEvents);
     final liveFix = ref.watch(currentLocationProvider).valueOrNull;
     List<LatLng>? activeTail;
     if (liveFix != null && activeTrack.isRecording && activeTrack.cleanPoints.isNotEmpty) {
@@ -1267,7 +1269,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
               if (layerState.showActiveTrack && (activeTrack.cleanPoints.isNotEmpty || activeTrack.isRecording)) ...[
                 PolylineLayer(
                   polylines: [
-                    for (final g in activeSplit.gaps) _gapPolyline(g.line),
+                    for (final g in activeSplit.gaps) _gapPolyline(g),
                     for (final segment in activeSplit.segments)
                       for (final run in TrackSegmenter.qualityRuns(segment))
                         if (run.points.length >= 2) _trackRunPolyline(run, const Color(0xFF1E88E5), 4.5),
@@ -1275,7 +1277,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       Polyline(points: activeTail, color: const Color(0xFF1E88E5), strokeWidth: 4.5),
                   ],
                 ),
-                if (activeSplit.gaps.isNotEmpty) _gapLabels(activeSplit.gaps),
+                if (activeSplit.gaps.isNotEmpty || activeTrack.status == TrackingStatus.paused)
+                  _gapLabels(
+                    activeSplit.gaps,
+                    // Currently in Jeda: mark where it started.
+                    pausedAt: activeTrack.status == TrackingStatus.paused && activeTrack.cleanPoints.isNotEmpty
+                        ? activeTrack.cleanPoints.last
+                        : null,
+                  ),
               ],
               // Direction arrows + start marker on the track being recorded
               if (layerState.showActiveTrack && activeTrack.cleanPoints.isNotEmpty)
@@ -1289,7 +1298,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
               if (layerState.showViewedTrack && viewedTrack != null && viewedTrackLine.length >= 2) ...[
                 PolylineLayer(
                   polylines: [
-                    for (final g in viewedSplit.gaps) _gapPolyline(g.line),
+                    for (final g in viewedSplit.gaps) _gapPolyline(g),
                     for (final segment in viewedSplit.segments)
                       for (final run in TrackSegmenter.qualityRuns(segment))
                         if (run.points.length >= 2) _trackRunPolyline(run, Colors.orangeAccent, 5),
@@ -2141,44 +2150,110 @@ class _MapScreenState extends ConsumerState<MapScreen>
         strokeWidth: run.lowQuality ? width * 0.6 : width,
       );
 
-  /// Grey dashed line drawn where a track has no GPS points.
-  Polyline _gapPolyline(List<LatLng> line) => Polyline(
-        points: line,
-        color: const Color(0xFF94A3B8),
+  static final StrokePattern _pausePattern = StrokePattern.dotted(spacingFactor: 2);
+  static const Color _pauseColor = Color(0xFFF59E0B);
+
+  /// Break in a track: amber dotted for Jeda/Lanjut, grey dashed where GPS
+  /// was lost.
+  Polyline _gapPolyline(TrackGap gap) => Polyline(
+        points: gap.line,
+        color: gap.isPause ? _pauseColor : const Color(0xFF94A3B8),
         strokeWidth: 3,
-        pattern: _gapPattern,
+        pattern: gap.isPause ? _pausePattern : _gapPattern,
       );
 
-  /// "Sinyal GPS hilang" chip in the middle of each gap.
-  Widget _gapLabels(List<TrackGap> gaps) {
-    return MarkerLayer(
-      markers: [
-        for (final g in gaps.take(40))
-          Marker(
-            point: LatLng(
-              (g.from.latitude + g.to.latitude) / 2,
-              (g.from.longitude + g.to.longitude) / 2,
+  String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  /// Labels for breaks: "Jeda 09:15–09:32" with ⏸/▶ badges at the Jeda and
+  /// Lanjut spots, or "Sinyal GPS hilang" in the middle of a GPS gap.
+  Widget _gapLabels(List<TrackGap> gaps, {TrackPoint? pausedAt}) {
+    Widget chip(String text, Color border, Color fg) => Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: border),
             ),
-            width: 112,
+            child: Text(text,
+                maxLines: 1,
+                style: TextStyle(fontSize: 9.5, color: fg, fontWeight: FontWeight.w600)),
+          ),
+        );
+    Widget badge(IconData icon) => Container(
+          decoration: BoxDecoration(
+            color: _pauseColor,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 1.5),
+            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 2)],
+          ),
+          child: Icon(icon, size: 13, color: Colors.white),
+        );
+    LatLng mid(TrackGap g) => LatLng(
+          (g.from.latitude + g.to.latitude) / 2,
+          (g.from.longitude + g.to.longitude) / 2,
+        );
+
+    final markers = <Marker>[];
+    var jedaNo = 0;
+    for (final g in gaps.take(60)) {
+      if (g.isPause) {
+        jedaNo++;
+        final start = g.pause?.start ?? g.from.timestamp;
+        final end = g.pause?.end ?? g.to.timestamp;
+        markers
+          ..add(Marker(
+            point: LatLng(g.from.latitude, g.from.longitude),
+            width: 22,
+            height: 22,
+            rotate: true,
+            child: badge(Icons.pause),
+          ))
+          ..add(Marker(
+            point: LatLng(g.to.latitude, g.to.longitude),
+            width: 22,
+            height: 22,
+            rotate: true,
+            child: badge(Icons.play_arrow),
+          ))
+          ..add(Marker(
+            point: g.distanceMeters >= 40 ? mid(g) : LatLng(g.from.latitude, g.from.longitude),
+            width: 120,
             height: 20,
             rotate: true,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF94A3B8)),
-                ),
-                child: const Text(
-                  'Sinyal GPS hilang',
-                  style: TextStyle(fontSize: 9.5, color: Color(0xFF475569), fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
+            // Short Jeda (barely moved): put the label above the badge.
+            alignment: g.distanceMeters >= 40 ? Alignment.center : const Alignment(0, -2.4),
+            child: chip('Jeda $jedaNo · ${_hm(start)}–${_hm(end)}', _pauseColor, const Color(0xFF92400E)),
+          ));
+      } else {
+        markers.add(Marker(
+          point: mid(g),
+          width: 112,
+          height: 20,
+          rotate: true,
+          child: chip('Sinyal GPS hilang', const Color(0xFF94A3B8), const Color(0xFF475569)),
+        ));
+      }
+    }
+    if (pausedAt != null) {
+      markers
+        ..add(Marker(
+          point: LatLng(pausedAt.latitude, pausedAt.longitude),
+          width: 22,
+          height: 22,
+          rotate: true,
+          child: badge(Icons.pause),
+        ))
+        ..add(Marker(
+          point: LatLng(pausedAt.latitude, pausedAt.longitude),
+          width: 120,
+          height: 20,
+          rotate: true,
+          alignment: const Alignment(0, -2.4),
+          child: chip('Sedang jeda', _pauseColor, const Color(0xFF92400E)),
+        ));
+    }
+    return MarkerLayer(markers: markers);
   }
 
   /// True when [point] is within ~18 px (on screen) of the line.

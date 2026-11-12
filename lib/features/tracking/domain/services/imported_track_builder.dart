@@ -103,6 +103,19 @@ class ImportedTrackBuilder {
     }
     if (points.length < 2) return null;
 
+    // Jeda / Lanjut written by DigiMapper's own GPX export (<wpt><type>).
+    final events = <TrackEvent>[];
+    for (final w in children(root, 'wpt')) {
+      final type = text(w, 'type')?.toLowerCase();
+      final time = DateTime.tryParse(text(w, 'time') ?? '')?.toLocal();
+      if (time == null) continue;
+      if (type == 'jeda') {
+        events.add(TrackEvent(trackId: 0, type: TrackEventType.pause, timestamp: time));
+      } else if (type == 'lanjut') {
+        events.add(TrackEvent(trackId: 0, type: TrackEventType.resume, timestamp: time));
+      }
+    }
+
     final hasTime = points.first.timestamp != points.last.timestamp;
     return Track(
       name: trackName ?? layer.name,
@@ -112,6 +125,7 @@ class ImportedTrackBuilder {
       points: points,
       isImported: true,
       sourceLayerId: layer.id,
+      events: events,
     );
   }
 

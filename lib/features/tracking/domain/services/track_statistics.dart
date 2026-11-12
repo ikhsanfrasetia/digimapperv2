@@ -46,6 +46,11 @@ class TrackStatistics {
   final int pointCount;
   final int stopCount;
   final int signalGapCount;
+  /// Jeda (pause) count and total time between Jeda and Lanjut.
+  final int pauseCount;
+  final Duration pauseTime;
+  /// Each Jeda (for the list in the detail sheet).
+  final List<PauseInterval> pauses;
   /// Points with GPS accuracy worse than [TrackPoint.lowQualityAccuracy].
   final int lowQualityCount;
   final double? avgAccuracy;
@@ -68,6 +73,9 @@ class TrackStatistics {
     required this.pointCount,
     required this.stopCount,
     required this.signalGapCount,
+    this.pauseCount = 0,
+    this.pauseTime = Duration.zero,
+    this.pauses = const [],
     this.lowQualityCount = 0,
     required this.avgAccuracy,
     required this.startTime,
@@ -119,6 +127,8 @@ class TrackStatistics {
 
     bool accuracyOk(TrackPoint p) => p.accuracy == null || p.accuracy! <= 30;
 
+    final pauseIntervals = TrackSegmenter.pauseIntervals(track.events);
+
     for (var i = 1; i < pts.length; i++) {
       final a = pts[i - 1];
       final b = pts[i];
@@ -128,6 +138,13 @@ class TrackStatistics {
 
       final dtMs = b.timestamp.difference(a.timestamp).inMilliseconds;
       if (dtMs <= 0) continue;
+
+      // Time spent in Jeda is neither moving, stopped, nor a GPS gap.
+      if (pauseIntervals.isNotEmpty && TrackSegmenter.pauseBetween(a, b, pauseIntervals) != null) {
+        if (currentStopMs >= minStopDuration.inMilliseconds) stopCount++;
+        currentStopMs = 0;
+        continue;
+      }
 
       // Same rule as the dashed "Sinyal GPS hilang" line on the map.
       if (dtMs > gapThreshold.inMilliseconds || TrackSegmenter.isGap(a, b, hasTime: true, meters: d)) {
@@ -253,6 +270,12 @@ class TrackStatistics {
       pointCount: track.points.length,
       stopCount: stopCount,
       signalGapCount: gapCount,
+      pauseCount: pauseIntervals.length,
+      pauseTime: pauseIntervals.fold<Duration>(
+        Duration.zero,
+        (sum, iv) => sum + ((iv.end ?? track.endTime ?? iv.start).difference(iv.start)),
+      ),
+      pauses: pauseIntervals,
       lowQualityCount: pts.where((p) => p.isLowQuality).length,
       avgAccuracy: avgAcc,
       startTime: start,

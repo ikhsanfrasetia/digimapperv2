@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/providers/settings_provider.dart';
 import '../../../auth/domain/providers/auth_providers.dart';
+import '../widgets/background_recording_tile.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -401,6 +404,11 @@ class SettingsScreen extends ConsumerWidget {
                       isDouble: true,
                     ),
                   ),
+                  if (Platform.isAndroid) ...[
+                    const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
+                    // Optional: the user chooses; never asked automatically.
+                    const BackgroundRecordingTile(),
+                  ],
                 ],
               ),
             ),

@@ -223,6 +223,8 @@ void onStart(ServiceInstance service) async {
   String currentTrackName = 'New Track';
   DateTime? trackStartTime;
   DateTime? lastResumeTime;
+  // Last point written to the track, used as the location of a Jeda.
+  TrackPoint? lastRecordedPoint;
   Duration accumulatedDuration = Duration.zero;
   Duration accumulatedMovingTime = Duration.zero;
   double totalDistance = 0.0;
@@ -624,6 +626,7 @@ void onStart(ServiceInstance service) async {
               );
 
               pointBuffer.add(point);
+              lastRecordedPoint = point;
               totalPointsCount++;
 
               debugPrint(
@@ -1043,6 +1046,7 @@ void onStart(ServiceInstance service) async {
     lastSpeed = 0.0;
     totalPointsCount = 0;
     pointBuffer.clear();
+    lastRecordedPoint = null;
     adaptiveEngine.reset();
     status = TrackingStatus.recording;
 
@@ -1099,6 +1103,7 @@ void onStart(ServiceInstance service) async {
     status = TrackingStatus.paused;
     adaptiveEngine.onPause();
     stationaryStartTime = null;
+    await _recordTrackEvent(currentTrackId, TrackEventType.pause, lastRecordedPoint);
 
     // Cancel GPS stream to release the GPS sensor during pause
     positionSubscription?.cancel();
@@ -1138,6 +1143,7 @@ void onStart(ServiceInstance service) async {
 
     lastResumeTime = DateTime.now();
     lastPositionTime = DateTime.now();
+    await _recordTrackEvent(currentTrackId, TrackEventType.resume, null);
     adaptiveEngine.onResume();
     currentPowerMode = GpsPowerMode.moving;
     stationaryStartTime = null;
@@ -1177,4 +1183,21 @@ void onStart(ServiceInstance service) async {
   // Session recovery is done and every command listener is bound: the UI may
   // now send 'start_track' without it being dropped.
   service.invoke('service_ready');
+}
+
+/// Stores a Jeda / Lanjut moment. Never throws: a failed write must not stop
+/// pausing or resuming the recording.
+Future<void> _recordTrackEvent(int? trackId, TrackEventType type, TrackPoint? at) async {
+  if (trackId == null) return;
+  try {
+    await TrackDatabase.instance.insertTrackEvent(TrackEvent(
+      trackId: trackId,
+      type: type,
+      timestamp: DateTime.now(),
+      latitude: at?.latitude,
+      longitude: at?.longitude,
+    ));
+  } catch (e) {
+    debugPrint('[TRACK] failed to record ${type.name} event: $e');
+  }
 }
