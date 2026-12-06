@@ -33,6 +33,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -79,48 +80,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _showServerConfigDialog() async {
     final currentConfig = ref.read(apiConfigProvider);
-    final controller = TextEditingController(text: currentConfig.baseUrl);
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        title: const Text(
-          'URL Central Backend API',
-          style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.url,
-          style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5),
-          decoration: const InputDecoration(
-            hintText: 'http://<server>:3000/api/v1',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              await ref.read(apiConfigProvider.notifier).reset();
-              if (ctx.mounted) Navigator.of(ctx).pop();
-            },
-            child: const Text('Reset Default'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF116834)),
-            onPressed: () async {
-              await ref.read(apiConfigProvider.notifier).setBaseUrl(controller.text);
-              if (ctx.mounted) Navigator.of(ctx).pop();
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
+      builder: (_) => _ServerConfigDialog(
+        initialUrl: currentConfig.baseUrl,
+        onReset: () => ref.read(apiConfigProvider.notifier).reset(),
+        onSave: (url) => ref.read(apiConfigProvider.notifier).setBaseUrl(url),
       ),
     );
-    controller.dispose();
   }
 
   @override
@@ -243,10 +210,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           color: Color(0xFF94A3B8),
                                           size: 18,
                                         ),
-                                        onPressed: () {
-                                          _emailController.clear();
-                                          setState(() {});
-                                        },
+                                        onPressed: _isLoading
+                                            ? null
+                                            : () {
+                                                _emailController.clear();
+                                              },
                                       )
                                     : null,
                               ),
@@ -409,18 +377,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                 ),
                                 GestureDetector(
-                                  onTap: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => const RegisterScreen(),
-                                      ),
-                                    );
-                                  },
-                                  child: const Text(
+                                  onTap: _isLoading
+                                      ? null
+                                      : () {
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute(
+                                              builder: (_) => const RegisterScreen(),
+                                            ),
+                                          );
+                                        },
+                                  child: Text(
                                     'Daftar Akun Baru',
                                     style: TextStyle(
                                       fontFamily: 'Roboto',
-                                      color: Color(0xFF116834),
+                                      color: _isLoading
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF116834),
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -436,7 +408,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         if (showServerUrl && apiConfig != null) ...[
                           Center(
                             child: TextButton.icon(
-                              onPressed: _showServerConfigDialog,
+                              onPressed: _isLoading ? null : _showServerConfigDialog,
                               icon: const Icon(Icons.dns_outlined, size: 14, color: Color(0xFF334155)),
                               label: Text(
                                 apiConfig.baseUrl,
@@ -528,6 +500,80 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.6),
       ),
+    );
+  }
+}
+
+class _ServerConfigDialog extends StatefulWidget {
+  final String initialUrl;
+  final Future<void> Function() onReset;
+  final Future<void> Function(String url) onSave;
+
+  const _ServerConfigDialog({
+    required this.initialUrl,
+    required this.onReset,
+    required this.onSave,
+  });
+
+  @override
+  State<_ServerConfigDialog> createState() => _ServerConfigDialogState();
+}
+
+class _ServerConfigDialogState extends State<_ServerConfigDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialUrl);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      title: const Text(
+        'URL Central Backend API',
+        style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold),
+      ),
+      content: TextField(
+        controller: _controller,
+        keyboardType: TextInputType.url,
+        style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5),
+        decoration: const InputDecoration(
+          hintText: 'https://api.digimapper.my.id/api/v1',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () async {
+            final navigator = Navigator.of(context);
+            await widget.onReset();
+            if (mounted) navigator.pop();
+          },
+          child: const Text('Reset Default'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF116834)),
+          onPressed: () async {
+            final navigator = Navigator.of(context);
+            await widget.onSave(_controller.text);
+            if (mounted) navigator.pop();
+          },
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

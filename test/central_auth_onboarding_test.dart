@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1041,6 +1042,267 @@ void main() {
       );
       final loaded = await ApiConfig.load();
       expect(loaded.baseUrl, 'https://api.digimapper.my.id/api/v1');
+    });
+
+    testWidgets('LoginScreen clear email button and password visibility toggle work cleanly', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(child: MaterialApp(home: LoginScreen())),
+      );
+      await tester.pumpAndSettle();
+
+      // Clear icon only appears when email is non-empty.
+      expect(find.byIcon(Icons.clear_rounded), findsNothing);
+      final emailField = find.byType(TextFormField).first;
+      await tester.enterText(emailField, 'surveyor@kebun.id');
+      await tester.pump();
+      expect(find.byIcon(Icons.clear_rounded), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.clear_rounded));
+      await tester.pump();
+      expect(find.text('surveyor@kebun.id'), findsNothing);
+      expect(find.byIcon(Icons.clear_rounded), findsNothing);
+
+      // Password visibility toggle flips obscureText while keeping input text.
+      final passwordField = find.byType(TextFormField).last;
+      await tester.enterText(passwordField, 'Rahasia123456');
+      await tester.pump();
+
+      EditableText passwordEditable() => tester.widget<EditableText>(
+        find.descendant(of: passwordField, matching: find.byType(EditableText)),
+      );
+      expect(passwordEditable().obscureText, isTrue);
+      expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.visibility_off_outlined));
+      await tester.pump();
+      expect(passwordEditable().obscureText, isFalse);
+      expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
+      expect(passwordEditable().controller.text, 'Rahasia123456');
+
+      await tester.tap(find.byIcon(Icons.visibility_outlined));
+      await tester.pump();
+      expect(passwordEditable().obscureText, isTrue);
+    });
+
+    testWidgets('LoginScreen handles validation, wrong credentials, unverified email, loading guards, keyboard submit, and login success', (tester) async {
+      var mode = 'error_401';
+      var loginCalls = 0;
+      Map<String, dynamic>? lastLoginBody;
+      Completer<ApiHttpResponse>? pendingCompleter;
+
+      final storage = AuthSessionStorage();
+      final client = CentralApiClient(
+        configReader: () => const ApiConfig(baseUrl: 'https://api.digimapper.my.id/api/v1'),
+        sessionStorage: storage,
+        installationIdReader: () async => installId,
+        transport: (req) async {
+          if (req.uri.path.endsWith('/auth/login')) {
+            loginCalls++;
+            lastLoginBody = jsonDecode(req.body!) as Map<String, dynamic>;
+            if (mode == 'error_401') {
+              return ApiHttpResponse(
+                statusCode: 401,
+                body: jsonEncode({'message': 'Email atau kata sandi salah'}),
+              );
+            }
+            if (mode == 'unverified') {
+              return ApiHttpResponse(
+                statusCode: 403,
+                body: jsonEncode({
+                  'code': 'EMAIL_NOT_VERIFIED',
+                  'message': 'Email belum diverifikasi',
+                }),
+              );
+            }
+            if (mode == 'delayed_success') {
+              return pendingCompleter!.future;
+            }
+          }
+          return const ApiHttpResponse(statusCode: 404, body: '{}');
+        },
+      );
+
+      final authRepo = AuthRepository(apiClient: client, sessionStorage: storage);
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
+          installationIdProvider.overrideWith((ref) async => installId),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: LoginScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final emailField = find.byType(TextFormField).first;
+      final passwordField = find.byType(TextFormField).last;
+      final masukBtn = find.widgetWithText(ElevatedButton, 'Masuk');
+
+      // 1. Empty form validation
+      await tester.ensureVisible(masukBtn);
+      await tester.tap(masukBtn);
+      await tester.pump();
+      expect(find.text('Email wajib diisi'), findsOneWidget);
+      expect(find.text('Kata sandi wajib diisi'), findsOneWidget);
+      expect(loginCalls, 0);
+
+      // 2. Invalid email format validation
+      await tester.enterText(emailField, 'bukan-email');
+      await tester.enterText(passwordField, 'Password12345');
+      await tester.tap(masukBtn);
+      await tester.pump();
+      expect(find.text('Format email tidak valid'), findsOneWidget);
+      expect(loginCalls, 0);
+
+      // 3. Wrong credentials error box
+      mode = 'error_401';
+      await tester.enterText(emailField, 'salah@kebun.id');
+      await tester.enterText(passwordField, 'WrongPass12345');
+      await tester.ensureVisible(masukBtn);
+      await tester.tap(masukBtn);
+      await tester.pumpAndSettle();
+      expect(loginCalls, 1);
+      expect(find.text('Email atau kata sandi salah'), findsOneWidget);
+
+      // 4. Unverified email via keyboard submit (TextInputAction.done)
+      mode = 'unverified';
+      await tester.enterText(emailField, 'pending@kebun.id');
+      await tester.enterText(passwordField, 'Pass123456789');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(loginCalls, 2);
+      expect(container.read(pendingVerificationEmailProvider), 'pending@kebun.id');
+      expect(find.text('Email atau kata sandi salah'), findsNothing);
+
+      // 5. Loading guards + successful login
+      mode = 'delayed_success';
+      pendingCompleter = Completer<ApiHttpResponse>();
+      await tester.enterText(emailField, 'valid@kebun.id');
+      await tester.enterText(passwordField, 'ValidPass12345');
+      await tester.ensureVisible(masukBtn);
+      await tester.tap(masukBtn);
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(loginCalls, 3);
+
+      // Guard checks while loading: Register, Lupa Password, and duplicate keyboard submit are blocked
+      await tester.ensureVisible(find.text('Daftar Akun Baru'));
+      await tester.tap(find.text('Daftar Akun Baru'));
+      await tester.pump();
+      expect(find.byType(RegisterScreen), findsNothing);
+
+      await tester.ensureVisible(find.text('Lupa Password?'));
+      await tester.tap(find.text('Lupa Password?'));
+      await tester.pump();
+      expect(find.byType(ForgotPasswordScreen), findsNothing);
+
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(loginCalls, 3);
+
+      // Complete login response
+      pendingCompleter.complete(
+        ApiHttpResponse(
+          statusCode: 200,
+          body: jsonEncode({
+            'access_token': 'acc-login-ok',
+            'refresh_token': 'ref-login-ok',
+            'user': {
+              'id': 'usr-ok',
+              'email': 'valid@kebun.id',
+              'display_name': 'Valid User',
+              'account_type': 'PERSONAL',
+              'email_verified': true,
+            },
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(lastLoginBody?['client_type'], 'MOBILE');
+      expect(container.read(pendingVerificationEmailProvider), isNull);
+      expect(authRepo.currentUser?.email, 'valid@kebun.id');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.dispose();
+    });
+
+    testWidgets('LoginScreen opens ForgotPasswordScreen with prefilled email and RegisterScreen', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(child: MaterialApp(home: LoginScreen())),
+      );
+      await tester.pumpAndSettle();
+
+      final emailField = find.byType(TextFormField).first;
+      await tester.enterText(emailField, 'lapangan@kebun.id');
+      await tester.pump();
+
+      await tester.ensureVisible(find.text('Lupa Password?'));
+      await tester.tap(find.text('Lupa Password?'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+      final forgotEmail = tester.widget<EditableText>(
+        find.descendant(
+          of: find.byType(TextFormField).first,
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(forgotEmail.controller.text, 'lapangan@kebun.id');
+
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginScreen), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Daftar Akun Baru'));
+      await tester.tap(find.text('Daftar Akun Baru'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RegisterScreen), findsOneWidget);
+      expect(find.text('Buat Akun DigiMapper'), findsOneWidget);
+    });
+
+    testWidgets('LoginScreen debug server URL dialog supports Batal, Simpan, and Reset Default', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(child: MaterialApp(home: LoginScreen())),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('https://api.digimapper.my.id/api/v1'), findsOneWidget);
+
+      // 1. Open dialog & tap Batal
+      await tester.ensureVisible(find.text('https://api.digimapper.my.id/api/v1'));
+      await tester.tap(find.text('https://api.digimapper.my.id/api/v1'));
+      await tester.pumpAndSettle();
+      expect(find.text('URL Central Backend API'), findsOneWidget);
+
+      final dialogField = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(dialogField, 'http://192.168.1.50:3000');
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
+      expect(find.text('https://api.digimapper.my.id/api/v1'), findsOneWidget);
+
+      // 2. Open dialog & tap Simpan
+      await tester.tap(find.text('https://api.digimapper.my.id/api/v1'));
+      await tester.pumpAndSettle();
+      await tester.enterText(dialogField, 'http://192.168.1.50:3000');
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+      expect(find.text('http://192.168.1.50:3000/api/v1'), findsOneWidget);
+
+      // 3. Open dialog & tap Reset Default
+      await tester.tap(find.text('http://192.168.1.50:3000/api/v1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset Default'));
+      await tester.pumpAndSettle();
+      expect(find.text('https://api.digimapper.my.id/api/v1'), findsOneWidget);
     });
   });
 }
