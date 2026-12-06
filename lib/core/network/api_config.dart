@@ -1,5 +1,3 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Holds the base URL configuration for DigiMapper Central Backend API (`/api/v1`).
@@ -7,11 +5,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Priority order:
 /// 1. User/QA override persisted in SharedPreferences (`central_api_base_url`)
 /// 2. Compile-time `--dart-define=API_BASE_URL=...`
-/// 3. Platform default (`http://10.0.2.2:3000/api/v1` on Android emulator,
-///    `http://localhost:3000/api/v1` on desktop/iOS).
+/// 3. Default production URL (`https://api.digimapper.my.id/api/v1`).
 class ApiConfig {
   static const String prefKeyBaseUrl = 'central_api_base_url';
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const String productionBaseUrl = 'https://api.digimapper.my.id/api/v1';
 
   final String baseUrl;
 
@@ -21,10 +19,7 @@ class ApiConfig {
     if (_envBaseUrl.trim().isNotEmpty) {
       return normalizeBaseUrl(_envBaseUrl);
     }
-    if (!kIsWeb && Platform.isAndroid) {
-      return 'http://10.0.2.2:3000/api/v1';
-    }
-    return 'http://localhost:3000/api/v1';
+    return productionBaseUrl;
   }
 
   static String normalizeBaseUrl(String raw) {

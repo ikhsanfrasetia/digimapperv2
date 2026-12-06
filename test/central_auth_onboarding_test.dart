@@ -1020,7 +1020,7 @@ void main() {
         const ProviderScope(child: MaterialApp(home: LoginScreen())),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('/api/v1'), findsOneWidget);
+      expect(find.text('https://api.digimapper.my.id/api/v1'), findsOneWidget);
 
       await tester.pumpWidget(
         const ProviderScope(
@@ -1030,6 +1030,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('/api/v1'), findsNothing);
       expect(find.text('Masuk'), findsOneWidget);
+    });
+
+    test('ApiConfig defaults to production baseUrl https://api.digimapper.my.id/api/v1', () async {
+      expect(ApiConfig.productionBaseUrl, 'https://api.digimapper.my.id/api/v1');
+      expect(ApiConfig.defaultBaseUrl, 'https://api.digimapper.my.id/api/v1');
+      expect(
+        ApiConfig.normalizeBaseUrl('https://api.digimapper.my.id/'),
+        'https://api.digimapper.my.id/api/v1',
+      );
+      final loaded = await ApiConfig.load();
+      expect(loaded.baseUrl, 'https://api.digimapper.my.id/api/v1');
     });
   });
 }
