@@ -16,6 +16,11 @@ class LineFeature {
   final DateTime createdAt;
   final DateTime? updatedAt;
   final Map<String, dynamic> customAttributes;
+  final String? uuid;
+  final int version;
+  final DateTime? deletedAt;
+  final String syncStatus;
+  final DateTime? syncedAt;
 
   const LineFeature({
     this.id,
@@ -30,6 +35,11 @@ class LineFeature {
     required this.createdAt,
     this.updatedAt,
     this.customAttributes = const {},
+    this.uuid,
+    this.version = 0,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+    this.syncedAt,
   });
 
   Color get color => Color(colorValue);
@@ -120,6 +130,11 @@ class LineFeature {
       createdAt: DateTime.parse(map['created_at'] as String),
       updatedAt: map['updated_at'] != null ? DateTime.parse(map['updated_at'] as String) : null,
       customAttributes: parsedAttributes,
+      uuid: map['uuid'] as String?,
+      version: (map['version'] as int?) ?? 0,
+      deletedAt: map['deleted_at'] != null ? DateTime.tryParse(map['deleted_at'].toString()) : null,
+      syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      syncedAt: map['synced_at'] != null ? DateTime.tryParse(map['synced_at'].toString()) : null,
     );
   }
 
@@ -157,6 +172,11 @@ class LineFeature {
     DateTime? createdAt,
     DateTime? updatedAt,
     Map<String, dynamic>? customAttributes,
+    String? uuid,
+    int? version,
+    DateTime? deletedAt,
+    String? syncStatus,
+    DateTime? syncedAt,
   }) {
     return LineFeature(
       id: id ?? this.id,
@@ -171,6 +191,11 @@ class LineFeature {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       customAttributes: customAttributes ?? this.customAttributes,
+      uuid: uuid ?? this.uuid,
+      version: version ?? this.version,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+      syncedAt: syncedAt ?? this.syncedAt,
     );
   }
 }

@@ -1,9 +1,7 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/models/trial_request.dart';
 import '../../domain/providers/auth_providers.dart';
-import '../../domain/services/device_identity_service.dart';
 
 class TrialRequestScreen extends ConsumerStatefulWidget {
   const TrialRequestScreen({super.key});
@@ -19,9 +17,14 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
   final _contactPersonController = TextEditingController();
   final _contactPhoneController = TextEditingController();
   final _purposeController = TextEditingController();
-  int _durationDays = 30;
+
+  String _accountType = 'PERSONAL';
+  int? _selectedDurationDays;
+  bool _accountTypeInitialized = false;
 
   bool _isLoading = false;
+  bool _isCheckingStatus = false;
+  String? _statusMessage;
   String? _errorMessage;
   String? _retryRejectedRequestId;
   TrialRequest? _submittedRequest;
@@ -36,135 +39,82 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
     super.dispose();
   }
 
-  Future<void> _handleSubmitRequest() async {
+  int? _resolveSelectedDuration(List<TrialPackageOption> packages) {
+    if (packages.isEmpty) return null;
+    if (_selectedDurationDays != null &&
+        packages.any((p) => p.durationDays == _selectedDurationDays)) {
+      return _selectedDurationDays;
+    }
+    final defaultPkg = packages.cast<TrialPackageOption?>().firstWhere(
+      (p) => p!.isDefault,
+      orElse: () => packages.first,
+    );
+    return defaultPkg?.durationDays;
+  }
+
+  Future<void> _handleSubmitRequest(int? selectedDurationDays) async {
     if (!_formKey.currentState!.validate()) return;
+    if (selectedDurationDays == null || selectedDurationDays < 1) {
+      setState(() {
+        _errorMessage = 'Pilih paket trial terlebih dahulu.';
+      });
+      return;
+    }
 
-    // ── PHASE 1: Capture ALL ref.read() and form values SYNCHRONOUSLY ──
-    // Must happen BEFORE any await, because reloadCurrentUser() triggers
-    // authStateProvider → appGateStatusProvider rebuild → widget disposal.
-    final authRepo = ref.read(authRepositoryProvider);
     final trialRepo = ref.read(trialRequestRepositoryProvider);
-    final fallbackUser = ref.read(authStateProvider).valueOrNull;
+    final authUser = ref.read(authStateProvider).valueOrNull;
 
-    // Capture form values before any async gap (widget may dispose)
     final customerName = _customerNameController.text.trim();
-    final estateName = _estateNameController.text.trim().isEmpty
-        ? '-'
-        : _estateNameController.text.trim();
+    final estateName = _estateNameController.text.trim();
     final contactPerson = _contactPersonController.text.trim();
     final contactPhone = _contactPhoneController.text.trim();
     final purpose = _purposeController.text.trim();
-    final durationDays = _durationDays;
+    final durationDays = selectedDurationDays;
 
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _statusMessage = null;
     });
 
     try {
-      debugPrint('[TRIAL_DEBUG] submit start');
-
-      // ── PHASE 2: Async operations (widget may dispose after this) ──
-      debugPrint('[TRIAL_DEBUG] reloadCurrentUser start');
-      final authUser = await authRepo.reloadCurrentUser() ?? fallbackUser;
-      debugPrint('[TRIAL_DEBUG] reloadCurrentUser success');
       if (authUser == null) {
-        debugPrint('[TRIAL_DEBUG] authUser is null');
         throw Exception('Pengguna belum masuk.');
       }
-      debugPrint('[TRIAL_DEBUG] uid=${authUser.uid}');
-      debugPrint('[TRIAL_DEBUG] emailVerified=${authUser.emailVerified}');
-      if (!authUser.emailVerified) {
-        throw Exception('Email belum terverifikasi.');
-      }
-      debugPrint('[TRIAL_DEBUG] step=auth_verified');
 
-      debugPrint('[TRIAL_DEBUG] step=before_request_id');
-      final reqId =
-          'req_${DateTime.now().millisecondsSinceEpoch}_${authUser.uid.substring(0, 6)}';
-      debugPrint('[TRIAL_DEBUG] step=after_request_id requestId=$reqId');
-
-      debugPrint('[TRIAL_DEBUG] step=before_device_identity');
-      String installationId;
-      try {
-        debugPrint('[TRIAL_DEBUG] before getInstallationId');
-        installationId = await DeviceIdentityService.getInstallationId()
-            .timeout(
-              const Duration(seconds: 6),
-              onTimeout: () {
-                debugPrint(
-                  '[TRIAL_DEBUG] installationId CALL-SITE TIMEOUT (6s)',
-                );
-                throw TimeoutException(
-                  'DeviceIdentityService call-site timeout',
-                  const Duration(seconds: 6),
-                );
-              },
-            );
-        debugPrint('[TRIAL_DEBUG] after getInstallationId');
-        debugPrint(
-          '[TRIAL_DEBUG] step=after_device_identity installationId=$installationId',
-        );
-      } on TimeoutException catch (e) {
-        debugPrint('[TRIAL_DEBUG] installationId ERROR: TimeoutException $e');
-        throw Exception(
-          'Penyimpanan identitas perangkat timeout. Silakan restart aplikasi dan coba lagi.',
-        );
-      } catch (e) {
-        debugPrint('[TRIAL_DEBUG] installationId ERROR: ${e.runtimeType} $e');
-        rethrow;
-      }
-
-      // ── PHASE 3: Build request & submit (no ref needed) ──
-      debugPrint('[TRIAL_DEBUG] step=before_model_create');
       final request = TrialRequest(
-        requestId: reqId,
-        userId: authUser.uid,
-        contactEmail: authUser.email?.trim() ?? '',
+        userId: authUser.id,
+        contactEmail: authUser.email,
+        accountType: _accountType,
         customerName: customerName,
-        estateName: estateName,
+        estateName: estateName.isEmpty ? '-' : estateName,
         contactPerson: contactPerson,
         contactPhone: contactPhone,
         purpose: purpose,
         requestedDurationDays: durationDays,
-        deviceInfo: {
-          'deviceModel': 'Mobile Client (DigiMapper)',
-          'osVersion': 'Android / Flutter',
-          'appVersion': '1.0.0+1',
-          'installationId': installationId,
-        },
       );
-      debugPrint('[TRIAL_DEBUG] step=after_model_create');
 
-      debugPrint('[TRIAL_DEBUG] step=before_repository');
-      await trialRepo.submitTrialRequest(request);
-      debugPrint('[TRIAL_DEBUG] step=repository_called');
+      final created = await trialRepo.submitTrialRequest(request);
+      ref.invalidate(currentTrialRequestProvider);
 
       if (mounted) {
         setState(() {
-          _submittedRequest = request;
+          _submittedRequest = created;
           _retryRejectedRequestId = null;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('✅ Permohonan lisensi trial berhasil diajukan!'),
+            content: Text('Permohonan lisensi trial berhasil diajukan!'),
             backgroundColor: Color(0xFF10B981),
           ),
         );
       }
-    } catch (e, stackTrace) {
-      debugPrint(
-        '[TRIAL_DEBUG] CATCH: mounted=$mounted error=${e.runtimeType}: $e',
-      );
-      debugPrint(
-        '[TRIAL_DEBUG] CATCH stackTrace: ${stackTrace.toString().split('\n').take(3).join(' | ')}',
-      );
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _errorMessage = e.toString().replaceAll('Exception: ', '');
       });
     } finally {
-      debugPrint('[TRIAL_DEBUG] FINALLY: mounted=$mounted');
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -173,8 +123,80 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
     }
   }
 
+  /// Checks `GET /api/v1/trial-requests/current`.
+  /// When `APPROVED`, calls `POST /api/v1/auth/refresh` + `GET /api/v1/customer/workspace`
+  /// and activates `OfflineEntitlementService`.
+  Future<void> _checkApprovalStatus() async {
+    setState(() {
+      _isCheckingStatus = true;
+      _statusMessage = null;
+      _errorMessage = null;
+    });
+
+    try {
+      final trialRepo = ref.read(trialRequestRepositoryProvider);
+      final authRepo = ref.read(authRepositoryProvider);
+
+      final latest = await trialRepo.fetchCurrentTrialRequest();
+      ref.invalidate(currentTrialRequestProvider);
+
+      if (!mounted) return;
+      if (latest == null) {
+        setState(() {
+          _submittedRequest = null;
+          _statusMessage = 'Belum ada permohonan trial aktif.';
+        });
+        return;
+      }
+
+      setState(() {
+        _submittedRequest = latest;
+      });
+
+      if (latest.isApproved) {
+        // Refresh JWT so it carries the newly provisioned organizationId & permissions.
+        try {
+          await authRepo.refreshSession();
+        } catch (_) {}
+        ref.invalidate(offlineEntitlementVerificationProvider);
+        ref.invalidate(licenseAccessTimeProvider);
+        ref.invalidate(currentWorkspaceProvider);
+        final workspace = await ref.read(currentWorkspaceProvider.future);
+        if (!mounted) return;
+        if (workspace != null && workspace.isActive) {
+          ref.invalidate(appGateStatusProvider);
+          return;
+        }
+        setState(() {
+          _statusMessage =
+              'Trial disetujui, namun workspace belum aktif sepenuhnya. Coba muat ulang beberapa detik lagi.';
+        });
+      } else if (latest.isPending) {
+        setState(() {
+          _statusMessage =
+              'Permohonan masih menunggu tinjauan Provider Admin.';
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceAll('Exception: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isCheckingStatus = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final authUser = ref.watch(authStateProvider).valueOrNull;
+    if (!_accountTypeInitialized && authUser != null) {
+      _accountType = authUser.accountType == 'ENTERPRISE' ? 'ENTERPRISE' : 'PERSONAL';
+      _accountTypeInitialized = true;
+    }
+
     final trialRequestAsync = ref.watch(currentTrialRequestProvider);
     final expired =
         ref.watch(appGateStatusProvider) == AppGateStatus.trialExpired;
@@ -211,29 +233,45 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
             child: CircularProgressIndicator(color: Color(0xFF10B981)),
           ),
           error: (err, _) => Center(
-            child: Text(
-              'Gagal memuat status: $err',
-              style: const TextStyle(color: Color(0xFFEF4444)),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Gagal memuat status: $err',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Color(0xFFEF4444)),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => ref.invalidate(currentTrialRequestProvider),
+                    child: const Text('Coba Lagi'),
+                  ),
+                ],
+              ),
             ),
           ),
           data: (trialRequest) {
-            if (trialRequest?.requestId == _submittedRequest?.requestId) {
+            final activeRequest = _submittedRequest ?? trialRequest;
+            if (trialRequest != null &&
+                _submittedRequest != null &&
+                trialRequest.requestId == _submittedRequest!.requestId &&
+                trialRequest.status == _submittedRequest!.status) {
               _submittedRequest = null;
             }
-            // Keep pending visible while Firestore acknowledges the new write.
-            if (_submittedRequest != null &&
-                trialRequest?.requestId != _submittedRequest!.requestId) {
-              return _buildPendingStatusView(_submittedRequest!);
+
+            if (activeRequest != null &&
+                (activeRequest.isPending ||
+                    (activeRequest.isApproved && !expired))) {
+              return _buildPendingOrApprovedView(activeRequest);
             }
-            if (trialRequest != null &&
-                trialRequest.status == 'PENDING_APPROVAL') {
-              return _buildPendingStatusView(trialRequest);
+            if (activeRequest != null &&
+                activeRequest.isRejected &&
+                _retryRejectedRequestId != activeRequest.requestId) {
+              return _buildRejectedStatusView(activeRequest);
             }
-            if (trialRequest != null &&
-                trialRequest.status == 'REJECTED' &&
-                _retryRejectedRequestId != trialRequest.requestId) {
-              return _buildRejectedStatusView(trialRequest);
-            }
+
             return Column(
               children: [
                 if (expired)
@@ -255,7 +293,8 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
     );
   }
 
-  Widget _buildPendingStatusView(TrialRequest request) {
+  Widget _buildPendingOrApprovedView(TrialRequest request) {
+    final isApproved = request.isApproved;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
@@ -283,28 +322,34 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                       ),
                     ],
                   ),
-                  child: const Icon(
-                    Icons.hourglass_top_rounded,
+                  child: Icon(
+                    isApproved
+                        ? Icons.verified_outlined
+                        : Icons.hourglass_top_rounded,
                     size: 56,
-                    color: Color(0xFF10B981),
+                    color: const Color(0xFF10B981),
                   ),
                 ),
               ),
               const SizedBox(height: 24),
-              const Text(
-                'Permohonan Sedang Ditinjau',
+              Text(
+                isApproved
+                    ? 'Permohonan Trial Disetujui'
+                    : 'Permohonan Sedang Ditinjau',
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
                   color: Color(0xFF0F172A),
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Permohonan lisensi trial Anda telah diterima oleh sistem dan sedang menunggu persetujuan administrator.',
+              Text(
+                isApproved
+                    ? 'Permohonan trial Anda telah disetujui. Tekan tombol di bawah untuk mengaktifkan workspace dan lisensi perangkat.'
+                    : 'Permohonan lisensi trial Anda telah diterima dan sedang menunggu review Provider Admin.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 13.5,
                   color: Color(0xFF64748B),
                   height: 1.5,
@@ -323,42 +368,93 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _detailRow('ID Permohonan', request.requestId),
-                    _detailRow('Perusahaan', request.customerName),
+                    if (request.requestId.isNotEmpty)
+                      _detailRow('ID Permohonan', request.requestId),
+                    _detailRow('Tipe Akun', request.accountType),
+                    _detailRow('Perusahaan / Pemohon', request.customerName),
                     _detailRow('Estate / Lokasi', request.estateName),
-                    _detailRow('Nama Pemohon', request.contactPerson),
+                    _detailRow('Nama PIC', request.contactPerson),
                     _detailRow(
                       'Durasi Diajukan',
                       '${request.requestedDurationDays} Hari',
                     ),
-                    _detailRow('Status Notifikasi', request.notificationStatus),
+                    _detailRow('Status', request.status),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF3B82F6).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: const Color(0xFF3B82F6).withValues(alpha: 0.4),
+
+              if (_statusMessage != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF3B82F6).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: const Color(0xFF3B82F6).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Text(
+                    _statusMessage!,
+                    style: const TextStyle(
+                      color: Color(0xFF1D4ED8),
+                      fontSize: 12.5,
+                    ),
                   ),
                 ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.autorenew, color: Color(0xFF2563EB), size: 18),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Status diperbarui otomatis saat admin menyetujui permohonan.',
-                        style: TextStyle(
-                          color: Color(0xFF1D4ED8),
-                          fontSize: 12,
-                        ),
-                      ),
+                const SizedBox(height: 16),
+              ],
+
+              if (_errorMessage != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: const Color(0xFFEF4444).withValues(alpha: 0.4),
                     ),
-                  ],
+                  ),
+                  child: Text(
+                    _errorMessage!,
+                    style: const TextStyle(
+                      color: Color(0xFFB91C1C),
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              ElevatedButton.icon(
+                onPressed: _isCheckingStatus ? null : _checkApprovalStatus,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  elevation: 0,
+                ),
+                icon: _isCheckingStatus
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 20),
+                label: Text(
+                  isApproved
+                      ? 'Aktifkan Workspace Sekarang'
+                      : 'Cek Status Persetujuan',
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -408,7 +504,7 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Alasan: ${request.rejectionReason ?? 'Permohonan ditolak oleh Administrator.'}',
+                'Alasan: ${request.decisionReason ?? 'Permohonan ditolak oleh Provider Admin.'}',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 13.5,
@@ -420,11 +516,13 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
               ElevatedButton(
                 onPressed: () {
                   setState(() {
+                    _submittedRequest = null;
                     _retryRejectedRequestId = request.requestId;
                   });
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
@@ -434,6 +532,12 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                   'Ajukan Permohonan Baru',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _isCheckingStatus ? null : _checkApprovalStatus,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Cek Status Persetujuan'),
               ),
             ],
           ),
@@ -465,7 +569,7 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Lengkapi informasi perusahaan & kebutuhan pemetaan GIS Anda untuk mendapatkan akses lisensi DigiMapper.',
+                  'Lengkapi informasi perusahaan & kebutuhan pemetaan GIS Anda untuk mengaktifkan workspace DigiMapper.',
                   style: TextStyle(
                     fontSize: 13,
                     color: Color(0xFF64748B),
@@ -495,9 +599,42 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                   const SizedBox(height: 16),
                 ],
 
+                // Account Type
+                const Text(
+                  'TIPE AKUN / WORKSPACE',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment<String>(
+                      value: 'PERSONAL',
+                      label: Text('Personal'),
+                      icon: Icon(Icons.person_outline, size: 18),
+                    ),
+                    ButtonSegment<String>(
+                      value: 'ENTERPRISE',
+                      label: Text('Enterprise'),
+                      icon: Icon(Icons.business_outlined, size: 18),
+                    ),
+                  ],
+                  selected: {_accountType},
+                  onSelectionChanged: _isLoading
+                      ? null
+                      : (selection) {
+                          setState(() => _accountType = selection.first);
+                        },
+                ),
+                const SizedBox(height: 16),
+
                 // Nama Perusahaan / Customer
                 const Text(
-                  'NAMA PERUSAHAAN / CUSTOMER',
+                  'NAMA PERUSAHAAN / PEMOHON',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -517,14 +654,14 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                     icon: Icons.business_outlined,
                   ),
                   validator: (val) => (val == null || val.trim().length < 2)
-                      ? 'Nama perusahaan wajib diisi'
+                      ? 'Nama perusahaan / pemohon wajib diisi'
                       : null,
                 ),
                 const SizedBox(height: 16),
 
                 // Estate / Lokasi
                 const Text(
-                  'ESTATE / LOKASI PERKEBUNAN',
+                  'NAMA KEBUN / ESTATE / LOKASI KERJA',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -540,15 +677,18 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                     fontSize: 14,
                   ),
                   decoration: _inputDecoration(
-                    hint: 'Estate Bangun Bandar (Opsional)',
+                    hint: 'Estate Bangun Bandar',
                     icon: Icons.location_on_outlined,
                   ),
+                  validator: (val) => (val == null || val.trim().isEmpty)
+                      ? 'Nama estate / lokasi kerja wajib diisi'
+                      : null,
                 ),
                 const SizedBox(height: 16),
 
-                // Nama Kontak
+                // Nama PIC
                 const Text(
-                  'NAMA KONTAK / SURVEYOR',
+                  'NAMA PIC / SURVEYOR',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -564,18 +704,18 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                     fontSize: 14,
                   ),
                   decoration: _inputDecoration(
-                    hint: 'Nama Lengkap Kontak',
+                    hint: 'Nama Lengkap PIC',
                     icon: Icons.person_outline,
                   ),
                   validator: (val) => (val == null || val.trim().isEmpty)
-                      ? 'Nama kontak wajib diisi'
+                      ? 'Nama PIC wajib diisi'
                       : null,
                 ),
                 const SizedBox(height: 16),
 
-                // No Telepon
+                // No Telepon / WA
                 const Text(
-                  'NO. TELEPON / WHATSAPP',
+                  'NO. TELEPON / WHATSAPP PIC',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -596,14 +736,14 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                     icon: Icons.phone_outlined,
                   ),
                   validator: (val) => (val == null || val.trim().length < 8)
-                      ? 'Nomor telepon wajib diisi'
+                      ? 'Nomor telepon PIC wajib diisi'
                       : null,
                 ),
                 const SizedBox(height: 16),
 
                 // Tujuan Penggunaan
                 const Text(
-                  'TUJUAN PENGGUNAAN GIS',
+                  'TUJUAN PENGGUNAAN / CATATAN SURVEI',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -630,9 +770,9 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Durasi
+                // Paket / Durasi Trial (diambil dinamis dari GET /api/v1/public/trial-packages)
                 const Text(
-                  'DURASI LISENSI TRIAL',
+                  'PAKET LISENSI TRIAL',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -641,59 +781,190 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value: _durationDays,
-                      dropdownColor: const Color(0xFFF8FAFC),
-                      iconEnabledColor: const Color(0xFF64748B),
-                      isExpanded: true,
-                      style: const TextStyle(
-                        color: Color(0xFF0F172A),
-                        fontSize: 14,
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 14,
-                          child: Text('14 Hari (Evaluasi Cepat)'),
+                Builder(
+                  builder: (context) {
+                    final packagesAsync = ref.watch(publicTrialPackagesProvider);
+                    final isPackagesLoading = packagesAsync.isLoading;
+                    final packagesResult = packagesAsync.valueOrNull;
+                    final packages = packagesResult?.packages ?? const [];
+                    final effectiveDuration = _resolveSelectedDuration(packages);
+                    final selectedPackage = packages
+                        .cast<TrialPackageOption?>()
+                        .firstWhere(
+                          (p) => p!.durationDays == effectiveDuration,
+                          orElse: () => null,
+                        );
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFCBD5E1)),
+                          ),
+                          child: isPackagesLoading && packages.isEmpty
+                              ? const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Color(0xFF10B981),
+                                        ),
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text(
+                                        'Memuat paket trial...',
+                                        style: TextStyle(
+                                          color: Color(0xFF64748B),
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : packages.isEmpty
+                                  ? Row(
+                                      children: [
+                                        const Expanded(
+                                          child: Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              vertical: 12,
+                                            ),
+                                            child: Text(
+                                              'Tidak ada paket trial tersedia',
+                                              style: TextStyle(
+                                                color: Color(0xFF64748B),
+                                                fontSize: 13.5,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Muat ulang paket',
+                                          icon: const Icon(
+                                            Icons.refresh,
+                                            size: 18,
+                                            color: Color(0xFF64748B),
+                                          ),
+                                          onPressed: () => ref.invalidate(
+                                            publicTrialPackagesProvider,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : DropdownButtonHideUnderline(
+                                      child: DropdownButton<int>(
+                                        value: effectiveDuration,
+                                        dropdownColor: const Color(0xFFF8FAFC),
+                                        iconEnabledColor: const Color(0xFF64748B),
+                                        isExpanded: true,
+                                        style: const TextStyle(
+                                          color: Color(0xFF0F172A),
+                                          fontSize: 14,
+                                        ),
+                                        items: packages.map((pkg) {
+                                          return DropdownMenuItem<int>(
+                                            value: pkg.durationDays,
+                                            child: Text(
+                                              pkg.dropdownLabel,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          );
+                                        }).toList(),
+                                        onChanged: (val) {
+                                          if (val != null) {
+                                            setState(() {
+                                              _selectedDurationDays = val;
+                                            });
+                                          }
+                                        },
+                                      ),
+                                    ),
                         ),
-                        DropdownMenuItem(
-                          value: 30,
-                          child: Text('30 Hari (Default Pilot Project)'),
-                        ),
-                        DropdownMenuItem(
-                          value: 60,
-                          child: Text('60 Hari (Survey Musiman)'),
-                        ),
-                        DropdownMenuItem(
-                          value: 90,
-                          child: Text('90 Hari (Maksimal Trial)'),
-                        ),
+                        if (selectedPackage?.maxSeats != null &&
+                            selectedPackage!.maxSeats! > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, left: 2),
+                            child: Text(
+                              'Kuota paket: maks. ${selectedPackage.maxSeats} pengguna',
+                              style: const TextStyle(
+                                color: Color(0xFF64748B),
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                        if (packagesResult?.isFallback == true)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, left: 2),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 2),
+                                  child: Icon(
+                                    Icons.cloud_off,
+                                    size: 13,
+                                    color: Color(0xFFD97706),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Menggunakan daftar fallback (${packagesResult?.errorMessage ?? 'server tidak terjangkau'}).',
+                                    style: const TextStyle(
+                                      color: Color(0xFFB45309),
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => ref.invalidate(
+                                    publicTrialPackagesProvider,
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: const Text(
+                                    'Muat Ulang',
+                                    style: TextStyle(fontSize: 11.5),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() {
-                            _durationDays = val;
-                          });
-                        }
-                      },
-                    ),
-                  ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 28),
 
                 // Submit Button
-                ElevatedButton(
-                  onPressed: _isLoading ? null : _handleSubmitRequest,
+                Consumer(
+                  builder: (context, ref, _) {
+                    final packages =
+                        ref.watch(publicTrialPackagesProvider).valueOrNull?.packages ??
+                        const <TrialPackageOption>[];
+                    final effectiveDuration = _resolveSelectedDuration(packages);
+                    return ElevatedButton(
+                      onPressed: (_isLoading || effectiveDuration == null)
+                          ? null
+                          : () => _handleSubmitRequest(effectiveDuration),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF10B981),
                     foregroundColor: Colors.white,
@@ -712,13 +983,15 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text(
-                          'Kirim Permohonan Lisensi',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
+                        : const Text(
+                            'Kirim Permohonan Trial',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 16),
                 Center(
@@ -745,7 +1018,7 @@ class _TrialRequestScreenState extends ConsumerState<TrialRequestScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 130,
+            width: 135,
             child: Text(
               label,
               style: const TextStyle(color: Color(0xFF64748B), fontSize: 12.5),

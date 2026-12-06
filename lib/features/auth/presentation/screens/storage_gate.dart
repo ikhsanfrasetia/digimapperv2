@@ -191,6 +191,7 @@ class _UserWorkspaceGateState extends State<UserWorkspaceGate> {
 
   Future<void> _prepare() async {
     try {
+      await UserStorage.resolveOrMigrateWorkspace(centralUid: widget.uid);
       final switched = await UserStorage.activate(widget.uid);
       if (switched) {
         await TrackDatabase.closeForUserSwitch();

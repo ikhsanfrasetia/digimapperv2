@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../domain/models/user_profile.dart';
 import '../../domain/providers/auth_providers.dart';
 import 'app_gate_screen.dart';
 
@@ -15,10 +14,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
-  final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
+  String _accountType = 'PERSONAL'; // 'PERSONAL' | 'ENTERPRISE'
   bool _isLoading = false;
   bool _obscurePassword = true;
   String? _errorMessage;
@@ -27,7 +26,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
-    _phoneController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
@@ -41,34 +39,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       _errorMessage = null;
     });
 
+    final email = _emailController.text.trim();
     try {
       final authRepo = ref.read(authRepositoryProvider);
-      final userProfileRepo = ref.read(userProfileRepositoryProvider);
-
-      // 1. Firebase Auth Registration (and automatic email verification dispatch)
-      final userCredential = await authRepo.signUp(
-        email: _emailController.text.trim(),
+      await authRepo.register(
+        email: email,
         password: _passwordController.text,
         displayName: _nameController.text.trim(),
+        accountType: _accountType,
       );
-
-      final user = userCredential.user;
-      if (user == null) {
-        throw Exception('Gagal memperoleh kredensial akun setelah pendaftaran.');
-      }
-
-      // 2. Create User Profile strictly adhering to Security Rules v2
-      final profile = UserProfile(
-        userId: user.uid,
-        email: user.email ?? _emailController.text.trim(),
-        displayName: _nameController.text.trim(),
-        contactPhone: _phoneController.text.trim(),
-      );
-      await userProfileRepo.createUserProfile(profile);
 
       if (!mounted) return;
+      ref.read(pendingVerificationEmailProvider.notifier).state = email;
 
-      // 3. Navigate to AppGate (which evaluates emailUnverified and renders EmailVerificationScreen in reactive tree)
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
           builder: (_) => const AppGateScreen(),
@@ -133,7 +116,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                     const SizedBox(height: 6),
                     const Text(
-                      'Lengkapi profil Anda untuk memulai permohonan lisensi Mobile GIS',
+                      'Daftar untuk mengakses DigiMapper Mobile & Customer Portal.',
                       style: TextStyle(
                         fontSize: 13,
                         color: Color(0xFF64748B),
@@ -141,7 +124,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Error Box
                     if (_errorMessage != null) ...[
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -170,6 +152,41 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 20),
                     ],
+
+                    // Tipe Akun
+                    const Text(
+                      'TIPE AKUN',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment<String>(
+                          value: 'PERSONAL',
+                          label: Text('Personal'),
+                          icon: Icon(Icons.person_outline, size: 18),
+                        ),
+                        ButtonSegment<String>(
+                          value: 'ENTERPRISE',
+                          label: Text('Enterprise'),
+                          icon: Icon(Icons.business_outlined, size: 18),
+                        ),
+                      ],
+                      selected: {_accountType},
+                      onSelectionChanged: _isLoading
+                          ? null
+                          : (selection) {
+                              setState(() {
+                                _accountType = selection.first;
+                              });
+                            },
+                    ),
+                    const SizedBox(height: 16),
 
                     // Nama Lengkap
                     const Text(
@@ -229,40 +246,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // No. HP / WA
+                    // Password (min 12 chars)
                     const Text(
-                      'NO. TELEPON / WHATSAPP',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF64748B),
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextFormField(
-                      controller: _phoneController,
-                      keyboardType: TextInputType.phone,
-                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
-                      decoration: _inputDecoration(
-                        hint: '+628123456789',
-                        icon: Icons.phone_outlined,
-                      ),
-                      validator: (val) {
-                        if (val == null || val.trim().isEmpty) {
-                          return 'Nomor telepon wajib diisi';
-                        }
-                        if (val.trim().length < 8) {
-                          return 'Nomor telepon terlalu pendek';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Password
-                    const Text(
-                      'KATA SANDI',
+                      'KATA SANDI (MIN. 12 KARAKTER)',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -276,7 +262,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       obscureText: _obscurePassword,
                       style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
                       decoration: _inputDecoration(
-                        hint: 'Minimal 6 karakter',
+                        hint: 'Minimal 12 karakter',
                         icon: Icons.lock_outline,
                         suffix: IconButton(
                           icon: Icon(
@@ -295,8 +281,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         if (val == null || val.isEmpty) {
                           return 'Kata sandi wajib diisi';
                         }
-                        if (val.length < 6) {
-                          return 'Kata sandi minimal 6 karakter';
+                        if (val.length < 12) {
+                          return 'Kata sandi minimal 12 karakter';
                         }
                         return null;
                       },

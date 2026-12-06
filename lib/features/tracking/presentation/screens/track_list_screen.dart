@@ -8,6 +8,7 @@ import '../../data/kml_exporter.dart';
 import '../../domain/models/track.dart';
 import '../../domain/providers/tracking_providers.dart';
 import '../../../projects/domain/providers/project_providers.dart';
+import '../../../sync/presentation/widgets/sync_status_badge.dart';
 import 'package:geotrack/main.dart';
 
 final tracksProvider = FutureProvider.autoDispose<List<Track>>((ref) async {
@@ -110,29 +111,52 @@ class TrackListScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const SizedBox(height: 3),
-                        Text(
-                          DateFormat('dd MMM yyyy • HH:mm').format(track.startTime),
-                          style: const TextStyle(fontSize: 10.5, color: _textSecondary),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              DateFormat('dd MMM yyyy • HH:mm').format(track.startTime),
+                              style: const TextStyle(fontSize: 10.5, color: _textSecondary),
+                            ),
+                            SyncStatusBadge(
+                              syncStatus: track.syncStatus,
+                              syncedAt: track.syncedAt,
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 4),
-                        Row(
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            const Icon(Icons.straighten, size: 13, color: _darkEmerald),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${(track.distance / 1000).toStringAsFixed(2)} km',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: _darkEmerald,
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.straighten, size: 13, color: _darkEmerald),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${(track.distance / 1000).toStringAsFixed(2)} km',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: _darkEmerald,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 14),
-                            const Icon(Icons.timer_outlined, size: 13, color: _textSecondary),
-                            const SizedBox(width: 4),
-                            Text(
-                              _formatDuration(track.duration),
-                              style: const TextStyle(fontSize: 11, color: _textSecondary),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.timer_outlined, size: 13, color: _textSecondary),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _formatDuration(track.duration),
+                                  style: const TextStyle(fontSize: 11, color: _textSecondary),
+                                ),
+                              ],
                             ),
                           ],
                         ),

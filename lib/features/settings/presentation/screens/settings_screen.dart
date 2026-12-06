@@ -1,13 +1,20 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/providers/settings_provider.dart';
 import '../../../auth/domain/providers/auth_providers.dart';
+import '../../../sync/domain/providers/sync_providers.dart';
+import '../../../sync/presentation/screens/mobile_packages_screen.dart';
+import '../../../sync/presentation/screens/sync_conflicts_screen.dart';
 import '../widgets/background_recording_tile.dart';
 
 class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({super.key});
+  @visibleForTesting
+  final bool? showServerUrlOverride;
+
+  const SettingsScreen({super.key, this.showServerUrlOverride});
 
   static const Color _bgCanvas = Color(0xFFF8FAFC);
   static const Color _textPrimary = Color(0xFF0F172A);
@@ -73,10 +80,17 @@ class SettingsScreen extends ConsumerWidget {
             Consumer(
               builder: (context, ref, _) {
                 final authUser = ref.watch(authStateProvider).valueOrNull;
+                final workspace = ref.watch(currentWorkspaceProvider).valueOrNull;
                 final license = ref.watch(currentLicenseProvider).valueOrNull;
+                final showServerUrl = showServerUrlOverride ?? kDebugMode;
+                final apiConfig =
+                    showServerUrl ? ref.watch(apiConfigProvider) : null;
                 ref.watch(installationIdProvider);
 
                 final email = authUser?.email ?? 'Tidak terhubung';
+                final displayName = (authUser?.displayName.isNotEmpty == true)
+                    ? authUser!.displayName
+                    : email;
                 final isVerified = authUser?.emailVerified ?? false;
 
                 final isLicenseValid = license != null && license.isValid;
@@ -207,8 +221,27 @@ class SettingsScreen extends ConsumerWidget {
                             subtitle: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (authUser != null && displayName != email) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    displayName,
+                                    style: const TextStyle(color: _textPrimary, fontSize: 12, fontWeight: FontWeight.w600),
+                                  ),
+                                ],
                                 const SizedBox(height: 2),
-                                Text(email, style: const TextStyle(color: _textSecondary, fontSize: 12)),
+                                Text(
+                                  authUser != null
+                                      ? '$email • ${authUser.accountType}'
+                                      : email,
+                                  style: const TextStyle(color: _textSecondary, fontSize: 12),
+                                ),
+                                if (workspace != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Workspace: ${workspace.customerName}',
+                                    style: const TextStyle(color: _textSecondary, fontSize: 11.5),
+                                  ),
+                                ],
                                 const SizedBox(height: 2),
                                 Text(
                                   isVerified ? 'Email Terverifikasi' : 'Email Belum Terverifikasi',
@@ -221,6 +254,27 @@ class SettingsScreen extends ConsumerWidget {
                               ],
                             ),
                           ),
+                          if (showServerUrl && apiConfig != null) ...[
+                            const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
+                            ListTile(
+                              leading: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFF1F5F9),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.dns_outlined, color: _textSecondary, size: 20),
+                              ),
+                              title: const Text(
+                                'Server Central API',
+                                style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
+                              ),
+                              subtitle: Text(
+                                apiConfig.baseUrl,
+                                style: const TextStyle(color: _textSecondary, fontSize: 11.5),
+                              ),
+                            ),
+                          ],
                           const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
                           ListTile(
                             leading: Container(
@@ -256,6 +310,127 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ),
                   ],
+                );
+              },
+            ),
+
+            // SECTION 1B: SINKRONISASI & PAKET PETA OFFLINE
+            const _SectionHeader(title: 'SINKRONISASI & PAKET PETA'),
+            Consumer(
+              builder: (context, ref, _) {
+                final syncSummary = ref.watch(syncSummaryProvider);
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: _borderSlate),
+                  ),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: _primaryEmerald.withValues(alpha: 0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.sync, color: _primaryEmerald, size: 20),
+                        ),
+                        title: const Text(
+                          'Sinkronisasi Survei',
+                          style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          syncSummary.isSyncing
+                              ? 'Sedang menyinkronkan...'
+                              : '${syncSummary.pendingCount} pending • ${syncSummary.conflictCount} konflik',
+                          style: const TextStyle(color: _textSecondary, fontSize: 12),
+                        ),
+                        trailing: ElevatedButton(
+                          onPressed: syncSummary.isSyncing
+                              ? null
+                              : () async {
+                                  final res = await ref.read(syncSummaryProvider.notifier).syncNow();
+                                  if (!context.mounted) return;
+                                  final err = ref.read(syncSummaryProvider).lastError;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        res != null
+                                            ? 'Sync selesai (${res.pushedCount} push, ${res.pulledCount} pull).'
+                                            : (err ?? 'Sinkronisasi gagal.'),
+                                      ),
+                                      backgroundColor: res != null ? _primaryEmerald : _dangerRed,
+                                    ),
+                                  );
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _primaryEmerald,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                          ),
+                          child: const Text('Sync', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                      const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
+                      ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: syncSummary.conflictCount > 0
+                                ? const Color(0xFFFEF3C7)
+                                : const Color(0xFFF1F5F9),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.warning_amber_rounded,
+                            color: syncSummary.conflictCount > 0
+                                ? const Color(0xFFD97706)
+                                : _textSecondary,
+                            size: 20,
+                          ),
+                        ),
+                        title: const Text(
+                          'Resolusi Konflik Data',
+                          style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          syncSummary.conflictCount > 0
+                              ? '${syncSummary.conflictCount} konflik perlu ditinjau'
+                              : 'Tidak ada konflik terbuka',
+                          style: const TextStyle(color: _textSecondary, fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right, color: _textSecondary),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const SyncConflictsScreen()),
+                        ),
+                      ),
+                      const Divider(height: 1, color: Color(0xFFF1F5F9), indent: 16, endIndent: 16),
+                      ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFE0F2FE),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.layers_outlined, color: Color(0xFF0369A1), size: 20),
+                        ),
+                        title: const Text(
+                          'Paket Peta Offline Organisasi',
+                          style: TextStyle(color: _textPrimary, fontSize: 13.5, fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: const Text(
+                          'Unduh & pasang paket GIS (.mbtiles / .geojson) dari Portal Web',
+                          style: TextStyle(color: _textSecondary, fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right, color: _textSecondary),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const MobilePackagesScreen()),
+                        ),
+                      ),
+                    ],
+                  ),
                 );
               },
             ),

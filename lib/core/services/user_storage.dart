@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
@@ -7,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Where DigiMapper keeps field data so it survives uninstall / reinstall.
 ///
@@ -26,11 +28,227 @@ class UserStorage {
   UserStorage._();
 
   static const _prefsUidKey = 'user_storage_active_uid';
+  static const _prefsKnownCentralUidsKey = 'user_storage_known_central_uids';
+  static const _prefsMigratedLegacyUidsKey = 'user_storage_migrated_legacy_uids';
   static const _appFolder = 'DigiMapper';
   static const _maxBackups = 5;
 
   static String? _activeUid;
   static String? _baseDirCache;
+
+  /// Resolves or safely migrates a legacy Firebase UID workspace folder
+  /// (`Download/DigiMapper/users/<firebase_uid>/`) into `users/<centralUid>/`
+  /// without ever overwriting an existing `tracks.db`.
+  static Future<String?> resolveOrMigrateWorkspace({
+    required String centralUid,
+    String? legacyUidHint,
+    String? customBaseDir,
+    SharedPreferences? customPrefs,
+  }) async {
+    final trimmedCentral = centralUid.trim();
+    if (trimmedCentral.isEmpty) return null;
+
+    final prefs = customPrefs ?? await SharedPreferences.getInstance();
+    final knownCentral =
+        (prefs.getStringList(_prefsKnownCentralUidsKey) ?? const []).toSet();
+    final migratedLegacy =
+        (prefs.getStringList(_prefsMigratedLegacyUidsKey) ?? const []).toSet();
+
+    final baseDir = customBaseDir ?? await baseDirectory();
+    final usersDir = Directory(p.join(baseDir, 'users'));
+    final targetDir = Directory(p.join(usersDir.path, trimmedCentral));
+    final targetDb = File(p.join(targetDir.path, 'db', 'tracks.db'));
+
+    Future<void> markCentralKnown() async {
+      if (!knownCentral.contains(trimmedCentral)) {
+        knownCentral.add(trimmedCentral);
+        await prefs.setStringList(
+          _prefsKnownCentralUidsKey,
+          knownCentral.toList(),
+        );
+      }
+    }
+
+    // Never overwrite an existing Central user's tracks.db.
+    if (targetDb.existsSync()) {
+      await markCentralKnown();
+      return null;
+    }
+
+    if (!usersDir.existsSync()) {
+      await markCentralKnown();
+      return null;
+    }
+
+    String? findLegacyCandidate() {
+      bool hasTracksDb(String uid) =>
+          File(p.join(usersDir.path, uid, 'db', 'tracks.db')).existsSync();
+
+      if (legacyUidHint != null &&
+          legacyUidHint.trim().isNotEmpty &&
+          legacyUidHint.trim() != trimmedCentral &&
+          !knownCentral.contains(legacyUidHint.trim()) &&
+          !migratedLegacy.contains(legacyUidHint.trim()) &&
+          hasTracksDb(legacyUidHint.trim())) {
+        return legacyUidHint.trim();
+      }
+
+      final prevActive = prefs.getString(_prefsUidKey)?.trim();
+      if (prevActive != null &&
+          prevActive.isNotEmpty &&
+          prevActive != trimmedCentral &&
+          !knownCentral.contains(prevActive) &&
+          !migratedLegacy.contains(prevActive) &&
+          hasTracksDb(prevActive)) {
+        return prevActive;
+      }
+
+      final candidates = <String>[];
+      for (final entity in usersDir.listSync()) {
+        if (entity is! Directory) continue;
+        final folderName = p.basename(entity.path);
+        if (folderName == trimmedCentral) continue;
+        if (knownCentral.contains(folderName)) continue;
+        if (migratedLegacy.contains(folderName)) continue;
+        if (hasTracksDb(folderName)) {
+          candidates.add(folderName);
+        }
+      }
+      if (candidates.length == 1) {
+        return candidates.first;
+      }
+      return null;
+    }
+
+    final legacyUid = findLegacyCandidate();
+    if (legacyUid == null) {
+      await markCentralKnown();
+      return null;
+    }
+
+    final legacyDir = Directory(p.join(usersDir.path, legacyUid));
+    if (!legacyDir.existsSync()) {
+      await markCentralKnown();
+      return null;
+    }
+
+    // Move/merge legacy directory into target without overwriting tracks.db.
+    if (!targetDir.existsSync()) {
+      try {
+        await legacyDir.rename(targetDir.path);
+      } catch (_) {
+        await _copyMergeDirectory(legacyDir, targetDir);
+      }
+    } else {
+      await _copyMergeDirectory(legacyDir, targetDir);
+    }
+
+    await _repairWorkspacePaths(
+      targetDir: targetDir,
+      legacyUid: legacyUid,
+      centralUid: trimmedCentral,
+    );
+
+    migratedLegacy.add(legacyUid);
+    await prefs.setStringList(
+      _prefsMigratedLegacyUidsKey,
+      migratedLegacy.toList(),
+    );
+    await markCentralKnown();
+    return legacyUid;
+  }
+
+  static Future<void> _copyMergeDirectory(
+    Directory source,
+    Directory target,
+  ) async {
+    if (!target.existsSync()) {
+      await target.create(recursive: true);
+    }
+    for (final entity in source.listSync(recursive: false)) {
+      final name = p.basename(entity.path);
+      final destPath = p.join(target.path, name);
+      if (entity is Directory) {
+        await _copyMergeDirectory(entity, Directory(destPath));
+      } else if (entity is File) {
+        final destFile = File(destPath);
+        if (!destFile.existsSync()) {
+          await entity.copy(destPath);
+        }
+      }
+    }
+  }
+
+  static Future<void> _repairWorkspacePaths({
+    required Directory targetDir,
+    required String legacyUid,
+    required String centralUid,
+  }) async {
+    final oldSegForward = '/users/$legacyUid/';
+    final newSegForward = '/users/$centralUid/';
+    final oldSegBack = '\\users\\$legacyUid\\';
+    final newSegBack = '\\users\\$centralUid\\';
+
+    // 1. Repair basemap_meta_index.json
+    final basemapIndex = File(
+      p.join(targetDir.path, 'basemaps', 'basemap_meta_index.json'),
+    );
+    if (basemapIndex.existsSync()) {
+      try {
+        final raw = await basemapIndex.readAsString();
+        final updated = raw
+            .replaceAll(oldSegForward, newSegForward)
+            .replaceAll(oldSegBack, newSegBack)
+            .replaceAll(
+              jsonEncode(oldSegBack).replaceAll('"', ''),
+              jsonEncode(newSegBack).replaceAll('"', ''),
+            );
+        if (updated != raw) {
+          await basemapIndex.writeAsString(updated, flush: true);
+        }
+      } catch (e) {
+        debugPrint('[UserStorage] Failed repairing basemap index paths: $e');
+      }
+    }
+
+    // 2. Repair path columns in tracks.db
+    final dbFile = File(p.join(targetDir.path, 'db', 'tracks.db'));
+    if (!dbFile.existsSync()) return;
+
+    sqflite.Database? db;
+    try {
+      if (Platform.isWindows || Platform.isLinux) {
+        sqfliteFfiInit();
+        sqflite.databaseFactory = databaseFactoryFfi;
+      }
+      db = await sqflite.openDatabase(dbFile.path, singleInstance: false);
+      Future<void> replaceCol(String table, String col) async {
+        final check = await db!.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+          [table],
+        );
+        if (check.isEmpty) return;
+        final info = await db.rawQuery('PRAGMA table_info($table)');
+        if (!info.any((c) => c['name']?.toString() == col)) return;
+        await db.rawUpdate(
+          'UPDATE $table SET $col = REPLACE(REPLACE($col, ?, ?), ?, ?) WHERE $col IS NOT NULL',
+          [oldSegForward, newSegForward, oldSegBack, newSegBack],
+        );
+      }
+
+      await replaceCol('field_marking_photos', 'file_path');
+      await replaceCol('field_marking_photos', 'original_file_path');
+      await replaceCol('waypoint_photos', 'file_path');
+      await replaceCol('waypoint_photos', 'original_file_path');
+      await replaceCol('imported_layers', 'file_path');
+      await replaceCol('imported_layers', 'rendered_image_path');
+      await replaceCol('waypoints', 'attributes_json');
+    } catch (e) {
+      debugPrint('[UserStorage] Failed repairing tracks.db paths: $e');
+    } finally {
+      await db?.close();
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Permission

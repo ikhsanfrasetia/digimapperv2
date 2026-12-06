@@ -92,10 +92,8 @@ class _AccessLoadingScreenState extends ConsumerState<_AccessLoadingScreen> {
     setState(() => _timedOut = false);
     _startTimer();
     ref.invalidate(authStateProvider);
-    ref.invalidate(currentUserProfileProvider);
-    ref.invalidate(currentLicenseProvider);
+    ref.invalidate(currentWorkspaceProvider);
     ref.invalidate(currentTrialRequestProvider);
-    ref.invalidate(currentDeviceProvider);
     ref.invalidate(offlineEntitlementVerificationProvider);
     ref.invalidate(licenseAccessTimeProvider);
   }

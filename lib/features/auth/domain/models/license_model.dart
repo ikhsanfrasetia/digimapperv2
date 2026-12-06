@@ -1,5 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-
 enum LicenseStatus {
   active,
   expired,
@@ -38,9 +36,7 @@ enum LicenseStatus {
   }
 }
 
-/// Represents a license entity in Firestore `/licenses/{licenseId}`.
-///
-/// Read-only from the client: `allow read: if resource.data.userId == request.auth.uid;`
+/// Represents a license/subscription entity used for online and offline entitlement gating.
 class LicenseModel {
   final String licenseId;
   final String licenseKey;
@@ -78,9 +74,7 @@ class LicenseModel {
   });
 
   /// Checks whether the license is currently valid (Active and not expired by date).
-  bool get isValid {
-    return isValidAt(DateTime.now());
-  }
+  bool get isValid => isValidAt(DateTime.now());
 
   bool get isTrial => type.toUpperCase() == 'TRIAL';
 
@@ -101,17 +95,11 @@ class LicenseModel {
     return diff < 0 ? 0 : diff;
   }
 
-  factory LicenseModel.fromFirestore(
-    DocumentSnapshot<Map<String, dynamic>> snapshot,
-  ) {
-    final data = snapshot.data() ?? {};
-    return LicenseModel.fromMap(snapshot.id, data);
-  }
-
   factory LicenseModel.fromMap(String docId, Map<String, dynamic> map) {
     DateTime? parseTimestamp(dynamic val) {
-      if (val is Timestamp) return val.toDate();
+      if (val is DateTime) return val;
       if (val is String) return DateTime.tryParse(val);
+      if (val is num) return DateTime.fromMillisecondsSinceEpoch(val.toInt());
       return null;
     }
 
@@ -124,14 +112,20 @@ class LicenseModel {
     }
 
     return LicenseModel(
-      licenseId: map['licenseId'] as String? ?? docId,
-      licenseKey: map['licenseKey'] as String? ?? '',
-      customerId: map['customerId'] as String? ?? '',
-      userId: map['userId'] as String? ?? '',
-      type: map['type'] as String? ?? 'TRIAL',
-      status: LicenseStatus.fromString(map['status'] as String?),
-      durationDays: (map['durationDays'] as num?)?.toInt() ?? 30,
-      offlineGraceDays: (map['offlineGraceDays'] as num?)?.toInt() ?? 14,
+      licenseId: (map['license_id'] ?? map['licenseId'] ?? docId).toString(),
+      licenseKey: (map['license_key'] ?? map['licenseKey'] ?? '').toString(),
+      customerId: (map['customer_id'] ?? map['customerId'] ?? '').toString(),
+      userId: (map['user_id'] ?? map['userId'] ?? '').toString(),
+      type: (map['type'] ?? 'TRIAL').toString(),
+      status: LicenseStatus.fromString(map['status']?.toString()),
+      durationDays:
+          (map['duration_days'] as num?)?.toInt() ??
+          (map['durationDays'] as num?)?.toInt() ??
+          30,
+      offlineGraceDays:
+          (map['offline_grace_days'] as num?)?.toInt() ??
+          (map['offlineGraceDays'] as num?)?.toInt() ??
+          14,
       features: featuresList.isNotEmpty
           ? featuresList
           : const [
@@ -140,10 +134,12 @@ class LicenseModel {
               'FEATURE_TRACK_RECORD',
               'FEATURE_OFFLINE_STORAGE',
             ],
-      issuedAt: parseTimestamp(map['issuedAt']),
-      startsAt: parseTimestamp(map['startsAt']),
-      expiresAt: parseTimestamp(map['expiresAt']),
-      lastVerifiedAt: parseTimestamp(map['lastVerifiedAt']),
+      issuedAt: parseTimestamp(map['issued_at'] ?? map['issuedAt']),
+      startsAt: parseTimestamp(map['starts_at'] ?? map['startsAt']),
+      expiresAt: parseTimestamp(map['expires_at'] ?? map['expiresAt']),
+      lastVerifiedAt: parseTimestamp(
+        map['last_verified_at'] ?? map['lastVerifiedAt'],
+      ),
     );
   }
 }

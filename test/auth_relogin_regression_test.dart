@@ -1,94 +1,90 @@
 import 'dart:async';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:geotrack/core/network/central_api_client.dart';
 import 'package:geotrack/features/auth/data/auth_repository.dart';
-import 'package:geotrack/features/auth/data/device_repository.dart';
-import 'package:geotrack/features/auth/data/license_repository.dart';
 import 'package:geotrack/features/auth/data/trial_request_repository.dart';
-import 'package:geotrack/features/auth/data/user_profile_repository.dart';
-import 'package:geotrack/features/auth/domain/models/device_model.dart';
+import 'package:geotrack/features/auth/data/workspace_repository.dart';
+import 'package:geotrack/features/auth/domain/models/auth_session.dart';
+import 'package:geotrack/features/auth/domain/models/customer_workspace.dart';
 import 'package:geotrack/features/auth/domain/models/license_model.dart';
 import 'package:geotrack/features/auth/domain/models/trial_request.dart';
-import 'package:geotrack/features/auth/domain/models/user_profile.dart';
 import 'package:geotrack/features/auth/domain/providers/auth_providers.dart';
 import 'package:geotrack/features/auth/domain/services/offline_entitlement_service.dart';
 import 'package:geotrack/features/auth/presentation/screens/app_gate_screen.dart';
 import 'package:geotrack/features/auth/presentation/widgets/trial_access_boundary.dart';
 
-class SessionUser extends Fake implements User {
-  @override
-  final String uid;
-  SessionUser(this.uid);
-  @override
-  bool get emailVerified => true;
-}
+AuthUser sessionUser(String uid) => AuthUser(
+      id: uid,
+      email: '$uid@example.com',
+      displayName: 'Test $uid',
+      emailVerified: true,
+    );
 
 class SessionAuth extends Fake implements AuthRepository {
-  User? current = SessionUser('user-a');
-  final events = StreamController<User?>.broadcast();
+  AuthUser? current = sessionUser('user-a');
+  final events = StreamController<AuthUser?>.broadcast();
+
   @override
-  Stream<User?> get authStateChanges => Stream<User?>.multi((output) {
-    output.add(current);
-    final subscription = events.stream.listen(output.add);
-    output.onCancel = subscription.cancel;
-  });
-  void emit(User? user) {
+  Stream<AuthUser?> get authStateChanges => Stream<AuthUser?>.multi((output) {
+        output.add(current);
+        final subscription = events.stream.listen(output.add);
+        output.onCancel = subscription.cancel;
+      });
+
+  void emit(AuthUser? user) {
     current = user;
     events.add(user);
   }
+
+  @override
+  Future<void> signOut() async {
+    emit(null);
+  }
+
+  @override
+  Future<void> dispose() async {}
 }
 
-class SessionProfiles extends Fake implements UserProfileRepository {
+class SessionWorkspaces extends Fake implements WorkspaceRepository {
   bool fail = false;
-  @override
-  Stream<UserProfile?> watchUserProfile(String uid) => fail
-      ? Stream.error(StateError('permission-denied'))
-      : Stream.value(
-          UserProfile(
-            userId: uid,
-            email: 'test@example.com',
-            displayName: 'Test',
-            contactPhone: '',
-            activeLicenseId: 'license-$uid',
-          ),
-        );
-}
+  int calls = 0;
 
-LicenseModel activeLicense(String uid) => LicenseModel(
-  licenseId: 'license-$uid',
-  licenseKey: 'test',
-  customerId: 'customer',
-  userId: uid,
-  expiresAt: DateTime.now().add(const Duration(days: 1)),
-);
-
-class SessionLicenses extends Fake implements LicenseRepository {
   @override
-  Stream<LicenseModel?> watchLicense(String id) =>
-      Stream.value(activeLicense(id.substring('license-'.length)));
+  Future<CustomerWorkspace?> fetchWorkspace() async {
+    calls++;
+    if (fail) {
+      throw const ApiException(
+        code: 'NETWORK_ERROR',
+        message: 'offline',
+      );
+    }
+    return CustomerWorkspace(
+      organizationId: 'org-1',
+      customerName: 'Kebun Demo',
+      status: 'ACTIVE',
+      licenseId: 'license-1',
+      licenseStatus: 'ACTIVE',
+      expiresAt: DateTime.now().add(const Duration(days: 1)),
+    );
+  }
 }
 
 class SessionTrials extends Fake implements TrialRequestRepository {
   @override
-  Stream<List<TrialRequest>> watchUserTrialRequests(String uid) =>
-      Stream.value([]);
+  Future<TrialRequest?> fetchCurrentTrialRequest() async => null;
 }
 
-class SessionDevices extends Fake implements DeviceRepository {
-  int subscriptions = 0;
-  bool fail = true;
-  @override
-  Stream<DeviceModel?> watchDevice(String installationId) {
-    subscriptions++;
-    return fail
-        ? Stream.error(StateError('permission-denied'))
-        : Stream.value(null);
-  }
-}
+LicenseModel activeLicense(String uid) => LicenseModel(
+      licenseId: 'license-$uid',
+      licenseKey: 'test',
+      customerId: 'customer',
+      userId: uid,
+      expiresAt: DateTime.now().add(const Duration(days: 1)),
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -96,6 +92,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
   });
+
   Future<void> settle() async {
     for (var i = 0; i < 20; i++) {
       await Future<void>.delayed(Duration.zero);
@@ -103,22 +100,18 @@ void main() {
   }
 
   test(
-    'device permission error does not throw; listener restarts after same-user login',
+    'workspace re-fetches on relogin and user switch updates license userId',
     () async {
       final auth = SessionAuth();
-      final devices = SessionDevices();
-      final profiles = SessionProfiles();
+      final workspaces = SessionWorkspaces();
       final container = ProviderContainer(
         overrides: [
           authRepositoryProvider.overrideWithValue(auth),
-          userProfileRepositoryProvider.overrideWithValue(profiles),
-          licenseRepositoryProvider.overrideWithValue(SessionLicenses()),
+          workspaceRepositoryProvider.overrideWithValue(workspaces),
           trialRequestRepositoryProvider.overrideWithValue(SessionTrials()),
-          deviceRepositoryProvider.overrideWithValue(devices),
           installationIdProvider.overrideWith(
-            (ref) async => 'test-installation',
+            (ref) async => '11111111-2222-4333-8444-555555555555',
           ),
-          // This scenario exercises auth/Firestore subscriptions, not secure storage.
           offlineEntitlementVerificationProvider.overrideWith(
             (ref) async => EntitlementVerificationResult.noCache,
           ),
@@ -127,31 +120,26 @@ void main() {
       container.listen(appGateStatusProvider, (_, _) {});
       try {
         await settle();
-        expect(container.read(currentDeviceProvider).hasError, isTrue);
         expect(
           container.read(appGateStatusProvider),
           AppGateStatus.licenseActive,
         );
-        final subscriptions = devices.subscriptions;
+        expect(
+          container.read(currentLicenseProvider).valueOrNull!.userId,
+          'user-a',
+        );
+        final firstCalls = workspaces.calls;
+
         auth.emit(null);
         await settle();
         expect(
           container.read(appGateStatusProvider),
           AppGateStatus.unauthenticated,
         );
-        devices.fail = false;
-        auth.emit(SessionUser('user-a'));
+
+        auth.emit(sessionUser('user-b'));
         await settle();
-        expect(devices.subscriptions, greaterThan(subscriptions));
-        expect(container.read(currentDeviceProvider).hasError, isFalse);
-        expect(
-          container.read(appGateStatusProvider),
-          AppGateStatus.licenseActive,
-        );
-        auth.emit(null);
-        await settle();
-        auth.emit(SessionUser('user-b'));
-        await settle();
+        expect(workspaces.calls, greaterThan(firstCalls));
         expect(
           container.read(currentLicenseProvider).valueOrNull!.userId,
           'user-b',
@@ -160,8 +148,10 @@ void main() {
           container.read(appGateStatusProvider),
           AppGateStatus.licenseActive,
         );
-        profiles.fail = true;
-        container.invalidate(currentUserProfileProvider);
+
+        // Network error with no offline cache blocks access cleanly.
+        workspaces.fail = true;
+        container.invalidate(currentWorkspaceProvider);
         await settle();
         expect(container.read(appGateStatusProvider), AppGateStatus.noLicense);
       } finally {
@@ -172,28 +162,19 @@ void main() {
   );
 
   testWidgets(
-    'offline valid license survives license stream error at the root boundary',
+    'offline valid license survives workspace network error at the root boundary',
     (tester) async {
       final saved = activeLicense('user-a');
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             authStateProvider.overrideWith(
-              (ref) => Stream.value(SessionUser('user-a')),
+              (ref) => Stream.value(sessionUser('user-a')),
             ),
-            currentUserProfileProvider.overrideWith(
-              (ref) => Stream.value(
-                const UserProfile(
-                  userId: 'user-a',
-                  email: 'test@example.com',
-                  displayName: 'Test',
-                  contactPhone: '',
-                  activeLicenseId: 'license-user-a',
-                ),
+            currentWorkspaceProvider.overrideWith(
+              (ref) => Future.error(
+                const ApiException(code: 'NETWORK_ERROR', message: 'offline'),
               ),
-            ),
-            currentLicenseProvider.overrideWith(
-              (ref) => Stream.error(StateError('network error')),
             ),
             offlineEntitlementVerificationProvider.overrideWith(
               (ref) async => EntitlementVerificationResult(
@@ -231,6 +212,7 @@ void main() {
         ),
       );
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.pump();
       await tester.pump(const Duration(seconds: 16));
       expect(find.text('Coba lagi'), findsOneWidget);
       expect(find.text('Keluar akun'), findsOneWidget);

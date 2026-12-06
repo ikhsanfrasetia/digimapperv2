@@ -1,10 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/central_api_client.dart';
 import '../../domain/providers/auth_providers.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  @visibleForTesting
+  final bool? showServerUrlOverride;
+
+  const LoginScreen({super.key, this.showServerUrlOverride});
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -34,12 +40,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _errorMessage = null;
     });
 
+    final email = _emailController.text.trim();
     try {
       final authRepo = ref.read(authRepositoryProvider);
       await authRepo.signIn(
-        email: _emailController.text.trim(),
+        email: email,
         password: _passwordController.text,
       );
+
+      if (!mounted) return;
+      ref.read(pendingVerificationEmailProvider.notifier).state = null;
+      ref.invalidate(offlineEntitlementVerificationProvider);
+      ref.invalidate(licenseAccessTimeProvider);
+      ref.invalidate(currentWorkspaceProvider);
+      ref.invalidate(currentTrialRequestProvider);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.isEmailUnverified) {
+        ref.read(pendingVerificationEmailProvider.notifier).state = email;
+        return;
+      }
+      setState(() {
+        _errorMessage = e.message;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -54,8 +77,57 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  Future<void> _showServerConfigDialog() async {
+    final currentConfig = ref.read(apiConfigProvider);
+    final controller = TextEditingController(text: currentConfig.baseUrl);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text(
+          'URL Central Backend API',
+          style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.url,
+          style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13.5),
+          decoration: const InputDecoration(
+            hintText: 'http://<server>:3000/api/v1',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await ref.read(apiConfigProvider.notifier).reset();
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('Reset Default'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF116834)),
+            onPressed: () async {
+              await ref.read(apiConfigProvider.notifier).setBaseUrl(controller.text);
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final showServerUrl = widget.showServerUrlOverride ?? kDebugMode;
+    final apiConfig = showServerUrl ? ref.watch(apiConfigProvider) : null;
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: Stack(
@@ -90,7 +162,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Primary Logo (Official DigiMapper Full Logo Asset)
+                        // Primary Logo
                         Center(
                           child: Image.asset(
                             'assets/branding/digimapper_logo.png',
@@ -211,7 +283,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             icon: Icons.lock_outline,
                             suffix: IconButton(
                               icon: Icon(
-                                _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                _obscurePassword
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
                                 color: const Color(0xFF116834),
                                 size: 20,
                               ),
@@ -226,13 +300,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             if (val == null || val.isEmpty) {
                               return 'Kata sandi wajib diisi';
                             }
-                            if (val.length < 6) {
-                              return 'Kata sandi minimal 6 karakter';
-                            }
                             return null;
                           },
                         ),
-                        const SizedBox(height: 18),
+
+                        // Forgot password link
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _isLoading
+                                ? null
+                                : () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => ForgotPasswordScreen(
+                                          initialEmail: _emailController.text.trim(),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              foregroundColor: const Color(0xFF0F172A),
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.85),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Text(
+                                'Lupa Password?',
+                                style: TextStyle(
+                                  color: Color(0xFF116834),
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
 
                         // Submit Button
                         ElevatedButton(
@@ -268,7 +376,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: 18),
 
-                        // Switch to Register (Protected Contrast Pill)
+                        // Switch to Register
                         Center(
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -287,9 +395,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                               ],
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.center,
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 const Text(
                                   'Belum memiliki akun? ',
@@ -322,7 +430,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 12),
+
+                        // Server URL indicator / config pill (hanya tampil pada mode debug)
+                        if (showServerUrl && apiConfig != null) ...[
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: _showServerConfigDialog,
+                              icon: const Icon(Icons.dns_outlined, size: 14, color: Color(0xFF334155)),
+                              label: Text(
+                                apiConfig.baseUrl,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF334155),
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              style: TextButton.styleFrom(
+                                backgroundColor: Colors.white.withValues(alpha: 0.82),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ] else
+                          const SizedBox(height: 8),
 
                         // Company Branding Identifier
                         const Text(

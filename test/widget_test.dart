@@ -36,5 +36,26 @@ void main() {
     expect(find.text('DigiMapper'), findsOneWidget);
     expect(find.text('Versi Aplikasi'), findsNothing);
     expect(find.text('Pengembang'), findsOneWidget);
+
+    // Debug mode (default in tests): Server Central API row is visible
+    await tester.scrollUntilVisible(find.text('Server Central API'), -100);
+    expect(find.text('Server Central API'), findsOneWidget);
+  });
+
+  testWidgets('SettingsScreen hides Server Central API row in release mode', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: SettingsScreen(showServerUrlOverride: false)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Server Central API'), findsNothing);
+    expect(find.textContaining('/api/v1'), findsNothing);
+    expect(find.text('Perangkat'), findsOneWidget);
   });
 }

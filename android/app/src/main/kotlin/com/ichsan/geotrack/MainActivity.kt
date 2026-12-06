@@ -8,6 +8,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.annotation.NonNull
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
@@ -119,6 +120,24 @@ class MainActivity : FlutterActivity() {
                         } finally {
                             renderer?.close()
                             pfd?.close()
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.ichsan.geotrack/device_info")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAndroidId" -> {
+                        try {
+                            val androidId = Settings.Secure.getString(
+                                applicationContext.contentResolver,
+                                Settings.Secure.ANDROID_ID
+                            )
+                            result.success(androidId)
+                        } catch (e: Exception) {
+                            result.success(null)
                         }
                     }
                     else -> result.notImplemented()

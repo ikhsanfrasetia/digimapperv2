@@ -8,69 +8,79 @@ class EmailVerificationScreen extends ConsumerStatefulWidget {
   const EmailVerificationScreen({super.key});
 
   @override
-  ConsumerState<EmailVerificationScreen> createState() => _EmailVerificationScreenState();
+  ConsumerState<EmailVerificationScreen> createState() =>
+      _EmailVerificationScreenState();
 }
 
-class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScreen> {
-  bool _isChecking = false;
+class _EmailVerificationScreenState
+    extends ConsumerState<EmailVerificationScreen> {
+  final _tokenController = TextEditingController();
+  bool _isVerifying = false;
   bool _isResending = false;
   String? _infoMessage;
   String? _errorMessage;
 
-  Future<void> _checkEmailVerified() async {
+  @override
+  void dispose() {
+    _tokenController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _verifyWithToken() async {
+    final token = _tokenController.text.trim();
+    if (token.isEmpty) {
+      setState(() {
+        _errorMessage = 'Masukkan token verifikasi dari email Anda.';
+      });
+      return;
+    }
+
     setState(() {
-      _isChecking = true;
+      _isVerifying = true;
       _infoMessage = null;
       _errorMessage = null;
     });
 
     try {
       final authRepo = ref.read(authRepositoryProvider);
-      final user = await authRepo.reloadCurrentUser();
+      await authRepo.verifyEmail(token: token);
 
-      if (user != null && user.emailVerified) {
-        // Invalidate auth and app gate providers so AppGate re-evaluates
-        ref.invalidate(authStateProvider);
-        ref.invalidate(appGateStatusProvider);
+      ref.read(pendingVerificationEmailProvider.notifier).state = null;
+      ref.invalidate(authStateProvider);
+      ref.invalidate(appGateStatusProvider);
 
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('✅ Email berhasil diverifikasi!'),
-              backgroundColor: Color(0xFF10B981),
-            ),
-          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Email berhasil diverifikasi! Silakan masuk.'),
+          backgroundColor: Color(0xFF10B981),
+        ),
+      );
 
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(
-              builder: (_) => const AppGateScreen(),
-            ),
-            (route) => false,
-          );
-        }
-      } else {
-        if (mounted) {
-          setState(() {
-            _infoMessage = 'Email belum terverifikasi. Harap klik tautan verifikasi di kotak masuk email Anda.';
-          });
-        }
-      }
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const AppGateScreen()),
+        (route) => false,
+      );
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = e.toString().replaceAll('Exception: ', '');
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceAll('Exception: ', '');
+      });
     } finally {
       if (mounted) {
-        setState(() {
-          _isChecking = false;
-        });
+        setState(() => _isVerifying = false);
       }
     }
   }
 
-  Future<void> _resendVerificationEmail() async {
+  Future<void> _resendVerificationEmail(String email) async {
+    if (email.trim().isEmpty) {
+      setState(() {
+        _errorMessage = 'Alamat email tidak ditemukan. Silakan masuk ulang.';
+      });
+      return;
+    }
+
     setState(() {
       _isResending = true;
       _infoMessage = null;
@@ -79,10 +89,11 @@ class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScree
 
     try {
       final authRepo = ref.read(authRepositoryProvider);
-      await authRepo.sendEmailVerification();
+      await authRepo.resendVerification(email: email);
       if (mounted) {
         setState(() {
-          _infoMessage = 'Email verifikasi baru telah dikirimkan ke kotak masuk Anda.';
+          _infoMessage =
+              'Email verifikasi baru telah dikirimkan ke $email.';
         });
       }
     } catch (e) {
@@ -93,24 +104,21 @@ class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScree
       }
     } finally {
       if (mounted) {
-        setState(() {
-          _isResending = false;
-        });
+        setState(() => _isResending = false);
       }
     }
   }
 
-  Future<void> _handleSignOut() async {
+  Future<void> _backToLogin() async {
     final authRepo = ref.read(authRepositoryProvider);
+    ref.read(pendingVerificationEmailProvider.notifier).state = null;
     await authRepo.signOut();
     ref.invalidate(authStateProvider);
     ref.invalidate(appGateStatusProvider);
 
     if (mounted) {
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (_) => const AppGateScreen(),
-        ),
+        MaterialPageRoute(builder: (_) => const AppGateScreen()),
         (route) => false,
       );
     }
@@ -119,10 +127,12 @@ class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScree
   @override
   Widget build(BuildContext context) {
     final authUser = ref.watch(authStateProvider).valueOrNull;
-    final email = authUser?.email ?? 'akun Anda';
+    final pendingEmail = ref.watch(pendingVerificationEmailProvider);
+    final email = (pendingEmail != null && pendingEmail.isNotEmpty)
+        ? pendingEmail
+        : (authUser?.email ?? '');
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      // Dark status bar icons: this screen is white while the app theme is dark.
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.dark,
@@ -177,7 +187,7 @@ class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScree
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'Kami telah mengirimkan tautan verifikasi ke alamat email:\n$email',
+                      'Kami telah mengirimkan tautan & token verifikasi ke:\n${email.isEmpty ? 'email terdaftar Anda' : email}',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 13.5,
@@ -245,9 +255,35 @@ class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScree
                       const SizedBox(height: 16),
                     ],
 
-                    // Check Verification Button
+                    TextField(
+                      controller: _tokenController,
+                      style: const TextStyle(color: Color(0xFF0F172A), fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText: 'Tempel token verifikasi (opsional)',
+                        hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
+                        prefixIcon: const Icon(Icons.vpn_key_outlined, color: Color(0xFF64748B), size: 20),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Verify with token Button
                     ElevatedButton(
-                      onPressed: _isChecking ? null : _checkEmailVerified,
+                      onPressed: _isVerifying ? null : _verifyWithToken,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF10B981),
                         foregroundColor: Colors.white,
@@ -257,7 +293,7 @@ class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScree
                         ),
                         elevation: 0,
                       ),
-                      child: _isChecking
+                      child: _isVerifying
                           ? const SizedBox(
                               width: 20,
                               height: 20,
@@ -267,7 +303,7 @@ class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScree
                               ),
                             )
                           : const Text(
-                              'Saya Sudah Verifikasi Email',
+                              'Verifikasi Token Email',
                               style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
@@ -278,7 +314,8 @@ class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScree
 
                     // Resend Button
                     OutlinedButton(
-                      onPressed: _isResending ? null : _resendVerificationEmail,
+                      onPressed:
+                          _isResending ? null : () => _resendVerificationEmail(email),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFF64748B),
                         side: const BorderSide(color: Color(0xFFCBD5E1)),
@@ -301,15 +338,19 @@ class _EmailVerificationScreenState extends ConsumerState<EmailVerificationScree
                               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                             ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
 
-                    // Logout option
+                    // Return to login after clicking email link
                     TextButton.icon(
-                      onPressed: _handleSignOut,
-                      icon: const Icon(Icons.logout, size: 16, color: Color(0xFF64748B)),
+                      onPressed: _backToLogin,
+                      icon: const Icon(Icons.login, size: 16, color: Color(0xFF116834)),
                       label: const Text(
-                        'Gunakan Akun Lain (Keluar)',
-                        style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                        'Sudah Klik Tautan di Email? Masuk Sekarang',
+                        style: TextStyle(
+                          color: Color(0xFF116834),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],

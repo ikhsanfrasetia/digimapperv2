@@ -22,7 +22,7 @@ class LicenseRepository {
     try {
       final doc = await _licensesCollection.doc(licenseId).get();
       if (!doc.exists) return null;
-      return LicenseModel.fromFirestore(doc);
+      return LicenseModel.fromMap(doc.id, doc.data() ?? const {});
     } catch (e) {
       throw Exception('Gagal membaca data lisensi: $e');
     }
@@ -36,7 +36,7 @@ class LicenseRepository {
 
     return _licensesCollection.doc(licenseId).snapshots().map((doc) {
       if (!doc.exists) return null;
-      return LicenseModel.fromFirestore(doc);
+      return LicenseModel.fromMap(doc.id, doc.data() ?? const {});
     });
   }
 }

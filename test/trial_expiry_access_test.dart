@@ -1,38 +1,29 @@
 import 'dart:async';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/material.dart';
-import 'package:geotrack/features/auth/presentation/screens/trial_request_screen.dart';
-import 'package:geotrack/features/auth/presentation/widgets/trial_access_boundary.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geotrack/features/auth/data/license_repository.dart';
+import 'package:geotrack/core/network/central_api_client.dart';
 import 'package:geotrack/features/auth/data/trial_request_repository.dart';
-import 'package:geotrack/features/auth/domain/models/device_model.dart';
+import 'package:geotrack/features/auth/data/workspace_repository.dart';
+import 'package:geotrack/features/auth/domain/models/auth_session.dart';
+import 'package:geotrack/features/auth/domain/models/customer_workspace.dart';
 import 'package:geotrack/features/auth/domain/models/license_model.dart';
 import 'package:geotrack/features/auth/domain/models/trial_request.dart';
-import 'package:geotrack/features/auth/domain/models/user_profile.dart';
 import 'package:geotrack/features/auth/domain/providers/auth_providers.dart';
-import 'package:geotrack/features/auth/domain/services/offline_entitlement_service.dart';
 import 'package:geotrack/features/auth/domain/services/device_identity_service.dart';
+import 'package:geotrack/features/auth/domain/services/offline_entitlement_service.dart';
+import 'package:geotrack/features/auth/presentation/screens/trial_request_screen.dart';
+import 'package:geotrack/features/auth/presentation/widgets/trial_access_boundary.dart';
 
-class VerifiedUser extends Fake implements User {
-  @override
-  String get uid => 'user1';
-  @override
-  bool get emailVerified => true;
-  @override
-  String get email => 'user@example.com';
-}
-
-class LicenseFeed extends Fake implements LicenseRepository {
-  final feeds = <String, StreamController<LicenseModel?>>{};
-  @override
-  Stream<LicenseModel?> watchLicense(String id) => feeds
-      .putIfAbsent(id, () => StreamController<LicenseModel?>.broadcast())
-      .stream;
-}
+AuthUser verifiedUser() => const AuthUser(
+      id: 'user1',
+      email: 'user@example.com',
+      displayName: 'User',
+      accountType: 'PERSONAL',
+      emailVerified: true,
+    );
 
 final expiry = DateTime.utc(2026, 10, 27, 12);
 
@@ -40,34 +31,72 @@ LicenseModel license({
   String id = 'old',
   DateTime? end,
   String user = 'user1',
-}) => LicenseModel(
-  licenseId: id,
-  licenseKey: 'key',
-  customerId: 'customer1',
-  userId: user,
-  expiresAt: end ?? expiry,
-);
+}) =>
+    LicenseModel(
+      licenseId: id,
+      licenseKey: 'key',
+      customerId: 'customer1',
+      userId: user,
+      expiresAt: end ?? expiry,
+    );
+
+CustomerWorkspace workspace({
+  String id = 'org1',
+  String licenseId = 'old',
+  String status = 'ACTIVE',
+  String licenseStatus = 'ACTIVE',
+  DateTime? end,
+}) =>
+    CustomerWorkspace(
+      organizationId: id,
+      customerName: 'PT Kebun Demo',
+      status: status,
+      licenseId: licenseId,
+      licenseType: 'TRIAL',
+      licenseStatus: licenseStatus,
+      expiresAt: end ?? expiry,
+    );
 
 TrialRequest request(
   String id,
   String status, {
   String? licenseId,
+  String? decisionReason,
   DateTime? at,
-}) => TrialRequest(
-  requestId: id,
-  userId: 'user1',
-  contactEmail: 'user@example.com',
-  customerName: 'Customer',
-  estateName: 'Estate',
-  contactPerson: 'User',
-  contactPhone: '1',
-  purpose: 'Survey',
-  requestedDurationDays: 1,
-  deviceInfo: const {},
-  status: status,
-  licenseId: licenseId,
-  requestedAt: at,
-);
+}) =>
+    TrialRequest(
+      requestId: id,
+      userId: 'user1',
+      contactEmail: 'user@example.com',
+      customerName: 'Customer',
+      estateName: 'Estate',
+      contactPerson: 'User',
+      contactPhone: '+62812345678',
+      purpose: 'Survey',
+      requestedDurationDays: 14,
+      status: status,
+      licenseId: licenseId,
+      decisionReason: decisionReason,
+      requestedAt: at,
+    );
+
+class FakeWorkspaceRepository extends Fake implements WorkspaceRepository {
+  Future<CustomerWorkspace?> Function()? handler;
+
+  @override
+  Future<CustomerWorkspace?> fetchWorkspace() async {
+    return handler != null ? await handler!() : null;
+  }
+}
+
+class FakeTrialRequestRepository extends Fake implements TrialRequestRepository {
+  Future<TrialRequest?> Function()? currentHandler;
+
+  @override
+  Future<TrialRequest?> fetchCurrentTrialRequest() async {
+    return currentHandler != null ? await currentHandler!() : null;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -98,52 +127,16 @@ void main() {
   );
 
   test(
-    'latest request is selected beyond the former arbitrary five-item limit',
-    () {
-      final requests = List.generate(
-        9,
-        (i) => request(
-          'req_${1000 + i}_user',
-          i == 8 ? 'PENDING_APPROVAL' : 'APPROVED',
-          at: DateTime.fromMillisecondsSinceEpoch(1000 + i),
-        ),
-      );
-      expect(
-        TrialRequestRepository.newestFirst(requests.reversed).first.status,
-        'PENDING_APPROVAL',
-      );
-      // Pending server timestamp uses the existing client-generated request ID.
-      requests.add(request('req_2000_user', 'PENDING_APPROVAL'));
-      expect(
-        TrialRequestRepository.newestFirst(requests).first.requestId,
-        'req_2000_user',
-      );
-    },
-  );
-
-  test(
-    'deadline automatically blocks without another Firestore update',
+    'deadline automatically blocks without another backend call',
     () async {
       final end = DateTime.now().add(const Duration(milliseconds: 300));
       final container = ProviderContainer(
         overrides: [
-          authStateProvider.overrideWith((ref) => Stream.value(VerifiedUser())),
-          currentUserProfileProvider.overrideWith(
-            (ref) => Stream.value(
-              const UserProfile(
-                userId: 'user1',
-                email: 'user@example.com',
-                displayName: 'User',
-                contactPhone: '',
-                activeLicenseId: 'old',
-              ),
-            ),
+          authStateProvider.overrideWith((ref) => Stream.value(verifiedUser())),
+          currentWorkspaceProvider.overrideWith(
+            (ref) async => workspace(end: end),
           ),
-          currentLicenseProvider.overrideWith(
-            (ref) => Stream.value(license(end: end)),
-          ),
-          currentTrialRequestProvider.overrideWith((ref) => Stream.value(null)),
-          currentDeviceProvider.overrideWith((ref) => Stream.value(null)),
+          currentTrialRequestProvider.overrideWith((ref) async => null),
           offlineEntitlementVerificationProvider.overrideWith(
             (ref) async => EntitlementVerificationResult.noCache,
           ),
@@ -170,15 +163,20 @@ void main() {
           appGateStatusProvider.overrideWith(
             (ref) => AppGateStatus.trialRejected,
           ),
-          authStateProvider.overrideWith((ref) => Stream.value(VerifiedUser())),
+          authStateProvider.overrideWith((ref) => Stream.value(verifiedUser())),
           currentTrialRequestProvider.overrideWith(
-            (ref) => Stream.value(request('req_1_user', 'REJECTED')),
+            (ref) async => request(
+              'req_1_user',
+              'REJECTED',
+              decisionReason: 'Dokumen kurang',
+            ),
           ),
         ],
         child: const MaterialApp(home: TrialRequestScreen()),
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.textContaining('Dokumen kurang'), findsOneWidget);
     await tester.tap(find.text('Ajukan Permohonan Baru'));
     await tester.pumpAndSettle();
     expect(find.byType(Form), findsOneWidget);
@@ -194,11 +192,10 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         appGateStatusProvider.overrideWith((ref) => ref.watch(access)),
-        authStateProvider.overrideWith((ref) => Stream.value(VerifiedUser())),
-        currentLicenseProvider.overrideWith((ref) => Stream.value(license())),
+        authStateProvider.overrideWith((ref) => Stream.value(verifiedUser())),
+        currentWorkspaceProvider.overrideWith((ref) async => workspace()),
         currentTrialRequestProvider.overrideWith(
-          (ref) =>
-              Stream.value(request('req_1_user', 'APPROVED', licenseId: 'old')),
+          (ref) async => request('req_1_user', 'APPROVED', licenseId: 'old'),
         ),
         offlineEntitlementVerificationProvider.overrideWith(
           (ref) async => EntitlementVerificationResult.noCache,
@@ -239,47 +236,38 @@ void main() {
   });
 
   test(
-    'new online cache is used when the license stream later fails',
+    'new online cache is used when workspace fetch later fails offline',
     () async {
       DeviceIdentityService.resetForTesting();
       SharedPreferences.setMockInitialValues({
         DeviceIdentityService.prefKey: '11111111-2222-4333-8444-555555555555',
       });
       FlutterSecureStorage.setMockInitialValues({});
-      final feed = LicenseFeed();
+
+      final wsRepo = FakeWorkspaceRepository();
+      var online = true;
+      wsRepo.handler = () async {
+        if (!online) {
+          throw const ApiException(code: 'NETWORK_ERROR', message: 'offline');
+        }
+        return workspace(end: DateTime.now().add(const Duration(days: 1)));
+      };
+
       final container = ProviderContainer(
         overrides: [
-          authStateProvider.overrideWith((ref) => Stream.value(VerifiedUser())),
-          currentUserProfileProvider.overrideWith(
-            (ref) => Stream.value(
-              const UserProfile(
-                userId: 'user1',
-                email: 'user@example.com',
-                displayName: 'User',
-                contactPhone: '',
-                activeLicenseId: 'old',
-              ),
-            ),
+          authStateProvider.overrideWith((ref) => Stream.value(verifiedUser())),
+          workspaceRepositoryProvider.overrideWithValue(wsRepo),
+          trialRequestRepositoryProvider.overrideWithValue(
+            FakeTrialRequestRepository(),
           ),
-          currentTrialRequestProvider.overrideWith((ref) => Stream.value(null)),
-          currentDeviceProvider.overrideWith((ref) => Stream.value(null)),
-          licenseRepositoryProvider.overrideWithValue(feed),
           installationIdProvider.overrideWith(
             (ref) async => '11111111-2222-4333-8444-555555555555',
           ),
         ],
       );
-      addTearDown(() async {
-        container.dispose();
-        for (final controller in feed.feeds.values) {
-          await controller.close();
-        }
-      });
+      addTearDown(container.dispose);
       container.listen(appGateStatusProvider, (_, _) {});
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-      feed.feeds['old']!.add(
-        license(end: DateTime.now().add(const Duration(days: 1))),
-      );
+
       for (var attempt = 0; attempt < 80; attempt++) {
         if (container
                 .read(offlineEntitlementVerificationProvider)
@@ -290,12 +278,19 @@ void main() {
         }
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
+
       expect(
         container.read(offlineEntitlementVerificationProvider).value?.isValid,
         isTrue,
       );
-      feed.feeds['old']!.addError(StateError('network disconnected'));
-      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(
+        container.read(appGateStatusProvider),
+        AppGateStatus.licenseActive,
+      );
+
+      online = false;
+      container.invalidate(currentWorkspaceProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(
         container.read(appGateStatusProvider),
         AppGateStatus.licenseActive,
@@ -304,47 +299,33 @@ void main() {
   );
 
   group('real app gate decisions', () {
-    final profileInput = StateProvider<UserProfile?>((ref) => null);
+    final workspaceInput = StateProvider<CustomerWorkspace?>((ref) => null);
     final trialInput = StateProvider<TrialRequest?>((ref) => null);
-    late LicenseFeed feed;
     late ProviderContainer container;
     late DateTime now;
 
     Future<void> settle() async {
-      for (var i = 0; i < 8; i++) {
+      for (var i = 0; i < 10; i++) {
         await Future<void>.delayed(Duration.zero);
       }
     }
-
-    UserProfile profile(String? id) => UserProfile(
-      userId: 'user1',
-      email: 'user@example.com',
-      displayName: 'User',
-      contactPhone: '',
-      activeLicenseId: id,
-    );
 
     setUp(() async {
       now = expiry.subtract(const Duration(hours: 1));
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
 
-      feed = LicenseFeed();
       container = ProviderContainer(
         overrides: [
-          authStateProvider.overrideWith((ref) => Stream.value(VerifiedUser())),
-          currentUserProfileProvider.overrideWith(
-            (ref) => Stream.value(ref.watch(profileInput)),
+          authStateProvider.overrideWith((ref) => Stream.value(verifiedUser())),
+          currentWorkspaceProvider.overrideWith(
+            (ref) async => ref.watch(workspaceInput),
           ),
           currentTrialRequestProvider.overrideWith(
-            (ref) => Stream.value(ref.watch(trialInput)),
+            (ref) async => ref.watch(trialInput),
           ),
-          licenseRepositoryProvider.overrideWithValue(feed),
           installationIdProvider.overrideWith(
             (ref) async => '11111111-2222-4333-8444-555555555555',
-          ),
-          currentDeviceProvider.overrideWith(
-            (ref) => Stream<DeviceModel?>.value(null),
           ),
           offlineEntitlementVerificationProvider.overrideWith(
             (ref) async => EntitlementVerificationResult.noCache,
@@ -356,32 +337,15 @@ void main() {
       await settle();
     });
 
-    tearDown(() async {
+    tearDown(() {
       container.dispose();
-
-      for (final controller in feed.feeds.values) {
-        await controller.close();
-      }
     });
 
     test(
-      'APPROVED waits for an actual valid license, missing/error never unlock',
+      'no workspace + no trial -> noLicense; active workspace unlocks',
       () async {
-        container.read(profileInput.notifier).state = profile(null);
-        container.read(trialInput.notifier).state = request(
-          'req_1_user',
-          'APPROVED',
-          licenseId: 'old',
-        );
-        await settle();
-        expect(container.read(appGateStatusProvider), AppGateStatus.loading);
-        feed.feeds['old']!.add(null);
-        await settle();
         expect(container.read(appGateStatusProvider), AppGateStatus.noLicense);
-        feed.feeds['old']!.addError(StateError('unavailable'));
-        await settle();
-        expect(container.read(appGateStatusProvider), AppGateStatus.noLicense);
-        feed.feeds['old']!.add(license());
+        container.read(workspaceInput.notifier).state = workspace();
         await settle();
         expect(
           container.read(appGateStatusProvider),
@@ -391,21 +355,20 @@ void main() {
     );
 
     test(
-      'expiry -> renewal pending -> rejected -> new approval restores access',
+      'expiry -> renewal pending -> rejected -> new active workspace restores access',
       () async {
-        container.read(profileInput.notifier).state = profile('old');
+        container.read(workspaceInput.notifier).state = workspace();
         container.read(trialInput.notifier).state = request(
           'req_1_user',
           'APPROVED',
           licenseId: 'old',
         );
         await settle();
-        feed.feeds['old']!.add(license());
-        await settle();
         expect(
           container.read(appGateStatusProvider),
           AppGateStatus.licenseActive,
         );
+
         now = expiry;
         container.invalidate(licenseAccessTimeProvider);
         await settle();
@@ -413,6 +376,7 @@ void main() {
           container.read(appGateStatusProvider),
           AppGateStatus.trialExpired,
         );
+
         container.read(trialInput.notifier).state = request(
           'req_2_user',
           'PENDING_APPROVAL',
@@ -422,60 +386,27 @@ void main() {
           container.read(appGateStatusProvider),
           AppGateStatus.trialPending,
         );
+
         container.read(trialInput.notifier).state = request(
           'req_2_user',
           'REJECTED',
+          decisionReason: 'Perlu verifikasi tambahan',
         );
         await settle();
         expect(
           container.read(appGateStatusProvider),
           AppGateStatus.trialRejected,
         );
-        container.read(trialInput.notifier).state = request(
-          'req_3_user',
-          'APPROVED',
+
+        container.read(workspaceInput.notifier).state = workspace(
           licenseId: 'new',
-        );
-        container.read(profileInput.notifier).state = profile('new');
-        await settle();
-        expect(
-          container.read(appGateStatusProvider),
-          isNot(AppGateStatus.licenseActive),
-        );
-        feed.feeds['new']!.add(
-          license(id: 'new', end: expiry.add(const Duration(days: 1))),
+          end: expiry.add(const Duration(days: 1)),
         );
         await settle();
         expect(
           container.read(appGateStatusProvider),
           AppGateStatus.licenseActive,
         );
-      },
-    );
-
-    test(
-      'APPROVED expired license and another user license cannot unlock',
-      () async {
-        now = expiry;
-        container.invalidate(licenseAccessTimeProvider);
-        container.read(profileInput.notifier).state = profile(null);
-        container.read(trialInput.notifier).state = request(
-          'req_1_user',
-          'APPROVED',
-          licenseId: 'old',
-        );
-        await settle();
-        feed.feeds['old']!.add(license());
-        await settle();
-        expect(
-          container.read(appGateStatusProvider),
-          AppGateStatus.trialExpired,
-        );
-        feed.feeds['old']!.add(
-          license(user: 'other', end: expiry.add(const Duration(days: 1))),
-        );
-        await settle();
-        expect(container.read(appGateStatusProvider), AppGateStatus.noLicense);
       },
     );
   });

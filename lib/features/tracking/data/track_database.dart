@@ -1,10 +1,14 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart';
 import 'package:meta/meta.dart';
 import '../../../core/services/user_storage.dart';
+import '../../auth/domain/services/device_identity_service.dart';
+import '../../sync/domain/models/sync_models.dart';
 import '../domain/models/track.dart';
 import '../../markers/domain/models/waypoint.dart';
+import '../../markers/domain/models/waypoint_photo.dart';
 import '../../markers/domain/models/field_marking.dart';
 import '../../markers/domain/models/field_marking_photo.dart';
 import '../../gis/domain/models/line_feature.dart';
@@ -14,6 +18,9 @@ import '../../projects/domain/models/project.dart';
 import '../../plantation/domain/models/estate.dart';
 import '../../plantation/domain/models/afdeling.dart';
 import '../../plantation/domain/models/block.dart';
+import 'track_database_v14_migration.dart';
+
+part 'track_database_sync.dart';
 
 class TrackDatabase {
   static final TrackDatabase instance = TrackDatabase._init();
@@ -83,9 +90,10 @@ class TrackDatabase {
     }
 
     final isShared = path != inMemoryDatabasePath && testDatabasePath == null;
+    await TrackDatabaseV14Migration.backupPreV14IfNeeded(path);
     return await openDatabase(
       path,
-      version: 13,
+      version: 15,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async {
@@ -130,6 +138,7 @@ class TrackDatabase {
     await _createV11Tables(db);
     await _createV12Tables(db);
     await _createV13Tables(db);
+    await TrackDatabaseV14Migration.apply(db);
   }
 
   /// v13: Jeda / Lanjut moments per track.
@@ -181,6 +190,9 @@ class TrackDatabase {
     }
     if (oldVersion < 13) {
       await _createV13Tables(db);
+    }
+    if (oldVersion < 15) {
+      await TrackDatabaseV14Migration.apply(db);
     }
   }
 
@@ -528,38 +540,100 @@ class TrackDatabase {
 
   Future<int> insertTrack(Track track) async {
     final db = await instance.database;
-    return await db.insert('tracks', track.toMap());
+    final nowIso = DateTime.now().toIso8601String();
+    final uuid = (track.uuid != null && track.uuid!.isNotEmpty)
+        ? track.uuid!
+        : DeviceIdentityService.generateUuidV4();
+    final map = track.toMap()
+      ..['uuid'] = uuid
+      ..['updated_at'] = nowIso
+      ..['sync_status'] = 'pending'
+      ..['synced_at'] = null
+      ..['version'] = track.version;
+    final id = await db.insert('tracks', map);
+    if (track.endTime != null) {
+      await _enqueueSyncMutation(
+        db,
+        entityKind: 'TRACK',
+        localTable: 'tracks',
+        localId: id,
+        clientUuid: uuid,
+        operation: track.version > 0 ? 'UPDATE' : 'CREATE',
+        baseVersion: track.version,
+      );
+    }
+    return id;
   }
 
   Future<int> updateTrack(Track track) async {
     if (track.id == null) return 0;
     final db = await instance.database;
-    return await db.update(
+    final existing = await _rowMetaById(db, 'tracks', track.id!);
+    final uuid =
+        existing?['uuid']?.toString() ??
+        track.uuid ??
+        DeviceIdentityService.generateUuidV4();
+    final version = (existing?['version'] as int?) ?? track.version;
+    final nowIso = DateTime.now().toIso8601String();
+    final map = track.toMap()
+      ..['uuid'] = uuid
+      ..['updated_at'] = nowIso
+      ..['sync_status'] = 'pending'
+      ..['synced_at'] = null;
+    final count = await db.update(
       'tracks',
-      track.toMap(),
+      map,
       where: 'id = ?',
       whereArgs: [track.id],
     );
+    if (count > 0 && track.endTime != null) {
+      await _enqueueSyncMutation(
+        db,
+        entityKind: 'TRACK',
+        localTable: 'tracks',
+        localId: track.id,
+        clientUuid: uuid,
+        operation: version > 0 ? 'UPDATE' : 'CREATE',
+        baseVersion: version,
+      );
+    }
+    return count;
   }
 
   Future<int> insertPoint(TrackPoint point, int trackId) async {
     final db = await instance.database;
-    return await db.insert('track_points', point.toMap(trackId));
+    final trackUuid = await _uuidForId(db, 'tracks', trackId);
+    final map = point.toMap(trackId)
+      ..['uuid'] = DeviceIdentityService.generateUuidV4()
+      ..['track_uuid'] = trackUuid
+      ..['updated_at'] = point.timestamp.toIso8601String()
+      ..['sync_status'] = 'pending';
+    return await db.insert('track_points', map);
   }
 
   Future<void> insertPointsBatch(List<TrackPoint> points, int trackId) async {
     if (points.isEmpty) return;
     final db = await instance.database;
+    final trackUuid = await _uuidForId(db, 'tracks', trackId);
     final batch = db.batch();
     for (final point in points) {
-      batch.insert('track_points', point.toMap(trackId));
+      final map = point.toMap(trackId)
+        ..['uuid'] = DeviceIdentityService.generateUuidV4()
+        ..['track_uuid'] = trackUuid
+        ..['updated_at'] = point.timestamp.toIso8601String()
+        ..['sync_status'] = 'pending';
+      batch.insert('track_points', map);
     }
     await batch.commit(noResult: true);
   }
 
   Future<List<Track>> getAllTracks() async {
     final db = await instance.database;
-    final result = await db.query('tracks', orderBy: 'start_time DESC');
+    final result = await db.query(
+      'tracks',
+      where: 'deleted_at IS NULL',
+      orderBy: 'start_time DESC',
+    );
     return result.map((json) => Track.fromMap(json)).toList();
   }
 
@@ -567,7 +641,7 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'tracks',
-      where: 'project_id = ?',
+      where: 'project_id = ? AND deleted_at IS NULL',
       whereArgs: [projectId],
       orderBy: 'start_time DESC',
     );
@@ -578,7 +652,9 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'tracks',
-      where: projectId != null ? 'id = ? AND project_id = ?' : 'id = ?',
+      where: projectId != null
+          ? 'id = ? AND project_id = ? AND deleted_at IS NULL'
+          : 'id = ? AND deleted_at IS NULL',
       whereArgs: projectId != null ? [id, projectId] : [id],
       limit: 1,
     );
@@ -590,7 +666,7 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'track_points',
-      where: 'track_id = ?',
+      where: 'track_id = ? AND deleted_at IS NULL',
       whereArgs: [trackId],
       orderBy: 'timestamp ASC',
     );
@@ -601,7 +677,15 @@ class TrackDatabase {
 
   Future<int> insertTrackEvent(TrackEvent event) async {
     final db = await instance.database;
-    final map = event.toMap()..remove('id');
+    final trackUuid = event.trackUuid ?? await _uuidForId(db, 'tracks', event.trackId);
+    final map = event.toMap()
+      ..remove('id')
+      ..['uuid'] = (event.uuid != null && event.uuid!.isNotEmpty)
+          ? event.uuid!
+          : DeviceIdentityService.generateUuidV4()
+      ..['track_uuid'] = trackUuid
+      ..['updated_at'] = event.timestamp.toIso8601String()
+      ..['sync_status'] = 'pending';
     return db.insert('track_events', map);
   }
 
@@ -609,7 +693,7 @@ class TrackDatabase {
     final db = await instance.database;
     final rows = await db.query(
       'track_events',
-      where: 'track_id = ?',
+      where: 'track_id = ? AND deleted_at IS NULL',
       whereArgs: [trackId],
       orderBy: 'timestamp ASC',
     );
@@ -618,63 +702,146 @@ class TrackDatabase {
 
   Future<void> deleteTrack(int id) async {
     final db = await instance.database;
-    await db.delete('tracks', where: 'id = ?', whereArgs: [id]);
+    await _deleteOrSoftDeleteEntity(
+      db,
+      table: 'tracks',
+      entityKind: 'TRACK',
+      id: id,
+    );
   }
 
   Future<int> deleteTrackScoped(int id, String projectId) async {
     final db = await instance.database;
-    return await db.delete('tracks', where: 'id = ? AND project_id = ?', whereArgs: [id, projectId]);
+    return await _deleteOrSoftDeleteEntity(
+      db,
+      table: 'tracks',
+      entityKind: 'TRACK',
+      id: id,
+      projectId: projectId,
+    );
   }
 
   // ==================== WAYPOINT OPERATIONS ====================
 
   Future<int> insertWaypoint(Waypoint waypoint) async {
     final db = await instance.database;
-    return await db.insert('waypoints', waypoint.toMap());
+    final nowIso = DateTime.now().toIso8601String();
+    final uuid = (waypoint.uuid != null && waypoint.uuid!.isNotEmpty)
+        ? waypoint.uuid!
+        : DeviceIdentityService.generateUuidV4();
+    final map = waypoint.toMap()
+      ..['uuid'] = uuid
+      ..['updated_at'] = (waypoint.updatedAt ?? waypoint.createdAt).toIso8601String()
+      ..['sync_status'] = 'pending'
+      ..['synced_at'] = null
+      ..['version'] = waypoint.version;
+    final id = await db.insert('waypoints', map);
+    await _syncWaypointPhotosFromAttributes(
+      db,
+      waypointId: id,
+      waypointUuid: uuid,
+      waypoint: waypoint,
+      nowIso: nowIso,
+    );
+    await _enqueueSyncMutation(
+      db,
+      entityKind: 'WAYPOINT',
+      localTable: 'waypoints',
+      localId: id,
+      clientUuid: uuid,
+      operation: waypoint.version > 0 ? 'UPDATE' : 'CREATE',
+      baseVersion: waypoint.version,
+    );
+    return id;
   }
 
   Future<int> updateWaypoint(Waypoint waypoint) async {
     if (waypoint.id == null) return 0;
     final db = await instance.database;
-    return await db.update(
-      'waypoints',
-      waypoint.toMap(),
-      where: 'id = ?',
-      whereArgs: [waypoint.id],
-    );
+    return await _updateWaypointInternal(db, waypoint);
   }
 
   Future<int> updateWaypointScoped(Waypoint waypoint, String projectId) async {
     if (waypoint.id == null) return 0;
     final db = await instance.database;
-    return await db.update(
+    return await _updateWaypointInternal(db, waypoint, projectId: projectId);
+  }
+
+  Future<int> _updateWaypointInternal(
+    Database db,
+    Waypoint waypoint, {
+    String? projectId,
+  }) async {
+    final existing = await _rowMetaById(db, 'waypoints', waypoint.id!, projectId: projectId);
+    if (existing == null) return 0;
+    final uuid =
+        existing['uuid']?.toString() ??
+        waypoint.uuid ??
+        DeviceIdentityService.generateUuidV4();
+    final version = (existing['version'] as int?) ?? waypoint.version;
+    final nowIso = DateTime.now().toIso8601String();
+    final map = waypoint.toMap()
+      ..['uuid'] = uuid
+      ..['updated_at'] = nowIso
+      ..['sync_status'] = 'pending'
+      ..['synced_at'] = null;
+    final count = await db.update(
       'waypoints',
-      waypoint.toMap(),
-      where: 'id = ? AND project_id = ?',
-      whereArgs: [waypoint.id, projectId],
+      map,
+      where: projectId != null ? 'id = ? AND project_id = ?' : 'id = ?',
+      whereArgs: projectId != null ? [waypoint.id, projectId] : [waypoint.id],
     );
+    if (count > 0) {
+      await _syncWaypointPhotosFromAttributes(
+        db,
+        waypointId: waypoint.id!,
+        waypointUuid: uuid,
+        waypoint: waypoint,
+        nowIso: nowIso,
+      );
+      await _enqueueSyncMutation(
+        db,
+        entityKind: 'WAYPOINT',
+        localTable: 'waypoints',
+        localId: waypoint.id,
+        clientUuid: uuid,
+        operation: version > 0 ? 'UPDATE' : 'CREATE',
+        baseVersion: version,
+      );
+    }
+    return count;
   }
 
   Future<void> deleteWaypoint(int id) async {
     final db = await instance.database;
-    try {
-      final wp = await getWaypointById(id);
-      if (wp != null) {
-        _cleanupWaypointPhotos(wp);
-      }
-    } catch (_) {}
-    await db.delete('waypoints', where: 'id = ?', whereArgs: [id]);
+    final wp = await getWaypointById(id);
+    final softDeleted = await _deleteOrSoftDeleteEntity(
+      db,
+      table: 'waypoints',
+      entityKind: 'WAYPOINT',
+      id: id,
+    );
+    if (softDeleted == 2 && wp != null) {
+      // Hard deleted locally (never synced) -> safe to delete physical files now.
+      _cleanupWaypointPhotos(wp);
+    }
   }
 
   Future<int> deleteWaypointScoped(int id, String projectId) async {
     final db = await instance.database;
-    try {
-      final wp = await getWaypointById(id, projectId: projectId);
-      if (wp != null) {
-        _cleanupWaypointPhotos(wp);
-      }
-    } catch (_) {}
-    return await db.delete('waypoints', where: 'id = ? AND project_id = ?', whereArgs: [id, projectId]);
+    final wp = await getWaypointById(id, projectId: projectId);
+    final res = await _deleteOrSoftDeleteEntity(
+      db,
+      table: 'waypoints',
+      entityKind: 'WAYPOINT',
+      id: id,
+      projectId: projectId,
+    );
+    if (res == 2 && wp != null) {
+      _cleanupWaypointPhotos(wp);
+      return 1;
+    }
+    return res > 0 ? 1 : 0;
   }
 
   void _cleanupWaypointPhotos(Waypoint wp) {
@@ -688,7 +855,11 @@ class TrackDatabase {
 
   Future<List<Waypoint>> getAllWaypoints() async {
     final db = await instance.database;
-    final result = await db.query('waypoints', orderBy: 'created_at DESC');
+    final result = await db.query(
+      'waypoints',
+      where: 'deleted_at IS NULL',
+      orderBy: 'created_at DESC',
+    );
     return result.map((json) => Waypoint.fromMap(json)).toList();
   }
 
@@ -696,7 +867,7 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'waypoints',
-      where: 'project_id = ?',
+      where: 'project_id = ? AND deleted_at IS NULL',
       whereArgs: [projectId],
       orderBy: 'created_at DESC',
     );
@@ -707,7 +878,9 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'waypoints',
-      where: projectId != null ? 'id = ? AND project_id = ?' : 'id = ?',
+      where: projectId != null
+          ? 'id = ? AND project_id = ? AND deleted_at IS NULL'
+          : 'id = ? AND deleted_at IS NULL',
       whereArgs: projectId != null ? [id, projectId] : [id],
       limit: 1,
     );
@@ -719,7 +892,7 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'waypoints',
-      where: 'category = ?',
+      where: 'category = ? AND deleted_at IS NULL',
       whereArgs: [category],
       orderBy: 'created_at DESC',
     );
@@ -730,68 +903,130 @@ class TrackDatabase {
 
   Future<int> insertFieldMarking(FieldMarking marking) async {
     final db = await instance.database;
-    return await db.insert('field_markings', marking.toMap());
+    final uuid = (marking.uuid != null && marking.uuid!.isNotEmpty)
+        ? marking.uuid!
+        : DeviceIdentityService.generateUuidV4();
+    final trackUuid = marking.trackUuid ??
+        (marking.trackId != null ? await _uuidForId(db, 'tracks', marking.trackId!) : null);
+    final map = marking.toMap()
+      ..['uuid'] = uuid
+      ..['track_uuid'] = trackUuid
+      ..['updated_at'] = (marking.updatedAt ?? marking.createdAt).toIso8601String()
+      ..['sync_status'] = 'pending'
+      ..['synced_at'] = null
+      ..['version'] = marking.version;
+    final id = await db.insert('field_markings', map);
+    await _enqueueSyncMutation(
+      db,
+      entityKind: 'FIELD_MARKING',
+      localTable: 'field_markings',
+      localId: id,
+      clientUuid: uuid,
+      operation: marking.version > 0 ? 'UPDATE' : 'CREATE',
+      baseVersion: marking.version,
+    );
+    return id;
   }
 
   Future<int> updateFieldMarking(FieldMarking marking) async {
     if (marking.id == null) return 0;
     final db = await instance.database;
-    return await db.update(
-      'field_markings',
-      marking.toMap(),
-      where: 'id = ?',
-      whereArgs: [marking.id],
-    );
+    return await _updateFieldMarkingInternal(db, marking);
   }
 
   Future<int> updateFieldMarkingScoped(FieldMarking marking, String projectId) async {
     if (marking.id == null) return 0;
     final db = await instance.database;
-    return await db.update(
+    return await _updateFieldMarkingInternal(db, marking, projectId: projectId);
+  }
+
+  Future<int> _updateFieldMarkingInternal(
+    Database db,
+    FieldMarking marking, {
+    String? projectId,
+  }) async {
+    final existing = await _rowMetaById(db, 'field_markings', marking.id!, projectId: projectId);
+    if (existing == null) return 0;
+    final uuid =
+        existing['uuid']?.toString() ??
+        marking.uuid ??
+        DeviceIdentityService.generateUuidV4();
+    final version = (existing['version'] as int?) ?? marking.version;
+    final trackUuid = marking.trackUuid ??
+        (marking.trackId != null ? await _uuidForId(db, 'tracks', marking.trackId!) : null);
+    final nowIso = DateTime.now().toIso8601String();
+    final map = marking.toMap()
+      ..['uuid'] = uuid
+      ..['track_uuid'] = trackUuid
+      ..['updated_at'] = nowIso
+      ..['sync_status'] = 'pending'
+      ..['synced_at'] = null;
+    final count = await db.update(
       'field_markings',
-      marking.toMap(),
-      where: 'id = ? AND project_id = ?',
-      whereArgs: [marking.id, projectId],
+      map,
+      where: projectId != null ? 'id = ? AND project_id = ?' : 'id = ?',
+      whereArgs: projectId != null ? [marking.id, projectId] : [marking.id],
     );
+    if (count > 0) {
+      await _enqueueSyncMutation(
+        db,
+        entityKind: 'FIELD_MARKING',
+        localTable: 'field_markings',
+        localId: marking.id,
+        clientUuid: uuid,
+        operation: version > 0 ? 'UPDATE' : 'CREATE',
+        baseVersion: version,
+      );
+    }
+    return count;
   }
 
   Future<void> deleteFieldMarking(int id) async {
     final db = await instance.database;
-    // Also clean up associated physical photo files safely
-    try {
-      final photos = await getPhotosForMarking(id);
+    final photos = await getPhotosForMarking(id);
+    final res = await _deleteOrSoftDeleteEntity(
+      db,
+      table: 'field_markings',
+      entityKind: 'FIELD_MARKING',
+      id: id,
+    );
+    if (res == 2) {
       for (final p in photos) {
         _deletePhysicalFile(p.filePath);
-        if (p.originalFilePath != null) {
-          _deletePhysicalFile(p.originalFilePath!);
-        }
+        if (p.originalFilePath != null) _deletePhysicalFile(p.originalFilePath!);
       }
-    } catch (_) {}
-
-    await db.delete('field_markings', where: 'id = ?', whereArgs: [id]);
+    }
   }
 
   Future<int> deleteFieldMarkingScoped(int id, String projectId) async {
     final db = await instance.database;
     final marking = await getFieldMarkingById(id, projectId: projectId);
     if (marking == null) return 0;
-
-    try {
-      final photos = await getPhotosForMarking(id);
+    final photos = await getPhotosForMarking(id);
+    final res = await _deleteOrSoftDeleteEntity(
+      db,
+      table: 'field_markings',
+      entityKind: 'FIELD_MARKING',
+      id: id,
+      projectId: projectId,
+    );
+    if (res == 2) {
       for (final p in photos) {
         _deletePhysicalFile(p.filePath);
-        if (p.originalFilePath != null) {
-          _deletePhysicalFile(p.originalFilePath!);
-        }
+        if (p.originalFilePath != null) _deletePhysicalFile(p.originalFilePath!);
       }
-    } catch (_) {}
-
-    return await db.delete('field_markings', where: 'id = ? AND project_id = ?', whereArgs: [id, projectId]);
+      return 1;
+    }
+    return res > 0 ? 1 : 0;
   }
 
   Future<List<FieldMarking>> getAllFieldMarkings() async {
     final db = await instance.database;
-    final result = await db.query('field_markings', orderBy: 'created_at DESC');
+    final result = await db.query(
+      'field_markings',
+      where: 'deleted_at IS NULL',
+      orderBy: 'created_at DESC',
+    );
     return result.map((json) => FieldMarking.fromMap(json)).toList();
   }
 
@@ -799,7 +1034,7 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'field_markings',
-      where: 'project_id = ?',
+      where: 'project_id = ? AND deleted_at IS NULL',
       whereArgs: [projectId],
       orderBy: 'created_at DESC',
     );
@@ -810,7 +1045,9 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'field_markings',
-      where: projectId != null ? 'id = ? AND project_id = ?' : 'id = ?',
+      where: projectId != null
+          ? 'id = ? AND project_id = ? AND deleted_at IS NULL'
+          : 'id = ? AND deleted_at IS NULL',
       whereArgs: projectId != null ? [id, projectId] : [id],
       limit: 1,
     );
@@ -822,7 +1059,7 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'field_markings',
-      where: 'track_id = ?',
+      where: 'track_id = ? AND deleted_at IS NULL',
       whereArgs: [trackId],
       orderBy: 'created_at ASC',
     );
@@ -833,7 +1070,7 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'field_markings',
-      where: 'category = ?',
+      where: 'category = ? AND deleted_at IS NULL',
       whereArgs: [category],
       orderBy: 'created_at DESC',
     );
@@ -844,14 +1081,47 @@ class TrackDatabase {
 
   Future<int> insertFieldMarkingPhoto(FieldMarkingPhoto photo) async {
     final db = await instance.database;
-    return await db.insert('field_marking_photos', photo.toMap());
+    final markingMeta = await _rowMetaById(db, 'field_markings', photo.markingId);
+    final markingUuid = photo.markingUuid ?? markingMeta?['uuid']?.toString();
+    final photoUuid = (photo.uuid != null && photo.uuid!.isNotEmpty)
+        ? photo.uuid!
+        : DeviceIdentityService.generateUuidV4();
+    final nowIso = DateTime.now().toIso8601String();
+    final map = photo.toMap()
+      ..['uuid'] = photoUuid
+      ..['marking_uuid'] = markingUuid
+      ..['updated_at'] = nowIso
+      ..['upload_status'] = photo.uploadStatus
+      ..['sync_status'] = 'pending';
+    final id = await db.insert('field_marking_photos', map);
+
+    // Mark parent FieldMarking as pending update so new photo is synced on next push.
+    if (markingMeta != null && markingUuid != null && markingUuid.isNotEmpty) {
+      final parentVer = (markingMeta['version'] as int?) ?? 0;
+      await db.update(
+        'field_markings',
+        {'updated_at': nowIso, 'sync_status': 'pending'},
+        where: 'id = ?',
+        whereArgs: [photo.markingId],
+      );
+      await _enqueueSyncMutation(
+        db,
+        entityKind: 'FIELD_MARKING',
+        localTable: 'field_markings',
+        localId: photo.markingId,
+        clientUuid: markingUuid,
+        operation: parentVer > 0 ? 'UPDATE' : 'CREATE',
+        baseVersion: parentVer,
+      );
+    }
+    return id;
   }
 
   Future<List<FieldMarkingPhoto>> getPhotosForMarking(int markingId) async {
     final db = await instance.database;
     final result = await db.query(
       'field_marking_photos',
-      where: 'marking_id = ?',
+      where: 'marking_id = ? AND deleted_at IS NULL',
       whereArgs: [markingId],
       orderBy: 'created_at ASC',
     );
@@ -862,7 +1132,7 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'field_marking_photos',
-      where: 'id = ?',
+      where: 'id = ? AND deleted_at IS NULL',
       whereArgs: [id],
     );
     if (result.isNotEmpty) {
@@ -875,6 +1145,34 @@ class TrackDatabase {
     final db = await instance.database;
     final photo = await getPhotoById(id);
     if (photo != null) {
+      final markingMeta = await _rowMetaById(db, 'field_markings', photo.markingId);
+      final markingVer = (markingMeta?['version'] as int?) ?? 0;
+      final markingUuid = markingMeta?['uuid']?.toString();
+      if (markingVer > 0 && markingUuid != null && markingUuid.isNotEmpty) {
+        final nowIso = DateTime.now().toIso8601String();
+        await db.update(
+          'field_marking_photos',
+          {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        await db.update(
+          'field_markings',
+          {'updated_at': nowIso, 'sync_status': 'pending'},
+          where: 'id = ?',
+          whereArgs: [photo.markingId],
+        );
+        await _enqueueSyncMutation(
+          db,
+          entityKind: 'FIELD_MARKING',
+          localTable: 'field_markings',
+          localId: photo.markingId,
+          clientUuid: markingUuid,
+          operation: 'UPDATE',
+          baseVersion: markingVer,
+        );
+        return;
+      }
       _deletePhysicalFile(photo.filePath);
       if (photo.originalFilePath != null) {
         _deletePhysicalFile(photo.originalFilePath!);
@@ -887,44 +1185,102 @@ class TrackDatabase {
 
   Future<int> insertLine(LineFeature line) async {
     final db = await instance.database;
-    return await db.insert('lines', line.toMap());
+    final uuid = (line.uuid != null && line.uuid!.isNotEmpty)
+        ? line.uuid!
+        : DeviceIdentityService.generateUuidV4();
+    final map = line.toMap()
+      ..['uuid'] = uuid
+      ..['updated_at'] = (line.updatedAt ?? line.createdAt).toIso8601String()
+      ..['sync_status'] = 'pending'
+      ..['synced_at'] = null
+      ..['version'] = line.version;
+    final id = await db.insert('lines', map);
+    await _enqueueSyncMutation(
+      db,
+      entityKind: 'LINE',
+      localTable: 'lines',
+      localId: id,
+      clientUuid: uuid,
+      operation: line.version > 0 ? 'UPDATE' : 'CREATE',
+      baseVersion: line.version,
+    );
+    return id;
   }
 
   Future<int> updateLine(LineFeature line) async {
     if (line.id == null) return 0;
     final db = await instance.database;
-    return await db.update(
-      'lines',
-      line.toMap(),
-      where: 'id = ?',
-      whereArgs: [line.id],
-    );
+    return await _updateLineInternal(db, line);
   }
 
   Future<int> updateLineScoped(LineFeature line, String projectId) async {
     if (line.id == null) return 0;
     final db = await instance.database;
-    return await db.update(
+    return await _updateLineInternal(db, line, projectId: projectId);
+  }
+
+  Future<int> _updateLineInternal(
+    Database db,
+    LineFeature line, {
+    String? projectId,
+  }) async {
+    final existing = await _rowMetaById(db, 'lines', line.id!, projectId: projectId);
+    if (existing == null) return 0;
+    final uuid =
+        existing['uuid']?.toString() ??
+        line.uuid ??
+        DeviceIdentityService.generateUuidV4();
+    final version = (existing['version'] as int?) ?? line.version;
+    final nowIso = DateTime.now().toIso8601String();
+    final map = line.toMap()
+      ..['uuid'] = uuid
+      ..['updated_at'] = nowIso
+      ..['sync_status'] = 'pending'
+      ..['synced_at'] = null;
+    final count = await db.update(
       'lines',
-      line.toMap(),
-      where: 'id = ? AND project_id = ?',
-      whereArgs: [line.id, projectId],
+      map,
+      where: projectId != null ? 'id = ? AND project_id = ?' : 'id = ?',
+      whereArgs: projectId != null ? [line.id, projectId] : [line.id],
     );
+    if (count > 0) {
+      await _enqueueSyncMutation(
+        db,
+        entityKind: 'LINE',
+        localTable: 'lines',
+        localId: line.id,
+        clientUuid: uuid,
+        operation: version > 0 ? 'UPDATE' : 'CREATE',
+        baseVersion: version,
+      );
+    }
+    return count;
   }
 
   Future<void> deleteLine(int id) async {
     final db = await instance.database;
-    await db.delete('lines', where: 'id = ?', whereArgs: [id]);
+    await _deleteOrSoftDeleteEntity(db, table: 'lines', entityKind: 'LINE', id: id);
   }
 
   Future<int> deleteLineScoped(int id, String projectId) async {
     final db = await instance.database;
-    return await db.delete('lines', where: 'id = ? AND project_id = ?', whereArgs: [id, projectId]);
+    final res = await _deleteOrSoftDeleteEntity(
+      db,
+      table: 'lines',
+      entityKind: 'LINE',
+      id: id,
+      projectId: projectId,
+    );
+    return res > 0 ? 1 : 0;
   }
 
   Future<List<LineFeature>> getAllLines() async {
     final db = await instance.database;
-    final result = await db.query('lines', orderBy: 'created_at DESC');
+    final result = await db.query(
+      'lines',
+      where: 'deleted_at IS NULL',
+      orderBy: 'created_at DESC',
+    );
     return result.map((json) => LineFeature.fromMap(json)).toList();
   }
 
@@ -932,7 +1288,7 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'lines',
-      where: 'project_id = ?',
+      where: 'project_id = ? AND deleted_at IS NULL',
       whereArgs: [projectId],
       orderBy: 'created_at DESC',
     );
@@ -943,7 +1299,9 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'lines',
-      where: projectId != null ? 'id = ? AND project_id = ?' : 'id = ?',
+      where: projectId != null
+          ? 'id = ? AND project_id = ? AND deleted_at IS NULL'
+          : 'id = ? AND deleted_at IS NULL',
       whereArgs: projectId != null ? [id, projectId] : [id],
       limit: 1,
     );
@@ -955,44 +1313,102 @@ class TrackDatabase {
 
   Future<int> insertArea(PolygonFeature area) async {
     final db = await instance.database;
-    return await db.insert('areas', area.toMap());
+    final uuid = (area.uuid != null && area.uuid!.isNotEmpty)
+        ? area.uuid!
+        : DeviceIdentityService.generateUuidV4();
+    final map = area.toMap()
+      ..['uuid'] = uuid
+      ..['updated_at'] = (area.updatedAt ?? area.createdAt).toIso8601String()
+      ..['sync_status'] = 'pending'
+      ..['synced_at'] = null
+      ..['version'] = area.version;
+    final id = await db.insert('areas', map);
+    await _enqueueSyncMutation(
+      db,
+      entityKind: 'POLYGON',
+      localTable: 'areas',
+      localId: id,
+      clientUuid: uuid,
+      operation: area.version > 0 ? 'UPDATE' : 'CREATE',
+      baseVersion: area.version,
+    );
+    return id;
   }
 
   Future<int> updateArea(PolygonFeature area) async {
     if (area.id == null) return 0;
     final db = await instance.database;
-    return await db.update(
-      'areas',
-      area.toMap(),
-      where: 'id = ?',
-      whereArgs: [area.id],
-    );
+    return await _updateAreaInternal(db, area);
   }
 
   Future<int> updateAreaScoped(PolygonFeature area, String projectId) async {
     if (area.id == null) return 0;
     final db = await instance.database;
-    return await db.update(
+    return await _updateAreaInternal(db, area, projectId: projectId);
+  }
+
+  Future<int> _updateAreaInternal(
+    Database db,
+    PolygonFeature area, {
+    String? projectId,
+  }) async {
+    final existing = await _rowMetaById(db, 'areas', area.id!, projectId: projectId);
+    if (existing == null) return 0;
+    final uuid =
+        existing['uuid']?.toString() ??
+        area.uuid ??
+        DeviceIdentityService.generateUuidV4();
+    final version = (existing['version'] as int?) ?? area.version;
+    final nowIso = DateTime.now().toIso8601String();
+    final map = area.toMap()
+      ..['uuid'] = uuid
+      ..['updated_at'] = nowIso
+      ..['sync_status'] = 'pending'
+      ..['synced_at'] = null;
+    final count = await db.update(
       'areas',
-      area.toMap(),
-      where: 'id = ? AND project_id = ?',
-      whereArgs: [area.id, projectId],
+      map,
+      where: projectId != null ? 'id = ? AND project_id = ?' : 'id = ?',
+      whereArgs: projectId != null ? [area.id, projectId] : [area.id],
     );
+    if (count > 0) {
+      await _enqueueSyncMutation(
+        db,
+        entityKind: 'POLYGON',
+        localTable: 'areas',
+        localId: area.id,
+        clientUuid: uuid,
+        operation: version > 0 ? 'UPDATE' : 'CREATE',
+        baseVersion: version,
+      );
+    }
+    return count;
   }
 
   Future<void> deleteArea(int id) async {
     final db = await instance.database;
-    await db.delete('areas', where: 'id = ?', whereArgs: [id]);
+    await _deleteOrSoftDeleteEntity(db, table: 'areas', entityKind: 'POLYGON', id: id);
   }
 
   Future<int> deleteAreaScoped(int id, String projectId) async {
     final db = await instance.database;
-    return await db.delete('areas', where: 'id = ? AND project_id = ?', whereArgs: [id, projectId]);
+    final res = await _deleteOrSoftDeleteEntity(
+      db,
+      table: 'areas',
+      entityKind: 'POLYGON',
+      id: id,
+      projectId: projectId,
+    );
+    return res > 0 ? 1 : 0;
   }
 
   Future<List<PolygonFeature>> getAllAreas() async {
     final db = await instance.database;
-    final result = await db.query('areas', orderBy: 'created_at DESC');
+    final result = await db.query(
+      'areas',
+      where: 'deleted_at IS NULL',
+      orderBy: 'created_at DESC',
+    );
     return result.map((json) => PolygonFeature.fromMap(json)).toList();
   }
 
@@ -1000,7 +1416,7 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'areas',
-      where: 'project_id = ?',
+      where: 'project_id = ? AND deleted_at IS NULL',
       whereArgs: [projectId],
       orderBy: 'created_at DESC',
     );
@@ -1011,7 +1427,9 @@ class TrackDatabase {
     final db = await instance.database;
     final result = await db.query(
       'areas',
-      where: projectId != null ? 'id = ? AND project_id = ?' : 'id = ?',
+      where: projectId != null
+          ? 'id = ? AND project_id = ? AND deleted_at IS NULL'
+          : 'id = ? AND deleted_at IS NULL',
       whereArgs: projectId != null ? [id, projectId] : [id],
       limit: 1,
     );
@@ -1049,15 +1467,20 @@ class TrackDatabase {
 
   Future<int> insertImportedLayer(ImportedMapLayer layer) async {
     final db = await instance.database;
-    return await db.insert('imported_layers', layer.toMap());
+    final map = layer.toMap()
+      ..['uuid'] = DeviceIdentityService.generateUuidV4()
+      ..['sync_status'] = 'pending';
+    return await db.insert('imported_layers', map);
   }
 
   Future<int> updateImportedLayer(ImportedMapLayer layer) async {
     if (layer.id == null) return 0;
     final db = await instance.database;
+    final map = layer.toMap()
+      ..['updated_at'] = DateTime.now().toIso8601String();
     return await db.update(
       'imported_layers',
-      layer.toMap(),
+      map,
       where: 'id = ?',
       whereArgs: [layer.id],
     );
@@ -1078,6 +1501,7 @@ class TrackDatabase {
     final result = await db.query(
       'imported_layers',
       columns: _importedLayerColumns,
+      where: 'deleted_at IS NULL',
       orderBy: 'created_at DESC',
     );
     return result.map((json) => ImportedMapLayer.fromMap(json)).toList();
@@ -1088,7 +1512,7 @@ class TrackDatabase {
     final result = await db.query(
       'imported_layers',
       columns: _importedLayerColumns,
-      where: 'project_id = ?',
+      where: 'project_id = ? AND deleted_at IS NULL',
       whereArgs: [projectId],
       orderBy: 'z_index ASC, created_at DESC',
     );
@@ -1100,7 +1524,7 @@ class TrackDatabase {
     final result = await db.query(
       'imported_layers',
       columns: _importedLayerColumns,
-      where: 'id = ?',
+      where: 'id = ? AND deleted_at IS NULL',
       whereArgs: [id],
       limit: 1,
     );
@@ -1113,7 +1537,7 @@ class TrackDatabase {
     final result = await db.query(
       'imported_layers',
       columns: _importedLayerColumns,
-      where: 'id = ? AND project_id = ?',
+      where: 'id = ? AND project_id = ? AND deleted_at IS NULL',
       whereArgs: [id, projectId],
       limit: 1,
     );
@@ -1149,54 +1573,45 @@ class TrackDatabase {
   // ==================== BULK DELETE OPERATIONS (PHASE 3D) ====================
 
   Future<int> bulkDeleteWaypoints(List<int> ids, String projectId) async {
-    if (ids.isEmpty) return 0;
-    final db = await instance.database;
-    final placeholders = List.filled(ids.length, '?').join(',');
-    return await db.delete(
-      'waypoints',
-      where: 'id IN ($placeholders) AND project_id = ?',
-      whereArgs: [...ids, projectId],
-    );
+    var deleted = 0;
+    for (final id in ids) {
+      deleted += await deleteWaypointScoped(id, projectId);
+    }
+    return deleted;
   }
 
   Future<int> bulkDeleteFieldMarkings(List<int> ids, String projectId) async {
-    if (ids.isEmpty) return 0;
-    final db = await instance.database;
-    final placeholders = List.filled(ids.length, '?').join(',');
-    return await db.delete(
-      'field_markings',
-      where: 'id IN ($placeholders) AND project_id = ?',
-      whereArgs: [...ids, projectId],
-    );
+    var deleted = 0;
+    for (final id in ids) {
+      deleted += await deleteFieldMarkingScoped(id, projectId);
+    }
+    return deleted;
   }
 
   Future<int> bulkDeleteLines(List<int> ids, String projectId) async {
-    if (ids.isEmpty) return 0;
-    final db = await instance.database;
-    final placeholders = List.filled(ids.length, '?').join(',');
-    return await db.delete(
-      'lines',
-      where: 'id IN ($placeholders) AND project_id = ?',
-      whereArgs: [...ids, projectId],
-    );
+    var deleted = 0;
+    for (final id in ids) {
+      deleted += await deleteLineScoped(id, projectId);
+    }
+    return deleted;
   }
 
   Future<int> bulkDeleteAreas(List<int> ids, String projectId) async {
-    if (ids.isEmpty) return 0;
-    final db = await instance.database;
-    final placeholders = List.filled(ids.length, '?').join(',');
-    return await db.delete(
-      'areas',
-      where: 'id IN ($placeholders) AND project_id = ?',
-      whereArgs: [...ids, projectId],
-    );
+    var deleted = 0;
+    for (final id in ids) {
+      deleted += await deleteAreaScoped(id, projectId);
+    }
+    return deleted;
   }
 
   // ==================== PROJECT OPERATIONS (PHASE 2A) ====================
 
   Future<void> insertProject(Project project) async {
     final db = await instance.database;
-    await db.insert('projects', project.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    final map = project.toMap()
+      ..['uuid'] = project.id
+      ..['sync_status'] = 'pending';
+    await db.insert('projects', map, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<int> updateProject(Project project) async {
@@ -1301,7 +1716,10 @@ class TrackDatabase {
 
   Future<void> insertEstate(Estate estate) async {
     final db = await instance.database;
-    await db.insert('estates', estate.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    final map = estate.toMap()
+      ..['uuid'] = estate.id
+      ..['sync_status'] = 'pending';
+    await db.insert('estates', map, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<int> updateEstate(Estate estate) async {
@@ -1341,7 +1759,10 @@ class TrackDatabase {
 
   Future<void> insertAfdeling(Afdeling afdeling) async {
     final db = await instance.database;
-    await db.insert('afdelings', afdeling.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    final map = afdeling.toMap()
+      ..['uuid'] = afdeling.id
+      ..['sync_status'] = 'pending';
+    await db.insert('afdelings', map, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<int> updateAfdeling(Afdeling afdeling) async {
@@ -1392,14 +1813,28 @@ class TrackDatabase {
 
   Future<void> insertBlock(Block block) async {
     final db = await instance.database;
-    await db.insert('blocks', block.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    final areaUuid = block.areaFeatureId != null
+        ? await _uuidForId(db, 'areas', block.areaFeatureId!)
+        : null;
+    final map = block.toMap()
+      ..['uuid'] = block.id
+      ..['area_uuid'] = areaUuid
+      ..['sync_status'] = 'pending';
+    await db.insert('blocks', map, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<int> updateBlock(Block block) async {
     final db = await instance.database;
+    final areaUuid = block.areaFeatureId != null
+        ? await _uuidForId(db, 'areas', block.areaFeatureId!)
+        : null;
+    final map = block.toMap()
+      ..['uuid'] = block.id
+      ..['area_uuid'] = areaUuid
+      ..['sync_status'] = 'pending';
     return await db.update(
       'blocks',
-      block.toMap(),
+      map,
       where: 'id = ?',
       whereArgs: [block.id],
     );

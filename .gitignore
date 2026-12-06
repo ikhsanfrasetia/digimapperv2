@@ -68,6 +68,15 @@ key.properties
 android/key.properties
 *.jks
 *.keystore
+*.p12
+
+# Environment & Local Databases
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
 
 # FVM Version Cache
 .fvm/

@@ -25,6 +25,14 @@ class Track {
   /// the tracks table row).
   final List<TrackEvent> events;
 
+  // Sync metadata (populated from SQLite v14+)
+  final String? uuid;
+  final int version;
+  final DateTime? updatedAt;
+  final DateTime? deletedAt;
+  final String syncStatus;
+  final DateTime? syncedAt;
+
   Track({
     this.id,
     this.projectId = '00000000-0000-0000-0000-000000000001',
@@ -37,6 +45,12 @@ class Track {
     this.isImported = false,
     this.sourceLayerId,
     this.events = const [],
+    this.uuid,
+    this.version = 0,
+    this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
+    this.syncedAt,
   });
 
   Track copyWith({
@@ -48,6 +62,12 @@ class Track {
     double? distance,
     Duration? duration,
     List<TrackPoint>? points,
+    String? uuid,
+    int? version,
+    DateTime? updatedAt,
+    DateTime? deletedAt,
+    String? syncStatus,
+    DateTime? syncedAt,
   }) {
     return Track(
       id: id ?? this.id,
@@ -61,6 +81,12 @@ class Track {
       isImported: isImported,
       sourceLayerId: sourceLayerId,
       events: events,
+      uuid: uuid ?? this.uuid,
+      version: version ?? this.version,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      syncStatus: syncStatus ?? this.syncStatus,
+      syncedAt: syncedAt ?? this.syncedAt,
     );
   }
 
@@ -85,6 +111,12 @@ class Track {
       endTime: map['end_time'] != null ? DateTime.parse(map['end_time']) : null,
       distance: (map['distance'] as num?)?.toDouble() ?? 0.0,
       duration: Duration(seconds: map['duration_seconds'] ?? 0),
+      uuid: map['uuid'] as String?,
+      version: (map['version'] as int?) ?? 0,
+      updatedAt: map['updated_at'] != null ? DateTime.tryParse(map['updated_at'].toString()) : null,
+      deletedAt: map['deleted_at'] != null ? DateTime.tryParse(map['deleted_at'].toString()) : null,
+      syncStatus: (map['sync_status'] as String?) ?? 'pending',
+      syncedAt: map['synced_at'] != null ? DateTime.tryParse(map['synced_at'].toString()) : null,
     );
   }
 }
@@ -175,18 +207,22 @@ enum TrackEventType { pause, resume }
 class TrackEvent {
   final int? id;
   final int trackId;
+  final String? trackUuid;
   final TrackEventType type;
   final DateTime timestamp;
   final double? latitude;
   final double? longitude;
+  final String? uuid;
 
   const TrackEvent({
     this.id,
     required this.trackId,
+    this.trackUuid,
     required this.type,
     required this.timestamp,
     this.latitude,
     this.longitude,
+    this.uuid,
   });
 
   Map<String, dynamic> toMap() => {
@@ -201,6 +237,7 @@ class TrackEvent {
   factory TrackEvent.fromMap(Map<String, dynamic> map) => TrackEvent(
         id: map['id'] as int?,
         trackId: map['track_id'] as int,
+        trackUuid: map['track_uuid'] as String?,
         type: TrackEventType.values.firstWhere(
           (t) => t.name == map['type'],
           orElse: () => TrackEventType.pause,
@@ -208,5 +245,6 @@ class TrackEvent {
         timestamp: DateTime.parse(map['timestamp'] as String),
         latitude: (map['latitude'] as num?)?.toDouble(),
         longitude: (map['longitude'] as num?)?.toDouble(),
+        uuid: map['uuid'] as String?,
       );
 }

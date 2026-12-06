@@ -31,6 +31,12 @@ import '../../../tracking/domain/providers/tracking_providers.dart';
 import '../../../tracking/domain/services/imported_track_builder.dart';
 import '../../../map/domain/models/imported_map_layer.dart';
 
+// Central Sync & Packages
+import '../../../sync/domain/providers/sync_providers.dart';
+import '../../../sync/presentation/screens/sync_conflicts_screen.dart';
+import '../../../sync/presentation/screens/mobile_packages_screen.dart';
+import '../../../sync/presentation/widgets/sync_status_badge.dart';
+
 /// Search text + creation-date range of one Data tab (Garis, Area, Track,
 /// Layer Impor).
 class _TabFilter {
@@ -138,6 +144,21 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
         _clearSelection();
       }
     });
+
+    // Keep pending sync badge fresh when survey datasets update
+    void scheduleSyncRefresh() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(syncSummaryProvider.notifier).refreshCounts();
+        }
+      });
+    }
+
+    ref.listen(tracksProvider, (_, _) => scheduleSyncRefresh());
+    ref.listen(waypointsProvider, (_, _) => scheduleSyncRefresh());
+    ref.listen(fieldMarkingsProvider, (_, _) => scheduleSyncRefresh());
+    ref.listen(linesProvider, (_, _) => scheduleSyncRefresh());
+    ref.listen(areasProvider, (_, _) => scheduleSyncRefresh());
 
     final activeProject = ref.watch(activeProjectProvider);
 
@@ -317,14 +338,214 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
           ),
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
+      body: Column(
         children: [
-          _buildPointsTab(),
-          _buildLinesTab(),
-          _buildAreasTab(),
-          _buildTracksTab(),
-          _buildLayersTab(),
+          _buildSyncStatusBar(),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildPointsTab(),
+                _buildLinesTab(),
+                _buildAreasTab(),
+                _buildTracksTab(),
+                _buildLayersTab(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _triggerManualSync() async {
+    final result = await ref.read(syncSummaryProvider.notifier).syncNow();
+    if (!mounted) return;
+    final summary = ref.read(syncSummaryProvider);
+    if (result == null) {
+      if (summary.lastError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(summary.lastError!),
+            backgroundColor: DataHubScreen._dangerRed,
+          ),
+        );
+      }
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Sync selesai: ${result.pushedCount} terkirim, '
+          '${result.pulledCount} diterima'
+          '${result.uploadedPhotosCount > 0 ? ', ${result.uploadedPhotosCount} foto diunggah' : ''}'
+          '${result.conflictCount > 0 ? ' (${result.conflictCount} konflik)' : ''}.',
+        ),
+        backgroundColor: result.conflictCount > 0
+            ? const Color(0xFFD97706)
+            : DataHubScreen._primaryEmerald,
+      ),
+    );
+  }
+
+  Widget _buildSyncStatusBar() {
+    final summary = ref.watch(syncSummaryProvider);
+    final hasPending = summary.pendingCount > 0;
+    final hasConflict = summary.conflictCount > 0;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          bottom: BorderSide(color: DataHubScreen._borderSlate, width: 1),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                summary.isSyncing
+                    ? Icons.sync
+                    : (hasConflict
+                          ? Icons.warning_amber_rounded
+                          : (hasPending
+                                ? Icons.cloud_upload_outlined
+                                : Icons.cloud_done_outlined)),
+                size: 16,
+                color: hasConflict
+                    ? const Color(0xFFD97706)
+                    : (hasPending
+                          ? const Color(0xFF0369A1)
+                          : DataHubScreen._primaryEmerald),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      summary.isSyncing
+                          ? 'Menyinkronkan data...'
+                          : (hasPending
+                                ? '${summary.pendingCount} data menunggu sinkronisasi'
+                                : 'Data lokal tersinkron'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: DataHubScreen._textPrimary,
+                      ),
+                    ),
+                    if (summary.lastError != null && !summary.isSyncing)
+                      Text(
+                        summary.lastError!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: DataHubScreen._dangerRed,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (hasConflict)
+                InkWell(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const SyncConflictsScreen(),
+                    ),
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: Text(
+                      '${summary.conflictCount} Konflik',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFB45309),
+                      ),
+                    ),
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MobilePackagesScreen(),
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: DataHubScreen._textPrimary,
+                  side: const BorderSide(color: DataHubScreen._borderSlate),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.layers_outlined, size: 14),
+                label: const Text(
+                  'Paket Peta',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: summary.isSyncing ? null : _triggerManualSync,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: DataHubScreen._primaryEmerald,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: summary.isSyncing
+                    ? const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.sync, size: 14),
+                label: Text(
+                  summary.isSyncing ? 'Proses' : 'Sync Sekarang',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -771,14 +992,25 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                '${m.latitude.toStringAsFixed(6)}, ${m.longitude.toStringAsFixed(6)} · GPS',
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  color: DataHubScreen._darkEmerald,
-                                  fontFamily: 'monospace',
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    '${m.latitude.toStringAsFixed(6)}, ${m.longitude.toStringAsFixed(6)} · GPS',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: DataHubScreen._darkEmerald,
+                                      fontFamily: 'monospace',
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  SyncStatusBadge(
+                                    syncStatus: m.syncStatus,
+                                    syncedAt: m.syncedAt,
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -871,14 +1103,25 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                '${w.latitude.toStringAsFixed(6)}, ${w.longitude.toStringAsFixed(6)} · Manual',
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  color: Color(0xFF16A34A),
-                                  fontFamily: 'monospace',
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    '${w.latitude.toStringAsFixed(6)}, ${w.longitude.toStringAsFixed(6)} · Manual',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF16A34A),
+                                      fontFamily: 'monospace',
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  SyncStatusBadge(
+                                    syncStatus: w.syncStatus,
+                                    syncedAt: w.syncedAt,
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -1235,7 +1478,24 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                       style: const TextStyle(fontSize: 11, color: DataHubScreen._darkEmerald, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 2),
-                    Text(dateStr, style: const TextStyle(fontSize: 10.5, color: DataHubScreen._textSecondary)),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          dateStr,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: DataHubScreen._textSecondary,
+                          ),
+                        ),
+                        SyncStatusBadge(
+                          syncStatus: line.syncStatus,
+                          syncedAt: line.syncedAt,
+                        ),
+                      ],
+                    ),
                   ],
                 ),
                 trailing: _isSelectionMode
@@ -1244,16 +1504,20 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            icon: const Icon(Icons.edit_location_alt_outlined, color: DataHubScreen._primaryEmerald, size: 20),
+                            icon: const Icon(Icons.edit_location_alt_outlined, color: DataHubScreen._primaryEmerald, size: 19),
                             tooltip: 'Edit Geometri',
+                            padding: const EdgeInsets.all(4),
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                             onPressed: () {
                               ref.read(geometryEditorProvider.notifier).startEditingLine(line);
                               ref.read(navigationTabIndexProvider.notifier).state = 0; // Switch to Map tab
                             },
                           ),
                           IconButton(
-                            icon: const Icon(Icons.delete_outline, color: DataHubScreen._dangerRed, size: 20),
+                            icon: const Icon(Icons.delete_outline, color: DataHubScreen._dangerRed, size: 19),
                             tooltip: 'Hapus Garis',
+                            padding: const EdgeInsets.all(4),
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                             onPressed: () => _confirmDeleteLine(line),
                           ),
                         ],
@@ -1415,7 +1679,24 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                       style: const TextStyle(fontSize: 11, color: DataHubScreen._darkEmerald, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 2),
-                    Text('${area.category} • $dateStr', style: const TextStyle(fontSize: 10.5, color: DataHubScreen._textSecondary)),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${area.category} • $dateStr',
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: DataHubScreen._textSecondary,
+                          ),
+                        ),
+                        SyncStatusBadge(
+                          syncStatus: area.syncStatus,
+                          syncedAt: area.syncedAt,
+                        ),
+                      ],
+                    ),
                   ],
                 ),
                 trailing: _isSelectionMode
@@ -1424,16 +1705,20 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            icon: const Icon(Icons.edit_location_alt_outlined, color: DataHubScreen._primaryEmerald, size: 20),
+                            icon: const Icon(Icons.edit_location_alt_outlined, color: DataHubScreen._primaryEmerald, size: 19),
                             tooltip: 'Edit Geometri',
+                            padding: const EdgeInsets.all(4),
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                             onPressed: () {
                               ref.read(geometryEditorProvider.notifier).startEditingPolygon(area);
                               ref.read(navigationTabIndexProvider.notifier).state = 0; // Switch to Map tab
                             },
                           ),
                           IconButton(
-                            icon: const Icon(Icons.delete_outline, color: DataHubScreen._dangerRed, size: 20),
+                            icon: const Icon(Icons.delete_outline, color: DataHubScreen._dangerRed, size: 19),
                             tooltip: 'Hapus Poligon',
+                            padding: const EdgeInsets.all(4),
+                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                             onPressed: () => _confirmDeleteArea(area),
                           ),
                         ],

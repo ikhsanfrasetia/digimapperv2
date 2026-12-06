@@ -11,6 +11,18 @@ class FieldMarkingPhoto {
   final double? heading;
   final double? speed;
   final bool hasTimestampOverlay;
+  final String? uuid;
+  final String? markingUuid;
+  final String? storageObjectId;
+  final String? remoteUrl;
+  final String uploadStatus;
+  final String? checksumSha256;
+  final int? fileSize;
+  final String? mimeType;
+  final int version;
+  final DateTime? updatedAt;
+  final DateTime? deletedAt;
+  final String syncStatus;
 
   FieldMarkingPhoto({
     this.id,
@@ -25,7 +37,24 @@ class FieldMarkingPhoto {
     this.heading,
     this.speed,
     this.hasTimestampOverlay = true,
+    this.uuid,
+    this.markingUuid,
+    this.storageObjectId,
+    this.remoteUrl,
+    this.uploadStatus = 'pending',
+    this.checksumSha256,
+    this.fileSize,
+    this.mimeType,
+    this.version = 0,
+    this.updatedAt,
+    this.deletedAt,
+    this.syncStatus = 'pending',
   });
+
+  bool get isUploaded =>
+      uploadStatus == 'uploaded' &&
+      storageObjectId != null &&
+      storageObjectId!.isNotEmpty;
 
   bool get isValidCoordinate {
     return !latitude.isNaN &&
@@ -97,6 +126,18 @@ class FieldMarkingPhoto {
       heading: (map['heading'] as num?)?.toDouble(),
       speed: (map['speed'] as num?)?.toDouble(),
       hasTimestampOverlay: (map['has_timestamp_overlay'] ?? 1) == 1,
+      uuid: map['uuid'] as String?,
+      markingUuid: map['marking_uuid'] as String?,
+      storageObjectId: map['storage_object_id'] as String?,
+      remoteUrl: map['remote_url'] as String?,
+      uploadStatus: (map['upload_status'] as String?) ?? 'pending',
+      checksumSha256: map['checksum_sha256'] as String?,
+      fileSize: map['file_size'] as int?,
+      mimeType: map['mime_type'] as String?,
+      version: (map['version'] as int?) ?? 0,
+      updatedAt: map['updated_at'] != null ? DateTime.tryParse(map['updated_at'].toString()) : null,
+      deletedAt: map['deleted_at'] != null ? DateTime.tryParse(map['deleted_at'].toString()) : null,
+      syncStatus: (map['sync_status'] as String?) ?? 'pending',
     );
   }
 }
