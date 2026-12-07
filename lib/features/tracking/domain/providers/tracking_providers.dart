@@ -119,6 +119,11 @@ class TrackingStartResult {
   }
 }
 
+final tracksProvider = FutureProvider.autoDispose<List<Track>>((ref) async {
+  final activeProjectId = ref.watch(activeProjectIdProvider);
+  return await TrackDatabase.instance.getTracksByProject(activeProjectId);
+});
+
 final trackingStatsProvider =
     StateNotifierProvider<TrackingStatsNotifier, TrackingStats>((ref) {
       return TrackingStatsNotifier(ref: ref);
@@ -269,14 +274,23 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         cleanPoints: const [],
         cleanPolyline: const [],
       );
+      ref?.invalidate(tracksProvider);
     });
 
     _stopSubscription = service.on('track_stopped').listen((event) {
-      state = TrackingStats.empty();
+      handleTrackStopped();
     });
 
     // Request initial state from background service if already running
     BackgroundTrackingService.getStatus();
+  }
+
+  /// Resets live recording state and refreshes [tracksProvider] so saved tracks
+  /// appear immediately in Data > Track without restarting the app.
+  @visibleForTesting
+  void handleTrackStopped() {
+    state = TrackingStats.empty();
+    ref?.invalidate(tracksProvider);
   }
 
   /// Reconciles and hydrates active track points from the SQLite database.
@@ -365,10 +379,15 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
   /// app is in the background (after the system killed it, for example), which
   /// shows up as a cut track. So a missing prerequisite blocks the start
   /// instead of being silently skipped.
-  Future<TrackingStartFailure?> _checkBackgroundTrackingReady() async {
+  Future<({TrackingStartFailure? failure, bool hasActivityPermission})>
+      _checkBackgroundTrackingReady() async {
+    var hasActivityPermission = false;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        return TrackingStartFailure.locationServiceDisabled;
+        return (
+          failure: TrackingStartFailure.locationServiceDisabled,
+          hasActivityPermission: false,
+        );
       }
 
       var permission = await Geolocator.checkPermission();
@@ -377,20 +396,41 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        return TrackingStartFailure.locationPermissionDenied;
+        return (
+          failure: TrackingStartFailure.locationPermissionDenied,
+          hasActivityPermission: false,
+        );
       }
 
       if (Platform.isAndroid) {
         final notificationStatus = await Permission.notification.request();
         if (!notificationStatus.isGranted) {
-          return TrackingStartFailure.notificationPermissionDenied;
+          return (
+            failure: TrackingStartFailure.notificationPermissionDenied,
+            hasActivityPermission: false,
+          );
         }
 
         // Requested after foreground location on purpose: Android only offers
         // "allow all the time" once foreground location has been granted.
         final backgroundStatus = await Permission.locationAlways.request();
         if (!backgroundStatus.isGranted) {
-          return TrackingStartFailure.backgroundLocationDenied;
+          return (
+            failure: TrackingStartFailure.backgroundLocationDenied,
+            hasActivityPermission: false,
+          );
+        }
+
+        // Activity Recognition is optional: denial never crashes or blocks
+        // tracking; the service falls back to GPS-based movement detection.
+        try {
+          final activityStatus = await Permission.activityRecognition.request();
+          hasActivityPermission = activityStatus.isGranted;
+        } catch (e) {
+          debugPrint(
+            '[TRACKING PERMISSION] Activity recognition permission check failed: $e',
+          );
+          hasActivityPermission = false;
         }
 
         // Battery optimization exemption is optional: the user can turn it
@@ -402,7 +442,7 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         '[TRACKING PERMISSION] Error verifying background permissions: $e',
       );
     }
-    return null;
+    return (failure: null, hasActivityPermission: hasActivityPermission);
   }
 
 
@@ -425,11 +465,13 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
       );
     }
     // 1. Verify required background tracking permissions
+    var hasActivityPermission = false;
     if (Platform.isAndroid || Platform.isIOS) {
-      final failure = await _checkBackgroundTrackingReady();
-      if (failure != null) {
-        return TrackingStartResult.failed(failure);
+      final readiness = await _checkBackgroundTrackingReady();
+      if (readiness.failure != null) {
+        return TrackingStartResult.failed(readiness.failure!);
       }
+      hasActivityPermission = readiness.hasActivityPermission;
     }
 
     // 2. Set recording state and launch background tracking service
@@ -444,6 +486,7 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
     final started = await BackgroundTrackingService.startTrack(
       name: trackName,
       projectId: effectiveProjectId,
+      hasActivityPermission: hasActivityPermission,
     );
     if (!started) {
       // Nothing is recording: do not leave the UI in a fake "recording" state.

@@ -107,10 +107,10 @@ class TrackStatistics {
     // Imported files keep their own point order and skip the live-GPS
     // cleaning (they have no accuracy data and often no time).
     final pts = track.isImported
-        ? track.points.where((p) => p.isValidCoordinate).toList()
+        ? track.points.where((p) => p.isValidCoordinate && !p.isHeartbeat).toList()
         : (TrackQualityEngine.instance
             .cleanPoints(track.points)
-            .where((p) => p.isValidCoordinate && !p.isOutlier)
+            .where((p) => p.isValidCoordinate && !p.isOutlier && !p.isHeartbeat)
             .toList()
           ..sort((a, b) => a.timestamp.compareTo(b.timestamp)));
 

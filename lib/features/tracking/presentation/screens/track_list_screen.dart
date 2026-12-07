@@ -11,10 +11,7 @@ import '../../../projects/domain/providers/project_providers.dart';
 import '../../../sync/presentation/widgets/sync_status_badge.dart';
 import 'package:geotrack/main.dart';
 
-final tracksProvider = FutureProvider.autoDispose<List<Track>>((ref) async {
-  final activeProjectId = ref.watch(activeProjectIdProvider);
-  return await TrackDatabase.instance.getTracksByProject(activeProjectId);
-});
+export '../../domain/providers/tracking_providers.dart' show tracksProvider;
 
 class TrackListScreen extends ConsumerWidget {
   /// Optional filter from the Data screen (search / date range).

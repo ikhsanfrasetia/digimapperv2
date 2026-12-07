@@ -24,7 +24,7 @@ class GPXExporter {
     // One <trkseg> per continuous part: the track is split at every Jeda
     // and where GPS was lost, so viewers show a break, not a straight line.
     final split = TrackSegmenter.split(
-      points.where((p) => p.isValidCoordinate && !p.isOutlier).toList(),
+      points.where((p) => p.isValidCoordinate && !p.isOutlier && !p.isHeartbeat).toList(),
       events: events,
     );
 

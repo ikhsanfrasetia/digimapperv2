@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
+import 'package:image/image.dart' as img;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -468,9 +470,9 @@ void main() {
         .toList();
     expect(backups.length, 1);
 
-    // 2. Version bumped to 15 (includes synced_at)
+    // 2. Version bumped to latest schema (>= 15, currently 16)
     final verRow = await db.rawQuery('PRAGMA user_version');
-    expect(verRow.first.values.first, 15);
+    expect(verRow.first.values.first, 16);
 
     // 3. Zero data lost across all 13 tables
     const tables = [
@@ -711,6 +713,106 @@ void main() {
     expect(savedPhotos.single.storageObjectId, 'obj-photo-1');
     expect(savedPhotos.single.remoteUrl, 'https://cdn.local/bucket/photo_1.png');
     expect(savedPhotos.single.checksumSha256, expectedSha);
+  });
+
+  test('MediaUploadService compresses oversized photos (>= 300 KB) to JPEG < 300 KB before upload', () async {
+    final db = await TestDbHelper.setupIsolatedTrackDatabase('media_upload_compress');
+    final storage = await _seededAuthStorage();
+    final requests = <ApiHttpRequest>[];
+    int? uploadedSize;
+    String? uploadedMime;
+
+    // Generate a 900x900 pseudo-random PNG well above 300 KB
+    final rng = math.Random(42);
+    final image = img.Image(width: 900, height: 900);
+    for (var y = 0; y < image.height; y++) {
+      for (var x = 0; x < image.width; x++) {
+        image.setPixelRgb(x, y, rng.nextInt(256), rng.nextInt(256), rng.nextInt(256));
+      }
+    }
+    final largePngBytes = img.encodePng(image);
+    expect(largePngBytes.length, greaterThanOrEqualTo(MediaUploadService.maxUploadBytes));
+
+    final photoFile = File(p.join(tempDir.path, 'photo_oversized.png'));
+    await photoFile.writeAsBytes(largePngBytes);
+
+    final markingId = await db.insertFieldMarking(
+      FieldMarking(
+        title: 'Foto Besar',
+        latitude: 0.51,
+        longitude: 101.41,
+        createdAt: DateTime.utc(2026, 4, 1, 9),
+      ),
+    );
+    await db.insertFieldMarkingPhoto(
+      FieldMarkingPhoto(
+        markingId: markingId,
+        filePath: photoFile.path,
+        createdAt: DateTime.utc(2026, 4, 1, 9),
+        latitude: 0.51,
+        longitude: 101.41,
+      ),
+    );
+
+    final apiClient = CentralApiClient(
+      configReader: () => const ApiConfig(baseUrl: 'http://server.local:3000/api/v1'),
+      sessionStorage: storage,
+      installationIdReader: () async => installId,
+      transport: (req) async {
+        requests.add(req);
+        if (req.uri.path.endsWith('/storage/presign-upload')) {
+          return ApiHttpResponse(
+            statusCode: 200,
+            body: jsonEncode({
+              'object_id': 'obj-photo-compressed',
+              'upload_url': 'http://s3.local:8333/bucket/photo_oversized.jpg?sig=xyz',
+            }),
+          );
+        }
+        if (req.uri.path.endsWith('/storage/objects/obj-photo-compressed/confirm')) {
+          return ApiHttpResponse(
+            statusCode: 200,
+            body: jsonEncode({
+              'id': 'obj-photo-compressed',
+              'url': 'https://cdn.local/bucket/photo_oversized.jpg',
+            }),
+          );
+        }
+        return const ApiHttpResponse(statusCode: 404, body: '{}');
+      },
+    );
+
+    final uploader = MediaUploadService(
+      apiClient: apiClient,
+      db: db,
+      putTransport: ({
+        required Uri uploadUrl,
+        required File file,
+        required int fileSize,
+        required String mimeType,
+        required Map<String, String> headers,
+      }) async {
+        uploadedSize = fileSize;
+        uploadedMime = mimeType;
+        expect(fileSize, lessThan(MediaUploadService.maxUploadBytes));
+        expect(mimeType, 'image/jpeg');
+        return 200;
+      },
+    );
+
+    final count = await uploader.uploadPhotosForFieldMarking(markingId);
+    expect(count, 1);
+    expect(uploadedSize, isNotNull);
+    expect(uploadedSize!, lessThan(MediaUploadService.maxUploadBytes));
+    expect(uploadedMime, 'image/jpeg');
+
+    final presignBody = jsonDecode(requests.first.body!) as Map<String, dynamic>;
+    expect(presignBody['file_name'], 'photo_oversized.jpg');
+    expect(presignBody['mime_type'], 'image/jpeg');
+    expect(presignBody['file_size'], lessThan(MediaUploadService.maxUploadBytes));
+
+    // Original local archive remains untouched
+    expect(await photoFile.length(), largePngBytes.length);
   });
 
   test('MobilePackageService downloads, verifies checksum, extracts ZIP and registers MBTiles + GeoJSON', () async {

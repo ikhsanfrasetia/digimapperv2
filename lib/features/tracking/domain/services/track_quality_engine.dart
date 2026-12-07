@@ -36,12 +36,15 @@ class TrackQualityEngine {
   static const TrackQualityEngine instance = TrackQualityEngine();
 
   /// Processes raw track points and returns a filtered list of high-quality TrackPoints.
+  /// Heartbeat points (`event_type == 'HBD'`) are excluded from the route line
+  /// so they do not add phantom distance or distort spike geometry.
   List<TrackPoint> cleanPoints(List<TrackPoint> rawPoints) {
     if (rawPoints.isEmpty) return const [];
 
-    // Step 1: Filter individual invalid coordinates & severe accuracy degradation
+    // Step 1: Filter heartbeat markers, invalid coordinates & severe accuracy degradation
     final validBasics = <TrackPoint>[];
     for (final p in rawPoints) {
+      if (p.isHeartbeat) continue;
       if (_isValidSinglePoint(p)) {
         validBasics.add(p);
       }
@@ -95,6 +98,13 @@ class TrackQualityEngine {
     }
 
     return cleanList;
+  }
+
+  /// Extracts valid heartbeat (`HBD`) points for stop/parking markers on the map.
+  List<TrackPoint> heartbeatPoints(List<TrackPoint> rawPoints) {
+    return rawPoints
+        .where((p) => p.isHeartbeat && _isValidSinglePoint(p))
+        .toList();
   }
 
   /// Converts raw track points into a clean, continuous `List<LatLng>` for PolylineLayer rendering.

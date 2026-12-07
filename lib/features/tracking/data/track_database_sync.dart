@@ -666,6 +666,7 @@ extension TrackDatabaseSyncOps on TrackDatabase {
               'latitude': lat,
               'longitude': lon,
               'altitude': alt,
+              'event_type': 'FRI',
               'timestamp': baseTime.add(Duration(seconds: i)).toIso8601String(),
               'updated_at': updatedAt,
               'sync_status': 'synced',

@@ -107,6 +107,12 @@ class GpsKalmanFilter {
     _lastTimestamp = null;
   }
 
+  /// Zeroes velocity on both axes without discarding the current position state.
+  void resetVelocity() {
+    _east?.vel = 0.0;
+    _north?.vel = 0.0;
+  }
+
   void setState(double lat, double lng, double accuracy, DateTime timestamp) {
     final acc = accuracy > 0 ? accuracy : 5.0;
     _refLat = lat;

@@ -39,7 +39,7 @@ class KMLExporter {
     buffer.writeln('    </Style>');
 
     final split = TrackSegmenter.split(
-      points.where((p) => p.isValidCoordinate && !p.isOutlier).toList(),
+      points.where((p) => p.isValidCoordinate && !p.isOutlier && !p.isHeartbeat).toList(),
       events: events,
     );
     final parts = split.segments.where((s) => s.length >= 2).toList();

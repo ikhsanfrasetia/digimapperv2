@@ -93,7 +93,7 @@ class TrackDatabase {
     await TrackDatabaseV14Migration.backupPreV14IfNeeded(path);
     return await openDatabase(
       path,
-      version: 15,
+      version: 16,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
       onConfigure: (db) async {
@@ -122,9 +122,14 @@ class TrackDatabase {
         track_id INTEGER NOT NULL,
         latitude REAL NOT NULL,
         longitude REAL NOT NULL,
+        raw_latitude REAL,
+        raw_longitude REAL,
         altitude REAL,
         accuracy REAL,
         speed REAL,
+        heading REAL,
+        is_outlier INTEGER DEFAULT 0,
+        event_type TEXT DEFAULT 'FRI',
         timestamp TEXT NOT NULL,
         FOREIGN KEY (track_id) REFERENCES tracks (id) ON DELETE CASCADE
       )
@@ -193,6 +198,9 @@ class TrackDatabase {
     }
     if (oldVersion < 15) {
       await TrackDatabaseV14Migration.apply(db);
+    }
+    if (oldVersion < 16) {
+      await _upgradeToV16(db);
     }
   }
 
@@ -536,6 +544,31 @@ class TrackDatabase {
     await addAttributesJsonColumn('areas');
   }
 
+  /// v16: Telematics event type (`IGN_ON`, `FRI`, `HBD`), heading, outlier flag,
+  /// and raw GPS coordinates on `track_points`.
+  Future<void> _upgradeToV16(Database db) async {
+    final tableCheck = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='track_points'",
+    );
+    if (tableCheck.isEmpty) return;
+
+    final tableInfo = await db.rawQuery('PRAGMA table_info(track_points)');
+    final colNames = tableInfo.map((c) => c['name']?.toString() ?? '').toSet();
+
+    Future<void> addCol(String name, String definition) async {
+      if (!colNames.contains(name)) {
+        await db.execute('ALTER TABLE track_points ADD COLUMN $name $definition');
+        colNames.add(name);
+      }
+    }
+
+    await addCol('event_type', "TEXT DEFAULT 'FRI'");
+    await addCol('heading', 'REAL');
+    await addCol('is_outlier', 'INTEGER DEFAULT 0');
+    await addCol('raw_latitude', 'REAL');
+    await addCol('raw_longitude', 'REAL');
+  }
+
   // ==================== TRACK OPERATIONS ====================
 
   Future<int> insertTrack(Track track) async {
@@ -600,8 +633,103 @@ class TrackDatabase {
     return count;
   }
 
+  Future<bool> _tryUpdateLastHeartbeat(
+    DatabaseExecutor db,
+    TrackPoint point,
+    int trackId,
+  ) async {
+    if (point.eventType != 'HBD') return false;
+    final lastRows = await db.query(
+      'track_points',
+      columns: ['id', 'event_type', 'sync_status'],
+      where: 'track_id = ? AND deleted_at IS NULL',
+      whereArgs: [trackId],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    if (lastRows.isEmpty) return false;
+
+    final last = lastRows.first;
+    final lastEventType = last['event_type']?.toString();
+    final lastSyncStatus = last['sync_status']?.toString();
+    final isUnsynced = lastSyncStatus == null ||
+        lastSyncStatus == 'pending' ||
+        lastSyncStatus == '0';
+    if (lastEventType == 'HBD' && isUnsynced) {
+      final tsIso = point.timestamp.toIso8601String();
+      await db.update(
+        'track_points',
+        {
+          'timestamp': tsIso,
+          'updated_at': tsIso,
+        },
+        where: 'id = ?',
+        whereArgs: [last['id']],
+      );
+      return true;
+    }
+    return false;
+  }
+
+  /// Persists an `HBD` heartbeat point with anti-bloat protection:
+  /// updates the latest row in-place if it is already an unsynced `HBD` row.
+  /// Returns `true` if a new row was inserted, `false` if updated in-place.
+  Future<bool> recordHeartbeatPoint(TrackPoint point, int trackId) async {
+    final db = await instance.database;
+    return await db.transaction((txn) async {
+      final updated = await _tryUpdateLastHeartbeat(txn, point, trackId);
+      if (updated) return false;
+      final trackUuidRows = await txn.query(
+        'tracks',
+        columns: ['uuid'],
+        where: 'id = ?',
+        whereArgs: [trackId],
+        limit: 1,
+      );
+      final trackUuid =
+          trackUuidRows.isNotEmpty ? trackUuidRows.first['uuid']?.toString() : null;
+      final map = point.toMap(trackId)
+        ..['uuid'] = DeviceIdentityService.generateUuidV4()
+        ..['track_uuid'] = trackUuid
+        ..['updated_at'] = point.timestamp.toIso8601String()
+        ..['sync_status'] = 'pending';
+      await txn.insert('track_points', map);
+      return true;
+    });
+  }
+
   Future<int> insertPoint(TrackPoint point, int trackId) async {
     final db = await instance.database;
+    if (point.eventType == 'HBD') {
+      final insertedId = await db.transaction((txn) async {
+        final lastRows = await txn.query(
+          'track_points',
+          columns: ['id', 'event_type', 'sync_status'],
+          where: 'track_id = ? AND deleted_at IS NULL',
+          whereArgs: [trackId],
+          orderBy: 'id DESC',
+          limit: 1,
+        );
+        if (lastRows.isNotEmpty) {
+          final last = lastRows.first;
+          final lastSync = last['sync_status']?.toString();
+          final isUnsynced =
+              lastSync == null || lastSync == 'pending' || lastSync == '0';
+          if (last['event_type']?.toString() == 'HBD' && isUnsynced) {
+            final tsIso = point.timestamp.toIso8601String();
+            await txn.update(
+              'track_points',
+              {'timestamp': tsIso, 'updated_at': tsIso},
+              where: 'id = ?',
+              whereArgs: [last['id']],
+            );
+            return last['id'] as int;
+          }
+        }
+        return null;
+      });
+      if (insertedId != null) return insertedId;
+    }
     final trackUuid = await _uuidForId(db, 'tracks', trackId);
     final map = point.toMap(trackId)
       ..['uuid'] = DeviceIdentityService.generateUuidV4()
@@ -615,16 +743,34 @@ class TrackDatabase {
     if (points.isEmpty) return;
     final db = await instance.database;
     final trackUuid = await _uuidForId(db, 'tracks', trackId);
-    final batch = db.batch();
-    for (final point in points) {
-      final map = point.toMap(trackId)
-        ..['uuid'] = DeviceIdentityService.generateUuidV4()
-        ..['track_uuid'] = trackUuid
-        ..['updated_at'] = point.timestamp.toIso8601String()
-        ..['sync_status'] = 'pending';
-      batch.insert('track_points', map);
+    final hasHeartbeat = points.any((p) => p.eventType == 'HBD');
+    if (!hasHeartbeat) {
+      final batch = db.batch();
+      for (final point in points) {
+        final map = point.toMap(trackId)
+          ..['uuid'] = DeviceIdentityService.generateUuidV4()
+          ..['track_uuid'] = trackUuid
+          ..['updated_at'] = point.timestamp.toIso8601String()
+          ..['sync_status'] = 'pending';
+        batch.insert('track_points', map);
+      }
+      await batch.commit(noResult: true);
+      return;
     }
-    await batch.commit(noResult: true);
+
+    await db.transaction((txn) async {
+      for (final point in points) {
+        if (await _tryUpdateLastHeartbeat(txn, point, trackId)) {
+          continue;
+        }
+        final map = point.toMap(trackId)
+          ..['uuid'] = DeviceIdentityService.generateUuidV4()
+          ..['track_uuid'] = trackUuid
+          ..['updated_at'] = point.timestamp.toIso8601String()
+          ..['sync_status'] = 'pending';
+        await txn.insert('track_points', map);
+      }
+    });
   }
 
   Future<List<Track>> getAllTracks() async {

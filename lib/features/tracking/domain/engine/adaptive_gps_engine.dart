@@ -126,6 +126,7 @@ class AdaptiveGpsEngine {
     _lastRecordedLng = null;
     _lastRecordedTime = null;
     _totalDistance = 0.0;
+    _qualityFilter.reset();
     _outlierDetector.reset();
     _kalmanFilter.reset();
     _turnDetector.reset();
@@ -133,6 +134,7 @@ class AdaptiveGpsEngine {
 
   void onPause() {
     // Flush / reset Kalman internal temporal delta to avoid coordinate jumps upon resume
+    _qualityFilter.reset();
     _kalmanFilter.reset();
     _outlierDetector.reset();
     _turnDetector.reset();
@@ -143,9 +145,23 @@ class AdaptiveGpsEngine {
     _lastTimestamp = null;
   }
 
-  GpsProcessResult processPosition(Position rawPosition) {
+  void resetVelocity() {
+    _kalmanFilter.resetVelocity();
+  }
+
+  GpsProcessResult processPosition(
+    Position rawPosition, {
+    DateTime? now,
+    bool isConfirmedStationary = false,
+    bool forceRecord = false,
+  }) {
     // 1. Quality Filter check
-    final qualityCheck = _qualityFilter.validate(rawPosition, lastTimestamp: _lastTimestamp);
+    final qualityCheck = _qualityFilter.validate(
+      rawPosition,
+      lastTimestamp: _lastTimestamp,
+      now: now,
+      isConfirmedStationary: isConfirmedStationary,
+    );
     if (!qualityCheck.isValid) {
       if (profile.enableDiagnosticsLogging) {
         debugPrint('[GNSS ENGINE] Quality Filter Rejected: ${qualityCheck.rejectionReason}');
@@ -170,7 +186,40 @@ class AdaptiveGpsEngine {
 
     _lastTimestamp = rawPosition.timestamp;
 
-    // 3. Turn Detection
+    // 3. If confirmed stationary (Location Pinning), zero Kalman velocity and
+    // suppress route point recording & odometer distance accumulation.
+    if (isConfirmedStationary) {
+      _kalmanFilter.resetVelocity();
+      final pinned = _kalmanFilter.process(
+        rawLat: rawPosition.latitude,
+        rawLng: rawPosition.longitude,
+        accuracy: rawPosition.accuracy,
+        timestamp: rawPosition.timestamp,
+        speed: 0.0,
+        heading: rawPosition.heading,
+        isTurnActive: false,
+      );
+      _kalmanFilter.resetVelocity();
+      return GpsProcessResult(
+        isAccepted: true,
+        isOutlier: false,
+        shouldRecordPoint: false,
+        mode: SamplingMode.stationary,
+        rawLatitude: rawPosition.latitude,
+        rawLongitude: rawPosition.longitude,
+        filteredLatitude: pinned.latitude,
+        filteredLongitude: pinned.longitude,
+        altitude: rawPosition.altitude,
+        accuracy: pinned.estimatedAccuracy,
+        rawAccuracy: rawPosition.accuracy,
+        speed: 0.0,
+        heading: rawPosition.heading,
+        timestamp: rawPosition.timestamp,
+        distanceDelta: 0.0,
+      );
+    }
+
+    // 4. Turn Detection
     final isTurn = _turnDetector.processPoint(
       lat: rawPosition.latitude,
       lng: rawPosition.longitude,
@@ -226,43 +275,50 @@ class AdaptiveGpsEngine {
       switch (mode) {
         case SamplingMode.stationary:
           // In stationary mode, only record if displacement is meaningful and interval expired
-          if (distanceDelta >= profile.stationaryDistanceThreshold &&
-              timeSinceLastRecord >= profile.stationaryInterval) {
+          if (forceRecord ||
+              (distanceDelta >= profile.stationaryDistanceThreshold &&
+                  timeSinceLastRecord >= profile.stationaryInterval)) {
             shouldRecord = true;
           }
           break;
 
         case SamplingMode.turnDetected:
           // In turn mode, record with high resolution to capture curve geometry
-          if (distanceDelta >= 1.0 || timeSinceLastRecord >= profile.turnInterval) {
+          if (forceRecord ||
+              distanceDelta >= 1.0 ||
+              timeSinceLastRecord >= profile.turnInterval) {
             shouldRecord = true;
           }
           break;
 
         case SamplingMode.slowMovement:
-          if (distanceDelta >= profile.distanceThreshold ||
+          if (forceRecord ||
+              distanceDelta >= profile.distanceThreshold ||
               timeSinceLastRecord >= profile.slowMovementInterval) {
             shouldRecord = true;
           }
           break;
 
         case SamplingMode.normalMovement:
-          if (distanceDelta >= profile.distanceThreshold ||
+          if (forceRecord ||
+              distanceDelta >= profile.distanceThreshold ||
               timeSinceLastRecord >= profile.normalMovementInterval) {
             shouldRecord = true;
           }
           break;
 
         case SamplingMode.highSpeed:
-          if (distanceDelta >= (profile.distanceThreshold * 2.0) ||
+          if (forceRecord ||
+              distanceDelta >= (profile.distanceThreshold * 2.0) ||
               timeSinceLastRecord >= profile.highSpeedInterval) {
             shouldRecord = true;
           }
           break;
 
         case SamplingMode.poorGps:
-          if (distanceDelta >= (profile.distanceThreshold * 1.5) &&
-              timeSinceLastRecord >= profile.normalMovementInterval) {
+          if (forceRecord ||
+              (distanceDelta >= (profile.distanceThreshold * 1.5) &&
+                  timeSinceLastRecord >= profile.normalMovementInterval)) {
             shouldRecord = true;
           }
           break;

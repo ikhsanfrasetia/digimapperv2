@@ -134,6 +134,7 @@ class TrackPoint {
   final double? heading;
   final bool isFiltered;
   final bool isOutlier;
+  final String eventType;
   final DateTime timestamp;
 
   TrackPoint({
@@ -149,6 +150,7 @@ class TrackPoint {
     this.heading,
     this.isFiltered = true,
     this.isOutlier = false,
+    this.eventType = 'FRI',
     required this.timestamp,
   });
 
@@ -156,6 +158,8 @@ class TrackPoint {
   static const double lowQualityAccuracy = 35.0;
 
   bool get isLowQuality => accuracy != null && accuracy! > lowQualityAccuracy;
+
+  bool get isHeartbeat => eventType == 'HBD';
 
   bool get isValidCoordinate {
     return !latitude.isNaN &&
@@ -166,15 +170,54 @@ class TrackPoint {
         longitude <= 180.0;
   }
 
+  TrackPoint copyWith({
+    int? id,
+    int? trackId,
+    double? latitude,
+    double? longitude,
+    double? rawLatitude,
+    double? rawLongitude,
+    double? altitude,
+    double? accuracy,
+    double? speed,
+    double? heading,
+    bool? isFiltered,
+    bool? isOutlier,
+    String? eventType,
+    DateTime? timestamp,
+  }) {
+    return TrackPoint(
+      id: id ?? this.id,
+      trackId: trackId ?? this.trackId,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      rawLatitude: rawLatitude ?? this.rawLatitude,
+      rawLongitude: rawLongitude ?? this.rawLongitude,
+      altitude: altitude ?? this.altitude,
+      accuracy: accuracy ?? this.accuracy,
+      speed: speed ?? this.speed,
+      heading: heading ?? this.heading,
+      isFiltered: isFiltered ?? this.isFiltered,
+      isOutlier: isOutlier ?? this.isOutlier,
+      eventType: eventType ?? this.eventType,
+      timestamp: timestamp ?? this.timestamp,
+    );
+  }
+
   Map<String, dynamic> toMap(int trackId) {
     return {
       'id': id,
       'track_id': trackId,
       'latitude': latitude,
       'longitude': longitude,
+      'raw_latitude': rawLatitude,
+      'raw_longitude': rawLongitude,
       'altitude': altitude,
       'accuracy': accuracy,
       'speed': speed,
+      'heading': heading,
+      'is_outlier': isOutlier ? 1 : 0,
+      'event_type': eventType,
       'timestamp': timestamp.toIso8601String(),
     };
   }
@@ -193,6 +236,7 @@ class TrackPoint {
       heading: (map['heading'] as num?)?.toDouble(),
       isFiltered: map['is_filtered'] == null || map['is_filtered'] == 1,
       isOutlier: (map['is_outlier'] ?? 0) == 1,
+      eventType: (map['event_type'] as String?) ?? 'FRI',
       timestamp: DateTime.parse(map['timestamp']),
     );
   }

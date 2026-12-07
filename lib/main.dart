@@ -11,6 +11,7 @@ import 'features/settings/presentation/screens/settings_screen.dart';
 import 'features/auth/domain/services/device_identity_service.dart';
 import 'features/splash/presentation/screens/splash_screen.dart';
 import 'features/auth/presentation/widgets/trial_access_boundary.dart';
+import 'features/tracking/domain/providers/tracking_providers.dart';
 import 'features/tracking/domain/services/background_tracking_service.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -169,6 +170,9 @@ class _MainScreenState extends ConsumerState<MainScreen>
 
   void _onItemTapped(int index) {
     ref.read(navigationTabIndexProvider.notifier).state = index;
+    if (index == 1) {
+      ref.invalidate(tracksProvider);
+    }
   }
 
   @override

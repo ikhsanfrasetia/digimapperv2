@@ -76,6 +76,63 @@ void main() {
       final supersonic = createPos(latitude: 3.59, longitude: 98.67, speed: 200.0); // 720 km/h
       expect(filter.validate(supersonic).isValid, isFalse);
     });
+
+    test('Rejects stale GPS fix older than 10 seconds', () {
+      final now = DateTime(2026, 9, 24, 10, 0, 20);
+      final stalePos = createPos(
+        latitude: 3.59,
+        longitude: 98.67,
+        accuracy: 5.0,
+        timestamp: now.subtract(const Duration(seconds: 11)),
+      );
+      final result = filter.validate(stalePos, now: now);
+      expect(result.isValid, isFalse);
+      expect(result.rejectionReason, contains('Stale GPS fix'));
+    });
+
+    test('Relaxes accuracy limit to 45m after 15s without valid fix even at speed 0', () {
+      final localFilter = GpsQualityFilter(profile: const TrackingProfile());
+      final t0 = DateTime(2026, 9, 24, 10, 0, 0);
+
+      final initialValid = createPos(
+        latitude: 3.59,
+        longitude: 98.67,
+        accuracy: 10.0,
+        speed: 0.0,
+        timestamp: t0,
+      );
+      expect(localFilter.validate(initialValid, now: t0).isValid, isTrue);
+
+      // At +10s (< 15s), 40m accuracy is still rejected against 30m hard limit.
+      final t10 = t0.add(const Duration(seconds: 10));
+      expect(
+        localFilter.validate(
+          createPos(latitude: 3.59, longitude: 98.67, accuracy: 40.0, speed: 0.0, timestamp: t10),
+          now: t10,
+        ).isValid,
+        isFalse,
+      );
+
+      // At +15s with speed == 0.0 (not confirmed stationary), canopy grace (45m) allows 40m fix.
+      final t15 = t0.add(const Duration(seconds: 15));
+      expect(
+        localFilter.validate(
+          createPos(latitude: 3.59, longitude: 98.67, accuracy: 40.0, speed: 0.0, timestamp: t15),
+          now: t15,
+        ).isValid,
+        isTrue,
+      );
+
+      // Immediately after a fix passes, hard limit resets to 30m.
+      final t16 = t0.add(const Duration(seconds: 16));
+      expect(
+        localFilter.validate(
+          createPos(latitude: 3.59, longitude: 98.67, accuracy: 40.0, speed: 0.0, timestamp: t16),
+          now: t16,
+        ).isValid,
+        isFalse,
+      );
+    });
   });
 
   group('PHASE 4 — Test B: Outlier & Suspicious Jump Detection', () {
@@ -176,24 +233,31 @@ void main() {
       final t0 = DateTime(2026, 9, 24, 10, 0, 0);
 
       // Point 1: First point is recorded
-      final r1 = engine.processPosition(createPos(
-        latitude: 3.590000,
-        longitude: 98.670000,
-        speed: 0.0,
-        timestamp: t0,
-      ));
+      final r1 = engine.processPosition(
+        createPos(
+          latitude: 3.590000,
+          longitude: 98.670000,
+          speed: 0.0,
+          timestamp: t0,
+        ),
+        now: t0,
+      );
       expect(r1.shouldRecordPoint, isTrue);
       expect(r1.mode, SamplingMode.stationary);
 
       // Feed 4 consecutive stationary points within 1 second each with 0.3m noise
       int recordedCount = 0;
       for (int i = 1; i <= 4; i++) {
-        final r = engine.processPosition(createPos(
-          latitude: 3.590000 + (i * 0.000001), // ~0.1m displacement
-          longitude: 98.670000,
-          speed: 0.0,
-          timestamp: t0.add(Duration(seconds: i)),
-        ));
+        final ti = t0.add(Duration(seconds: i));
+        final r = engine.processPosition(
+          createPos(
+            latitude: 3.590000 + (i * 0.000001), // ~0.1m displacement
+            longitude: 98.670000,
+            speed: 0.0,
+            timestamp: ti,
+          ),
+          now: ti,
+        );
         expect(r.mode, SamplingMode.stationary);
         if (r.shouldRecordPoint) recordedCount++;
       }
@@ -207,21 +271,28 @@ void main() {
       final t0 = DateTime(2026, 9, 24, 10, 0, 0);
 
       // 1. Slow walk (1.0 m/s)
-      final rSlow = engine.processPosition(createPos(
-        latitude: 3.5900,
-        longitude: 98.6700,
-        speed: 1.0,
-        timestamp: t0,
-      ));
+      final rSlow = engine.processPosition(
+        createPos(
+          latitude: 3.5900,
+          longitude: 98.6700,
+          speed: 1.0,
+          timestamp: t0,
+        ),
+        now: t0,
+      );
       expect(rSlow.mode, SamplingMode.slowMovement);
 
       // 2. High speed vehicle (15 m/s = 54 km/h)
-      final rHigh = engine.processPosition(createPos(
-        latitude: 3.5910,
-        longitude: 98.6700,
-        speed: 15.0,
-        timestamp: t0.add(const Duration(seconds: 3)),
-      ));
+      final tHigh = t0.add(const Duration(seconds: 3));
+      final rHigh = engine.processPosition(
+        createPos(
+          latitude: 3.5910,
+          longitude: 98.6700,
+          speed: 15.0,
+          timestamp: tHigh,
+        ),
+        now: tHigh,
+      );
       expect(rHigh.mode, SamplingMode.highSpeed);
     });
   });
@@ -232,7 +303,10 @@ void main() {
       final t0 = DateTime(2026, 9, 24, 10, 0, 0);
 
       // Record Point 1
-      engine.processPosition(createPos(latitude: 3.5900, longitude: 98.6700, speed: 1.2, timestamp: t0));
+      engine.processPosition(
+        createPos(latitude: 3.5900, longitude: 98.6700, speed: 1.2, timestamp: t0),
+        now: t0,
+      );
 
       // Pause for 15 minutes
       engine.onPause();
@@ -242,12 +316,15 @@ void main() {
       final t1 = t0.add(const Duration(minutes: 15));
 
       // First point after resume
-      final rResume = engine.processPosition(createPos(
-        latitude: 3.5905,
-        longitude: 98.6700,
-        speed: 1.2,
-        timestamp: t1,
-      ));
+      final rResume = engine.processPosition(
+        createPos(
+          latitude: 3.5905,
+          longitude: 98.6700,
+          speed: 1.2,
+          timestamp: t1,
+        ),
+        now: t1,
+      );
 
       expect(rResume.isAccepted, isTrue);
       expect(rResume.isOutlier, isFalse);

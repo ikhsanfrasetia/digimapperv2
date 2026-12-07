@@ -13,16 +13,48 @@ class QualityFilterResult {
 }
 
 class GpsQualityFilter {
-  /// Fixes worse than this are unusable and dropped. Fixes between the
-  /// profile's maxAcceptedAccuracy and this are kept but marked as low
-  /// quality (typical under palm/rubber canopy), so the trail is not lost.
-  static const double hardRejectAccuracy = 100.0;
+  /// Default maximum horizontal accuracy (meters) for accepting a fix.
+  static const double hardRejectAccuracy = 30.0;
+
+  /// Relaxed accuracy limit (meters) used temporarily under dense canopy
+  /// when the user is moving and no valid fix has passed for >= 15 seconds.
+  static const double canopyGraceAccuracy = 45.0;
+
+  /// Duration without a valid fix before canopy grace period activates.
+  static const Duration canopyGraceDuration = Duration(seconds: 15);
+
+  /// Maximum allowed age of a GPS fix compared to current wall-clock time.
+  static const int maxFixAgeSeconds = 10;
 
   final TrackingProfile profile;
+  DateTime? _lastValidFixTime;
 
   GpsQualityFilter({required this.profile});
 
-  QualityFilterResult validate(Position position, {DateTime? lastTimestamp}) {
+  /// Resets internal state (e.g. when starting a new track or pausing).
+  void reset() {
+    _lastValidFixTime = null;
+  }
+
+  /// Current effective accuracy limit based on dynamic canopy grace state.
+  double effectiveHardRejectAccuracy(
+    DateTime timestamp, {
+    bool isConfirmedStationary = false,
+  }) {
+    if (!isConfirmedStationary &&
+        _lastValidFixTime != null &&
+        timestamp.difference(_lastValidFixTime!) >= canopyGraceDuration) {
+      return canopyGraceAccuracy;
+    }
+    return hardRejectAccuracy;
+  }
+
+  QualityFilterResult validate(
+    Position position, {
+    DateTime? lastTimestamp,
+    DateTime? now,
+    bool isConfirmedStationary = false,
+  }) {
     // 1. Latitude & Longitude validity check
     if (position.latitude.isNaN ||
         position.longitude.isNaN ||
@@ -39,19 +71,16 @@ class GpsQualityFilter {
       return QualityFilterResult.invalid('Longitude ${position.longitude} out of range [-180, 180]');
     }
 
-    // 2. Accuracy check
-    if (position.accuracy.isNaN || position.accuracy.isInfinite || position.accuracy <= 0) {
-      return QualityFilterResult.invalid('Invalid accuracy value: ${position.accuracy}');
-    }
-
-    if (position.accuracy > hardRejectAccuracy) {
-      return QualityFilterResult.invalid('Accuracy ${position.accuracy}m exceeds hard limit ${hardRejectAccuracy}m');
-    }
-
-    // 3. Timestamp check
-    final now = DateTime.now();
-    if (position.timestamp.isAfter(now.add(const Duration(minutes: 5)))) {
+    // 2. Timestamp & stale fix check
+    final currentNow = now ?? DateTime.now();
+    if (position.timestamp.isAfter(currentNow.add(const Duration(minutes: 5)))) {
       return const QualityFilterResult.invalid('Timestamp is from the future');
+    }
+
+    if (currentNow.difference(position.timestamp).inSeconds > maxFixAgeSeconds) {
+      return QualityFilterResult.invalid(
+        'Stale GPS fix: age ${currentNow.difference(position.timestamp).inSeconds}s exceeds ${maxFixAgeSeconds}s',
+      );
     }
 
     if (lastTimestamp != null) {
@@ -61,7 +90,7 @@ class GpsQualityFilter {
       }
     }
 
-    // 4. Speed sanity check
+    // 3. Speed sanity check
     if (position.speed.isNaN || position.speed < 0) {
       return QualityFilterResult.invalid('Speed is negative or NaN: ${position.speed}');
     }
@@ -69,6 +98,25 @@ class GpsQualityFilter {
     if (position.speed > profile.maxSpeedMps) {
       return QualityFilterResult.invalid('Speed ${position.speed} m/s exceeds max sanity limit ${profile.maxSpeedMps} m/s');
     }
+
+    // 4. Accuracy check with dynamic canopy grace period
+    if (position.accuracy.isNaN || position.accuracy.isInfinite || position.accuracy <= 0) {
+      return QualityFilterResult.invalid('Invalid accuracy value: ${position.accuracy}');
+    }
+
+    final accuracyLimit = effectiveHardRejectAccuracy(
+      position.timestamp,
+      isConfirmedStationary: isConfirmedStationary,
+    );
+
+    if (position.accuracy > accuracyLimit) {
+      return QualityFilterResult.invalid(
+        'Accuracy ${position.accuracy}m exceeds hard limit ${accuracyLimit}m',
+      );
+    }
+
+    // Fix accepted: record timestamp so accuracy limit immediately returns to 30.0m.
+    _lastValidFixTime = position.timestamp;
 
     return const QualityFilterResult.valid();
   }

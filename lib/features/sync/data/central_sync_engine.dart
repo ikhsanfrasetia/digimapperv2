@@ -331,6 +331,15 @@ class CentralSyncEngine {
             'points_timestamps': points
                 .map((pt) => pt.timestamp.toIso8601String())
                 .toList(),
+            'points_metadata': points
+                .map(
+                  (pt) => {
+                    'timestamp': pt.timestamp.toIso8601String(),
+                    'event_type': pt.eventType,
+                    if (pt.heading != null) 'heading': pt.heading,
+                  },
+                )
+                .toList(),
           },
           'started_at': track.startTime.toIso8601String(),
           'ended_at': track.endTime?.toIso8601String(),

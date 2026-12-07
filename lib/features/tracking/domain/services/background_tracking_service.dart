@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_activity_recognition/flutter_activity_recognition.dart' as ar;
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
@@ -11,6 +12,7 @@ import '../../data/track_database.dart';
 import '../../../../core/services/user_storage.dart';
 import '../models/track.dart';
 import '../engine/adaptive_gps_engine.dart';
+import '../engine/telematics_state_machine.dart';
 import '../engine/tracking_profile.dart';
 import '../../../projects/domain/models/project.dart';
 
@@ -62,6 +64,7 @@ class BackgroundTrackingService {
   static const String channelName = 'DigiMapper Tracking';
   static const String checkpointKey = 'active_tracking_session_checkpoint';
   static const String trialDeadlineKey = 'trial_tracking_deadline_ms';
+  static const String hasActivityPermissionKey = 'tracking_has_activity_permission';
 
   static Future<void> setTrialDeadline(DateTime? deadline) async {
     if (!Platform.isAndroid && !Platform.isIOS) return;
@@ -119,9 +122,11 @@ class BackgroundTrackingService {
   static Future<bool> startTrack({
     required String name,
     String? projectId,
+    bool hasActivityPermission = false,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
+    await prefs.setBool(hasActivityPermissionKey, hasActivityPermission);
     final deadline = prefs.getInt(trialDeadlineKey);
     if (deadline != null && DateTime.now().millisecondsSinceEpoch >= deadline) {
       return false;
@@ -153,6 +158,7 @@ class BackgroundTrackingService {
         'name': name,
         'project_id': projectId,
         'trial_deadline_ms': deadline,
+        'has_activity_permission': hasActivityPermission,
       });
     }
     return isRunning;
@@ -236,6 +242,7 @@ void onStart(ServiceInstance service) async {
   final AdaptiveGpsEngine adaptiveEngine = AdaptiveGpsEngine(
     profile: const TrackingProfile(),
   );
+  final TelematicsStateMachine telematics = TelematicsStateMachine();
 
   final List<TrackPoint> pointBuffer = [];
   const int maxBufferPoints = 20;
@@ -259,7 +266,9 @@ void onStart(ServiceInstance service) async {
   }
 
   StreamSubscription<Position>? positionSubscription;
+  StreamSubscription<ar.Activity>? activitySubscription;
   Timer? tickerTimer;
+  Timer? hbdTimer;
 
   int currentDistanceFilter = 0;
   GpsPowerMode currentPowerMode = GpsPowerMode.moving;
@@ -271,6 +280,7 @@ void onStart(ServiceInstance service) async {
   DateTime? lastRestartAttemptTime;
   const Duration watchdogCheckInterval = Duration(seconds: 5);
   const Duration watchdogTimeout = Duration(seconds: 20);
+  const Duration stationaryWatchdogTimeout = Duration(seconds: 45);
   const Duration minRestartInterval = Duration(seconds: 5);
 
   // Fallback location source: when two stream restarts in a row bring no fix,
@@ -281,6 +291,12 @@ void onStart(ServiceInstance service) async {
   late final void Function() startGpsStream;
   late final void Function(String reason) recoverGpsStream;
   late final void Function(GpsPowerMode newMode) setGpsPowerMode;
+  late final void Function() startHbdTimer;
+  late final void Function() stopHbdTimer;
+  late final void Function() enterConfirmedStationary;
+  late final void Function() exitConfirmedStationary;
+  late final void Function() startActivityStream;
+  late final void Function() stopActivityStream;
 
   // Helper: Serialize TrackPoint for checkpoint JSON
   Map<String, dynamic> pointToCheckpointMap(TrackPoint p, int trackId) {
@@ -296,6 +312,7 @@ void onStart(ServiceInstance service) async {
       'heading': p.heading,
       'is_filtered': p.isFiltered ? 1 : 0,
       'is_outlier': p.isOutlier ? 1 : 0,
+      'event_type': p.eventType,
       'timestamp': p.timestamp.toIso8601String(),
     };
   }
@@ -317,6 +334,7 @@ void onStart(ServiceInstance service) async {
       heading: (m['heading'] as num?)?.toDouble(),
       isFiltered: m['is_filtered'] == null || m['is_filtered'] == 1,
       isOutlier: (m['is_outlier'] ?? 0) == 1,
+      eventType: (m['event_type'] as String?) ?? 'FRI',
       timestamp: DateTime.parse(m['timestamp'] as String),
     );
   }
@@ -345,6 +363,7 @@ void onStart(ServiceInstance service) async {
         'total_distance': totalDistance,
         'total_points_count': totalPointsCount,
         'power_mode': currentPowerMode.name,
+        'has_activity_permission': telematics.hasActivityPermission,
         'updated_at': DateTime.now().toIso8601String(),
         'pending_points': pointsList,
       };
@@ -461,12 +480,15 @@ void onStart(ServiceInstance service) async {
     watchdogTimer = Timer.periodic(watchdogCheckInterval, (_) {
       if (status != TrackingStatus.recording || currentTrackId == null) return;
       if (lastFixReceivedTime != null) {
+        final effectiveTimeout = currentPowerMode == GpsPowerMode.stationary
+            ? stationaryWatchdogTimeout
+            : watchdogTimeout;
         final timeSinceLastFix = DateTime.now().difference(
           lastFixReceivedTime!,
         );
-        if (timeSinceLastFix >= watchdogTimeout) {
+        if (timeSinceLastFix >= effectiveTimeout) {
           debugPrint(
-            '[GPS WATCHDOG] Stalled: no GPS fix for ${timeSinceLastFix.inSeconds}s (>= 20s). Triggering recovery...',
+            '[GPS WATCHDOG] Stalled: no GPS fix for ${timeSinceLastFix.inSeconds}s (>= ${effectiveTimeout.inSeconds}s). Triggering recovery...',
           );
           stalledRecoveries++;
           if (stalledRecoveries >= 2) {
@@ -490,13 +512,121 @@ void onStart(ServiceInstance service) async {
     lastFixReceivedTime = null;
   }
 
+  stopHbdTimer = () {
+    hbdTimer?.cancel();
+    hbdTimer = null;
+  };
+
+  startHbdTimer = () {
+    stopHbdTimer();
+    hbdTimer = Timer.periodic(TelematicsStateMachine.heartbeatInterval, (_) async {
+      if (status != TrackingStatus.recording ||
+          currentTrackId == null ||
+          !telematics.isConfirmedStationary) {
+        return;
+      }
+      final hbdPoint = telematics.buildHeartbeatPoint(trackId: currentTrackId!);
+      if (hbdPoint == null) return;
+      try {
+        await flushBuffer();
+        final inserted = await TrackDatabase.instance.recordHeartbeatPoint(
+          hbdPoint,
+          currentTrackId!,
+        );
+        if (inserted) {
+          totalPointsCount++;
+        }
+        await saveCheckpoint();
+        broadcastStats(mode: SamplingMode.stationary);
+      } catch (e) {
+        debugPrint('[HBD] Failed recording heartbeat point: $e');
+      }
+    });
+  };
+
+  enterConfirmedStationary = () {
+    if (status != TrackingStatus.recording || currentTrackId == null) return;
+    adaptiveEngine.resetVelocity();
+    lastSpeed = 0.0;
+    stationaryStartTime = DateTime.now();
+    setGpsPowerMode(GpsPowerMode.stationary);
+    startHbdTimer();
+    broadcastStats(mode: SamplingMode.stationary);
+  };
+
+  exitConfirmedStationary = () {
+    stopHbdTimer();
+    stationaryStartTime = null;
+    if (status == TrackingStatus.recording && currentTrackId != null) {
+      setGpsPowerMode(GpsPowerMode.moving);
+    }
+  };
+
+  stopActivityStream = () {
+    try {
+      activitySubscription?.cancel();
+    } catch (_) {}
+    activitySubscription = null;
+  };
+
+  startActivityStream = () {
+    stopActivityStream();
+    if (!telematics.hasActivityPermission) {
+      debugPrint(
+        '[ACTIVITY] Permission not granted; using GPS-based fallback detection.',
+      );
+      return;
+    }
+    try {
+      activitySubscription = ar.FlutterActivityRecognition.instance.activityStream
+          .listen(
+            (ar.Activity activity) {
+              if (status != TrackingStatus.recording || currentTrackId == null) {
+                return;
+              }
+              final transition = telematics.onActivity(
+                activity,
+                lastSpeedMps: lastSpeed,
+                lastRecordedPoint: lastRecordedPoint,
+              );
+              if (transition.enteredStationary) {
+                debugPrint(
+                  '[TELEMATICS] Confirmed STILL >= 15s -> entering Location Pinning & HBD mode.',
+                );
+                enterConfirmedStationary();
+              } else if (transition.exitedStationary) {
+                debugPrint(
+                  '[TELEMATICS] Activity ${activity.type.name} detected -> waking to IGN_ON / MOVING mode.',
+                );
+                exitConfirmedStationary();
+              }
+            },
+            onError: (err) {
+              debugPrint(
+                '[ACTIVITY] Stream error ($err). Falling back to GPS-based detection.',
+              );
+              telematics.hasActivityPermission = false;
+              telematics.reset(hasActivityPermission: false);
+              stopHbdTimer();
+              stopActivityStream();
+            },
+          );
+    } catch (e) {
+      debugPrint(
+        '[ACTIVITY] Failed to start activity stream ($e). Using GPS-based fallback.',
+      );
+      telematics.hasActivityPermission = false;
+      stopActivityStream();
+    }
+  };
+
   setGpsPowerMode = (GpsPowerMode newMode) {
     if (currentPowerMode == newMode) return;
     if (status != TrackingStatus.recording || currentTrackId == null) return;
 
     currentPowerMode = newMode;
     debugPrint(
-      '[GPS POWER MODE] Switched to: ${newMode == GpsPowerMode.moving ? "MOVING (1s)" : "STATIONARY (2s)"}',
+      '[GPS POWER MODE] Switched to: ${newMode == GpsPowerMode.moving ? "MOVING (1s)" : "STATIONARY (15s)"}',
     );
 
     // Recreate GPS stream with new intervalDuration
@@ -538,7 +668,7 @@ void onStart(ServiceInstance service) async {
     positionSubscription?.cancel();
     final Duration activeInterval = (currentPowerMode == GpsPowerMode.moving)
         ? const Duration(seconds: 1)
-        : const Duration(seconds: 2);
+        : const Duration(seconds: 15);
 
     debugPrint(
       '[GPS] stream started (Mode: ${currentPowerMode.name.toUpperCase()}, Interval: ${activeInterval.inSeconds}s, Source: ${useLocationManager ? "LocationManager" : "fused"}, distanceFilter: $currentDistanceFilter)',
@@ -566,8 +696,40 @@ void onStart(ServiceInstance service) async {
               '[GPS] lat: ${position.latitude}, lon: ${position.longitude}, acc: ${position.accuracy}, spd: ${position.speed}, time: ${position.timestamp}',
             );
 
+            // If confirmed stationary (Location Pinning), check GPS OR-wake condition first.
+            if (telematics.isConfirmedStationary) {
+              final pinnedCheck = adaptiveEngine.processPosition(
+                position,
+                isConfirmedStationary: true,
+              );
+              if (!pinnedCheck.isAccepted) {
+                debugPrint('[GPS] rejected while pinned: ${pinnedCheck.rejectionReason}');
+                return;
+              }
+              final wokeByGps = telematics.evaluateGpsWakeUp(
+                position,
+                isValidAndNotOutlier: true,
+              );
+              if (!wokeByGps) {
+                adaptiveEngine.resetVelocity();
+                lastAccuracy = pinnedCheck.accuracy;
+                lastSpeed = 0.0;
+                broadcastStats(mode: SamplingMode.stationary);
+                return;
+              }
+              debugPrint(
+                '[TELEMATICS] GPS moved > 12m (acc <= 20m) from pinned point -> waking to IGN_ON / MOVING mode.',
+              );
+              exitConfirmedStationary();
+            }
+
             // Process through Phase 4 High Accuracy GNSS & Adaptive Engine
-            final result = adaptiveEngine.processPosition(position);
+            final forceIgnOn = telematics.hasPendingIgnOn;
+            final result = adaptiveEngine.processPosition(
+              position,
+              isConfirmedStationary: false,
+              forceRecord: forceIgnOn,
+            );
 
             if (!result.isAccepted) {
               debugPrint('[GPS] rejected: ${result.rejectionReason}');
@@ -587,27 +749,8 @@ void onStart(ServiceInstance service) async {
               lastPositionTime = DateTime.now();
             }
 
-            // Adaptive GPS Request Interval evaluation (Phase 2)
-            final bool isStationaryCondition =
-                result.mode == SamplingMode.stationary ||
-                (result.speed < 0.5 && result.distanceDelta < 1.0);
-
-            if (isStationaryCondition) {
-              stationaryStartTime ??= DateTime.now();
-              if (currentPowerMode == GpsPowerMode.moving &&
-                  DateTime.now().difference(stationaryStartTime!) >=
-                      stationaryHoldThreshold) {
-                setGpsPowerMode(GpsPowerMode.stationary);
-              }
-            } else {
-              // Movement detected: immediately reset stationary timer and switch back to MOVING if in stationary mode
-              stationaryStartTime = null;
-              if (currentPowerMode == GpsPowerMode.stationary) {
-                setGpsPowerMode(GpsPowerMode.moving);
-              }
-            }
-
             if (result.shouldRecordPoint) {
+              final eventType = telematics.consumeRouteEventType();
               final point = TrackPoint(
                 trackId: currentTrackId,
                 latitude: result.filteredLatitude,
@@ -622,6 +765,7 @@ void onStart(ServiceInstance service) async {
                 heading: result.heading,
                 isFiltered: true,
                 isOutlier: false,
+                eventType: eventType,
                 timestamp: result.timestamp,
               );
 
@@ -630,7 +774,7 @@ void onStart(ServiceInstance service) async {
               totalPointsCount++;
 
               debugPrint(
-                '[TRACKPOINT] trackId: $currentTrackId, lat: ${result.filteredLatitude}, lon: ${result.filteredLongitude}, acc: ${result.accuracy}, recorded: true, pointCount: $totalPointsCount',
+                '[TRACKPOINT] trackId: $currentTrackId, event: $eventType, lat: ${result.filteredLatitude}, lon: ${result.filteredLongitude}, acc: ${result.accuracy}, recorded: true, pointCount: $totalPointsCount',
               );
 
               // Immediately update durable checkpoint with new pending point
@@ -646,6 +790,35 @@ void onStart(ServiceInstance service) async {
             } else {
               // Decimated / stationary point: broadcast stats without bloating DB
               broadcastStats(mode: result.mode);
+            }
+
+            // Check if activity STILL window reached 15s (or fallback GPS stationary).
+            if (telematics.checkStillHoldElapsed(
+              lastSpeedMps: result.speed,
+              lastRecordedPoint: lastRecordedPoint,
+            )) {
+              debugPrint(
+                '[TELEMATICS] STILL hold >= 15s elapsed -> entering Location Pinning & HBD mode.',
+              );
+              enterConfirmedStationary();
+            } else if (!telematics.hasActivityPermission) {
+              final bool isStationaryCondition =
+                  result.mode == SamplingMode.stationary ||
+                  (result.speed < 0.5 && result.distanceDelta < 1.0);
+
+              if (isStationaryCondition) {
+                stationaryStartTime ??= DateTime.now();
+                if (currentPowerMode == GpsPowerMode.moving &&
+                    DateTime.now().difference(stationaryStartTime!) >=
+                        stationaryHoldThreshold) {
+                  setGpsPowerMode(GpsPowerMode.stationary);
+                }
+              } else {
+                stationaryStartTime = null;
+                if (currentPowerMode == GpsPowerMode.stationary) {
+                  setGpsPowerMode(GpsPowerMode.moving);
+                }
+              }
             }
           },
           onError: (err) {
@@ -772,6 +945,10 @@ void onStart(ServiceInstance service) async {
       currentPowerMode =
           GpsPowerMode.moving; // Phase 2: initial mode on recovery = MOVING
       stationaryStartTime = null;
+      final bool recoveredActivityPerm =
+          cp['has_activity_permission'] == true ||
+          prefs.getBool(BackgroundTrackingService.hasActivityPermissionKey) == true;
+      telematics.reset(hasActivityPermission: recoveredActivityPerm);
 
       final TrackingStatus savedStatus =
           statusStr == TrackingStatus.recording.name
@@ -848,6 +1025,12 @@ void onStart(ServiceInstance service) async {
 
       if (status == TrackingStatus.recording) {
         lastResumeTime ??= DateTime.now();
+        if (lastRecordedPoint == null && currentTrackId != null) {
+          final dbPoints = await TrackDatabase.instance.getPointsForTrack(currentTrackId!);
+          if (dbPoints.isNotEmpty) {
+            lastRecordedPoint = dbPoints.last;
+          }
+        }
         await saveCheckpoint();
 
         debugPrint(
@@ -856,14 +1039,21 @@ void onStart(ServiceInstance service) async {
 
         // Start GPS Stream with high frequency (1s)
         startGpsStream();
+        startActivityStream();
 
-        // Start 20s GPS Watchdog
+        // Start GPS Watchdog
         startWatchdog();
 
-        // Start 1-sec ticker timer for duration updates & periodic safety flush
+        // Start 1-sec ticker timer for duration updates, STILL check & periodic safety flush
         tickerTimer?.cancel();
         tickerTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
           if (status == TrackingStatus.recording) {
+            if (telematics.checkStillHoldElapsed(
+              lastSpeedMps: lastSpeed,
+              lastRecordedPoint: lastRecordedPoint,
+            )) {
+              enterConfirmedStationary();
+            }
             broadcastStats();
             if (pointBuffer.isNotEmpty && !isFlushing) {
               await flushBuffer();
@@ -906,9 +1096,12 @@ void onStart(ServiceInstance service) async {
     status = TrackingStatus.paused;
     await positionSubscription?.cancel();
     positionSubscription = null;
+    stopActivityStream();
+    stopHbdTimer();
     stopWatchdog();
     tickerTimer?.cancel();
     tickerTimer = null;
+    telematics.reset();
     await saveCheckpoint();
     await flushBuffer();
     // Another flush might have been in flight when stop was requested.
@@ -946,7 +1139,12 @@ void onStart(ServiceInstance service) async {
       status = TrackingStatus.idle;
       finalizationPending = false;
       trialTimer?.cancel();
-      if (!recoveringSession) service.stopSelf();
+      if (!recoveringSession) {
+        // Give the platform channel a brief moment to dispatch `track_stopped`
+        // to the UI isolate before tearing down the background engine.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        service.stopSelf();
+      }
       return true;
     } catch (error) {
       // Keep the service paused and checkpoint intact; retry without collecting.
@@ -1024,6 +1222,10 @@ void onStart(ServiceInstance service) async {
 
     final prefs = await SharedPreferences.getInstance();
     final distanceFilter = prefs.getInt('distance_filter') ?? 0;
+    final hasActivityPermission =
+        event?['has_activity_permission'] as bool? ??
+        prefs.getBool(BackgroundTrackingService.hasActivityPermissionKey) ??
+        false;
     final activeProjectId =
         event?['project_id'] as String? ??
         prefs.getString('active_project_id') ??
@@ -1048,6 +1250,8 @@ void onStart(ServiceInstance service) async {
     pointBuffer.clear();
     lastRecordedPoint = null;
     adaptiveEngine.reset();
+    stopHbdTimer();
+    telematics.reset(hasActivityPermission: hasActivityPermission);
     status = TrackingStatus.recording;
 
     // 1. Insert track header into SQLite
@@ -1076,16 +1280,23 @@ void onStart(ServiceInstance service) async {
       'name': currentTrackName,
     });
 
-    // 3. Start GPS Stream with high frequency (1s)
+    // 3. Start GPS Stream (1s) & physical activity recognition stream
     startGpsStream();
+    startActivityStream();
 
-    // 4. Start 20s GPS Watchdog
+    // 4. Start GPS Watchdog
     startWatchdog();
 
-    // 5. Start 1-sec ticker timer for duration updates & periodic safety flush
+    // 5. Start 1-sec ticker timer for duration updates, STILL hold check & periodic safety flush
     tickerTimer?.cancel();
     tickerTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
       if (status == TrackingStatus.recording) {
+        if (telematics.checkStillHoldElapsed(
+          lastSpeedMps: lastSpeed,
+          lastRecordedPoint: lastRecordedPoint,
+        )) {
+          enterConfirmedStationary();
+        }
         broadcastStats();
         if (pointBuffer.isNotEmpty && !isFlushing) {
           await flushBuffer();
@@ -1102,6 +1313,9 @@ void onStart(ServiceInstance service) async {
     }
     status = TrackingStatus.paused;
     adaptiveEngine.onPause();
+    telematics.onPause();
+    stopHbdTimer();
+    stopActivityStream();
     stationaryStartTime = null;
     await _recordTrackEvent(currentTrackId, TrackEventType.pause, lastRecordedPoint);
 
@@ -1145,6 +1359,7 @@ void onStart(ServiceInstance service) async {
     lastPositionTime = DateTime.now();
     await _recordTrackEvent(currentTrackId, TrackEventType.resume, null);
     adaptiveEngine.onResume();
+    telematics.onResume();
     currentPowerMode = GpsPowerMode.moving;
     stationaryStartTime = null;
     status = TrackingStatus.recording;
@@ -1152,8 +1367,9 @@ void onStart(ServiceInstance service) async {
     // Persist resume state in checkpoint
     await saveCheckpoint();
 
-    // Restart GPS stream & Watchdog (Mode: MOVING 1s)
+    // Restart GPS stream, Activity stream & Watchdog (Mode: MOVING 1s)
     startGpsStream();
+    startActivityStream();
     startWatchdog();
 
     broadcastStats();
