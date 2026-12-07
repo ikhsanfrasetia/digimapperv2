@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_activity_recognition/flutter_activity_recognition.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -23,6 +24,7 @@ import 'package:geotrack/features/tracking/domain/models/track.dart';
 import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
 import 'package:geotrack/features/tracking/domain/services/track_quality_engine.dart';
 import 'package:geotrack/features/tracking/domain/services/track_statistics.dart';
+import 'package:geotrack/features/tracking/presentation/widgets/track_detail_sheet.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -55,7 +57,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Phase 2 — Telematics State Machine (IGN_ON, FRI, HBD)', () {
-    test('Enters confirmed stationary after STILL (HIGH/MEDIUM) >= 15s & speed < 0.5 and pins position', () {
+    test('Enters fast confirmed stationary in 6s on STILL (HIGH) & speed < 0.3 and pins position', () {
       final sm = TelematicsStateMachine(hasActivityPermission: true);
       final t0 = DateTime(2026, 12, 7, 10, 0, 0);
       final lastPt = TrackPoint(
@@ -69,7 +71,7 @@ void main() {
         timestamp: t0,
       );
 
-      // Initial STILL event at t0: not yet 15s.
+      // Initial STILL (HIGH) event at t0: not yet 6s.
       final tr0 = sm.onActivity(
         const Activity(ActivityType.STILL, ActivityConfidence.HIGH),
         lastSpeedMps: 0.2,
@@ -79,22 +81,22 @@ void main() {
       expect(tr0.enteredStationary, isFalse);
       expect(sm.isConfirmedStationary, isFalse);
 
-      // At t0 + 14s: still under 15s threshold.
+      // At t0 + 5s: still under 6s threshold.
       expect(
         sm.checkStillHoldElapsed(
           lastSpeedMps: 0.2,
           lastRecordedPoint: lastPt,
-          now: t0.add(const Duration(seconds: 14)),
+          now: t0.add(const Duration(seconds: 5)),
         ),
         isFalse,
       );
 
-      // At t0 + 15s: confirmed stationary & pinned.
+      // At t0 + 6s: confirmed stationary & pinned via fast lock.
       expect(
         sm.checkStillHoldElapsed(
           lastSpeedMps: 0.2,
           lastRecordedPoint: lastPt,
-          now: t0.add(const Duration(seconds: 15)),
+          now: t0.add(const Duration(seconds: 6)),
         ),
         isTrue,
       );
@@ -110,6 +112,51 @@ void main() {
       expect(hbd!.eventType, equals('HBD'));
       expect(hbd.latitude, equals(lastPt.latitude));
       expect(hbd.longitude, equals(lastPt.longitude));
+    });
+
+    test('Uses 12s stationary confirmation for STILL (MEDIUM) confidence', () {
+      final sm = TelematicsStateMachine(hasActivityPermission: true);
+      final t0 = DateTime(2026, 12, 7, 10, 0, 0);
+      final lastPt = TrackPoint(
+        trackId: 1,
+        latitude: -6.200000,
+        longitude: 106.816660,
+        timestamp: t0,
+      );
+
+      sm.onActivity(
+        const Activity(ActivityType.STILL, ActivityConfidence.MEDIUM),
+        lastSpeedMps: 0.1,
+        lastRecordedPoint: lastPt,
+        now: t0,
+      );
+
+      // At 6s & 11s: MEDIUM confidence must wait until 12s.
+      expect(
+        sm.checkStillHoldElapsed(
+          lastSpeedMps: 0.1,
+          lastRecordedPoint: lastPt,
+          now: t0.add(const Duration(seconds: 6)),
+        ),
+        isFalse,
+      );
+      expect(
+        sm.checkStillHoldElapsed(
+          lastSpeedMps: 0.1,
+          lastRecordedPoint: lastPt,
+          now: t0.add(const Duration(seconds: 11)),
+        ),
+        isFalse,
+      );
+      expect(
+        sm.checkStillHoldElapsed(
+          lastSpeedMps: 0.1,
+          lastRecordedPoint: lastPt,
+          now: t0.add(const Duration(seconds: 12)),
+        ),
+        isTrue,
+      );
+      expect(sm.isConfirmedStationary, isTrue);
     });
 
     test('Wakes up via Activity OR-logic (WALKING) and labels first point IGN_ON then FRI', () {
@@ -132,7 +179,7 @@ void main() {
         const Activity(ActivityType.STILL, ActivityConfidence.HIGH),
         lastSpeedMps: 0.0,
         lastRecordedPoint: lastPt,
-        now: t0.add(const Duration(seconds: 15)),
+        now: t0.add(const Duration(seconds: 6)),
       );
       expect(sm.isConfirmedStationary, isTrue);
 
@@ -151,7 +198,7 @@ void main() {
       expect(sm.consumeRouteEventType(), equals('FRI'));
     });
 
-    test('Wakes up via GPS OR-logic when valid fix moves > 12m with accuracy <= 20m', () {
+    test('Indoor multipath 15-20m drift (acc 10m) stays locked on STILL (HIGH); wakes only on 2 consistent >50m fixes', () {
       final sm = TelematicsStateMachine(hasActivityPermission: true);
       final t0 = DateTime(2026, 12, 7, 10, 0, 0);
       final pin = TrackPoint(
@@ -170,34 +217,99 @@ void main() {
       sm.checkStillHoldElapsed(
         lastSpeedMps: 0.0,
         lastRecordedPoint: pin,
-        now: t0.add(const Duration(seconds: 15)),
+        now: t0.add(const Duration(seconds: 6)),
       );
       expect(sm.isConfirmedStationary, isTrue);
 
-      // Drift <= 12m (~5m): stay pinned.
+      // Indoor multipath jumps ~17m and ~20m with accuracy 10m while STILL: must stay locked!
       expect(
         sm.evaluateGpsWakeUp(
-          _pos(lat: -6.200045, lng: 106.816660, accuracy: 8.0, timestamp: t0.add(const Duration(seconds: 30))),
+          _pos(lat: -6.200155, lng: 106.816660, accuracy: 10.0, timestamp: t0.add(const Duration(seconds: 20))),
+          isValidAndNotOutlier: true,
+        ),
+        isFalse,
+      );
+      expect(sm.isConfirmedStationary, isTrue);
+      expect(sm.pinnedPosition?.latitude, equals(pin.latitude));
+
+      expect(
+        sm.evaluateGpsWakeUp(
+          _pos(lat: -6.200180, lng: 106.816660, accuracy: 10.0, timestamp: t0.add(const Duration(seconds: 30))),
           isValidAndNotOutlier: true,
         ),
         isFalse,
       );
       expect(sm.isConfirmedStationary, isTrue);
 
-      // Move > 12m (~22m) but poor accuracy (> 20m): stay pinned.
+      // Single fix > 50m (~55m): must wait for second consecutive fix.
       expect(
         sm.evaluateGpsWakeUp(
-          _pos(lat: -6.200200, lng: 106.816660, accuracy: 25.0, timestamp: t0.add(const Duration(seconds: 45))),
+          _pos(lat: -6.200500, lng: 106.816660, accuracy: 10.0, timestamp: t0.add(const Duration(seconds: 40))),
           isValidAndNotOutlier: true,
         ),
         isFalse,
       );
       expect(sm.isConfirmedStationary, isTrue);
 
-      // Move > 12m (~22m) with accuracy <= 20m: wake up with IGN_ON!
+      // Second fix > 50m (~57m) but step distance <= 5m (~2m): must NOT wake up.
       expect(
         sm.evaluateGpsWakeUp(
-          _pos(lat: -6.200200, lng: 106.816660, accuracy: 12.0, timestamp: t0.add(const Duration(seconds: 60))),
+          _pos(lat: -6.200518, lng: 106.816660, accuracy: 10.0, timestamp: t0.add(const Duration(seconds: 45))),
+          isValidAndNotOutlier: true,
+        ),
+        isFalse,
+      );
+      expect(sm.isConfirmedStationary, isTrue);
+
+      // Consecutive fix > 50m (~70m) with step > 5m and accuracy <= 15m: wakes up to IGN_ON!
+      expect(
+        sm.evaluateGpsWakeUp(
+          _pos(lat: -6.200630, lng: 106.816660, accuracy: 12.0, timestamp: t0.add(const Duration(seconds: 50))),
+          isValidAndNotOutlier: true,
+        ),
+        isTrue,
+      );
+      expect(sm.isConfirmedStationary, isFalse);
+      expect(sm.pinnedPosition, isNull);
+      expect(sm.consumeRouteEventType(), equals('IGN_ON'));
+    });
+
+    test('Without activity permission, GPS fallback wake-up requires > 25m and accuracy <= 15m', () {
+      final sm = TelematicsStateMachine(hasActivityPermission: false);
+      final t0 = DateTime(2026, 12, 7, 10, 0, 0);
+      final pin = TrackPoint(
+        trackId: 1,
+        latitude: -6.200000,
+        longitude: 106.816660,
+        timestamp: t0,
+      );
+      sm.isConfirmedStationary = true;
+      sm.pinnedPosition = pin;
+
+      // ~20m indoor drift (<= 25m) stays pinned.
+      expect(
+        sm.evaluateGpsWakeUp(
+          _pos(lat: -6.200180, lng: 106.816660, accuracy: 10.0, timestamp: t0.add(const Duration(seconds: 20))),
+          isValidAndNotOutlier: true,
+        ),
+        isFalse,
+      );
+      expect(sm.isConfirmedStationary, isTrue);
+
+      // > 25m (~33m) but accuracy > 15m (18m) stays pinned.
+      expect(
+        sm.evaluateGpsWakeUp(
+          _pos(lat: -6.200300, lng: 106.816660, accuracy: 18.0, timestamp: t0.add(const Duration(seconds: 30))),
+          isValidAndNotOutlier: true,
+        ),
+        isFalse,
+      );
+      expect(sm.isConfirmedStationary, isTrue);
+
+      // > 25m (~33m) with accuracy <= 15m (12m): wakes up with IGN_ON.
+      expect(
+        sm.evaluateGpsWakeUp(
+          _pos(lat: -6.200300, lng: 106.816660, accuracy: 12.0, timestamp: t0.add(const Duration(seconds: 40))),
           isValidAndNotOutlier: true,
         ),
         isTrue,
@@ -565,6 +677,91 @@ void main() {
       final refreshed = await container.read(tracksProvider.future);
       expect(refreshed.length, equals(1));
       expect(refreshed.first.name, equals('Newly Stopped Track'));
+    });
+  });
+
+  group('Phase 5 — TrackDetailSheet Stationary 1-Point Session', () {
+    testWidgets('Stationary 1-point track with 5m duration renders 00:05:00, 0.0 km/j, and altitude info without time warning', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final t0 = DateTime(2026, 12, 8, 9, 0, 0);
+      final stationaryTrack = Track(
+        id: 77,
+        name: 'Standby Indoor 5 Menit',
+        startTime: t0,
+        endTime: t0.add(const Duration(minutes: 5)),
+        distance: 0.0,
+        duration: const Duration(minutes: 5),
+        points: [
+          TrackPoint(
+            trackId: 77,
+            latitude: -6.200000,
+            longitude: 106.816660,
+            altitude: 120.4,
+            accuracy: 6.0,
+            timestamp: t0,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TrackDetailSheet(track: stationaryTrack),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('00:05:00'), findsAtLeastNWidgets(1));
+      expect(find.text('0.0 km/j'), findsAtLeastNWidgets(1));
+      expect(
+        find.text('File ini tidak menyimpan waktu, jadi durasi dan kecepatan tidak bisa dihitung.'),
+        findsNothing,
+      );
+
+      // Scroll down to elevation section
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Ketinggian tercatat: 120 mdpl (grafik profil membutuhkan minimal 2 titik pergerakan).'),
+        findsOneWidget,
+      );
+      expect(find.text('Track ini tidak memiliki data ketinggian.'), findsNothing);
+    });
+
+    testWidgets('Imported track without timestamps still displays missing-time warning', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final fallback = DateTime(2026, 12, 8, 9, 0, 0);
+      final importedNoTime = Track(
+        name: 'Rute Impor KML',
+        startTime: fallback,
+        endTime: null,
+        duration: Duration.zero,
+        isImported: true,
+        points: [
+          TrackPoint(latitude: -6.200000, longitude: 106.816660, timestamp: fallback),
+          TrackPoint(latitude: -6.201000, longitude: 106.817660, timestamp: fallback),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TrackDetailSheet(track: importedNoTime),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('File ini tidak menyimpan waktu, jadi durasi dan kecepatan tidak bisa dihitung.'),
+        findsOneWidget,
+      );
     });
   });
 }

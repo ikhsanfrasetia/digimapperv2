@@ -42,9 +42,7 @@ class _TrackDetailSheetState extends State<TrackDetailSheet> {
     final h = d.inHours;
     final m = d.inMinutes.remainder(60);
     final s = d.inSeconds.remainder(60);
-    if (h > 0) return '${h}j ${_two(m)}m';
-    if (m > 0) return '${m}m ${_two(s)}d';
-    return '${s}d';
+    return '${_two(h)}:${_two(m)}:${_two(s)}';
   }
 
   String _fmtTime(DateTime? t) => t == null ? '-' : '${_two(t.hour)}:${_two(t.minute)}';
@@ -100,11 +98,16 @@ class _TrackDetailSheetState extends State<TrackDetailSheet> {
                       st.stopCount > 0 ? '${st.stopCount}× berhenti >1 mnt' : null),
                   if (st.pauseCount > 0)
                     _Stat('WAKTU JEDA', _fmtDuration(st.pauseTime), '${st.pauseCount}× jeda'),
-                  _Stat('KEC. RATA-RATA', '${_fmtNum(avgKmh, 1)} km/h',
-                      '${_fmtNum(avgKmh * 0.621371, 1)} mph · saat bergerak'),
+                  _Stat(
+                    'KEC. RATA-RATA',
+                    '${_fmtNum(avgKmh, 1)} km/j',
+                    st.movingTime == Duration.zero
+                        ? 'diam di tempat'
+                        : '${_fmtNum(avgKmh * 0.621371, 1)} mph · saat bergerak',
+                  ),
                 ],
                 if (st.hasTime || st.maxSpeed > 0)
-                  _Stat('KEC. MAKS', '${_fmtNum(maxKmh, 1)} km/h', '${_fmtNum(maxKmh * 0.621371, 1)} mph'),
+                  _Stat('KEC. MAKS', '${_fmtNum(maxKmh, 1)} km/j', '${_fmtNum(maxKmh * 0.621371, 1)} mph'),
                 if (st.hasElevation) ...[
                   _Stat('NAIK', '${st.elevationGain!.round()} m', '${(st.elevationGain! * 3.28084).round()} ft'),
                   _Stat('TURUN', '${st.elevationLoss!.round()} m', '${(st.elevationLoss! * 3.28084).round()} ft'),
@@ -150,6 +153,9 @@ class _TrackDetailSheetState extends State<TrackDetailSheet> {
                   const Spacer(),
                   if (st.hasElevation)
                     Text('${st.minElevation!.round()} – ${st.maxElevation!.round()} m',
+                        style: const TextStyle(color: _muted, fontSize: 12))
+                  else if (st.singlePointElevation != null)
+                    Text('${st.singlePointElevation!.round()} mdpl',
                         style: const TextStyle(color: _muted, fontSize: 12)),
                 ],
               ),
@@ -164,6 +170,12 @@ class _TrackDetailSheetState extends State<TrackDetailSheet> {
                     painter: _ElevationPainter(st.profile),
                     size: Size.infinite,
                   ),
+                )
+              else if (st.singlePointElevation != null)
+                _infoNotice(
+                  Icons.terrain,
+                  'Ketinggian tercatat: ${st.singlePointElevation!.round()} mdpl '
+                  '(grafik profil membutuhkan minimal 2 titik pergerakan).',
                 )
               else
                 _notice(Icons.terrain, 'Track ini tidak memiliki data ketinggian.'),
@@ -289,6 +301,24 @@ class _TrackDetailSheetState extends State<TrackDetailSheet> {
         ],
       );
     });
+  }
+
+  Widget _infoNotice(IconData icon, String text) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFCBD5E1)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: _accent),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(color: Color(0xFF334155), fontSize: 12))),
+        ],
+      ),
+    );
   }
 
   Widget _notice(IconData icon, String text) {

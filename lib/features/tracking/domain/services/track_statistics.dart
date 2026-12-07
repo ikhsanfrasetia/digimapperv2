@@ -43,6 +43,7 @@ class TrackStatistics {
   final double? elevationLoss;
   final double? minElevation;
   final double? maxElevation;
+  final double? singlePointElevation;
   final int pointCount;
   final int stopCount;
   final int signalGapCount;
@@ -70,6 +71,7 @@ class TrackStatistics {
     required this.elevationLoss,
     required this.minElevation,
     required this.maxElevation,
+    this.singlePointElevation,
     required this.pointCount,
     required this.stopCount,
     required this.signalGapCount,
@@ -85,10 +87,14 @@ class TrackStatistics {
 
   bool get hasElevation => profile.length >= 2 && minElevation != null;
 
-  /// False when the points carry no usable time (e.g. a KML/GeoJSON line or a
-  /// GPX without <time>): duration and speed are then unknown.
+  /// True when the track carries usable time metadata (from point timestamps,
+  /// recorded [totalDuration], or [startTime]/[finishTime] range).
   bool get hasTime =>
-      movingTime > Duration.zero || stoppedTime > Duration.zero || gapTime > Duration.zero;
+      movingTime > Duration.zero ||
+      stoppedTime > Duration.zero ||
+      gapTime > Duration.zero ||
+      totalDuration > Duration.zero ||
+      (finishTime != null && startTime != null && finishTime!.isAfter(startTime!));
 
   static double haversine(double lat1, double lon1, double lat2, double lon2) {
     const r = 6371000.0;
@@ -202,9 +208,11 @@ class TrackStatistics {
     // Some devices report 0 for "no altitude"; treat an all-zero series as none.
     final allZero = altIdx.every((i) => pts[i].altitude == 0);
 
-    double? gain, loss, minEle, maxEle;
+    double? gain, loss, minEle, maxEle, singlePointEle;
     final profile = <ElevationSample>[];
-    if (altIdx.length >= 2 && !allZero) {
+    if (pts.length == 1 && altIdx.length == 1 && !allZero) {
+      singlePointEle = pts[altIdx.first].altitude;
+    } else if (altIdx.length >= 2 && !allZero) {
       const half = 4; // 9-point centred moving average
       final raw = altIdx.map((i) => pts[i].altitude!).toList();
       final smooth = List<double>.filled(raw.length, 0);
@@ -249,10 +257,32 @@ class TrackStatistics {
     final avgAcc = accs.isEmpty ? null : accs.reduce((a, b) => a + b) / accs.length;
 
     final start = pts.isNotEmpty ? pts.first.timestamp : track.startTime;
-    final finish = pts.isNotEmpty ? pts.last.timestamp : track.endTime;
+    final DateTime? finish;
+    if (track.endTime != null && (pts.length <= 1 || track.endTime!.isAfter(pts.last.timestamp))) {
+      finish = track.endTime;
+    } else if (pts.isNotEmpty) {
+      finish = pts.last.timestamp;
+    } else {
+      finish = track.endTime;
+    }
+
     var total = track.duration;
-    if (total == Duration.zero && finish != null) {
+    if (total <= Duration.zero && finish != null && finish.isAfter(start)) {
       total = finish.difference(start);
+    }
+
+    final pauseDuration = pauseIntervals.fold<Duration>(
+      Duration.zero,
+      (sum, iv) => sum + ((iv.end ?? track.endTime ?? iv.start).difference(iv.start)),
+    );
+    if (!track.isImported &&
+        pts.length <= 1 &&
+        total > Duration.zero &&
+        movingMs == 0 &&
+        stoppedMs == 0 &&
+        gapMs == 0) {
+      final netStopped = total - pauseDuration;
+      stoppedMs = netStopped.isNegative ? 0 : netStopped.inMilliseconds;
     }
 
     return TrackStatistics(
@@ -267,14 +297,12 @@ class TrackStatistics {
       elevationLoss: loss,
       minElevation: minEle,
       maxElevation: maxEle,
+      singlePointElevation: singlePointEle,
       pointCount: track.points.length,
       stopCount: stopCount,
       signalGapCount: gapCount,
       pauseCount: pauseIntervals.length,
-      pauseTime: pauseIntervals.fold<Duration>(
-        Duration.zero,
-        (sum, iv) => sum + ((iv.end ?? track.endTime ?? iv.start).difference(iv.start)),
-      ),
+      pauseTime: pauseDuration,
       pauses: pauseIntervals,
       lowQualityCount: pts.where((p) => p.isLowQuality).length,
       avgAccuracy: avgAcc,
