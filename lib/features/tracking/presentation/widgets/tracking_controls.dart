@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geotrack/features/tracking/domain/models/track.dart';
 import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
-import 'package:geotrack/features/tracking/presentation/widgets/tracking_start_feedback.dart';
+import 'package:geotrack/features/tracking/presentation/widgets/tracking_permission_checklist_sheet.dart';
 import 'package:geotrack/features/markers/presentation/widgets/quick_mark_dialog.dart';
 import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/core/services/gps_service.dart';
@@ -237,10 +237,11 @@ class TrackingControls extends ConsumerWidget {
                       height: 54,
                       child: ElevatedButton.icon(
                         onPressed: () async {
-                          final result = await ref.read(trackingStatsProvider.notifier).start(trackName);
-                          if (!result.isStarted && context.mounted) {
-                            showTrackingStartFailure(context, result);
-                          }
+                          await startTrackingWithPermissionGate(
+                            context,
+                            ref,
+                            trackName: trackName,
+                          );
                         },
                         icon: const Icon(Icons.play_arrow),
                         label: const Text(

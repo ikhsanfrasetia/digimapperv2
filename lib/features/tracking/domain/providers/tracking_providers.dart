@@ -119,6 +119,9 @@ class TrackingStartResult {
   }
 }
 
+final hasShownStartupChecklistProvider = StateProvider<bool>((ref) => false);
+final hasSkippedRecommendedPermissionsProvider = StateProvider<bool>((ref) => false);
+
 final tracksProvider = FutureProvider.autoDispose<List<Track>>((ref) async {
   final activeProjectId = ref.watch(activeProjectIdProvider);
   return await TrackDatabase.instance.getTracksByProject(activeProjectId);
@@ -380,7 +383,7 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
   /// shows up as a cut track. So a missing prerequisite blocks the start
   /// instead of being silently skipped.
   Future<({TrackingStartFailure? failure, bool hasActivityPermission})>
-      _checkBackgroundTrackingReady() async {
+      _checkBackgroundTrackingReady({bool promptOptionalActivity = true}) async {
     var hasActivityPermission = false;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
@@ -424,7 +427,9 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
         // Activity Recognition is optional: denial never crashes or blocks
         // tracking; the service falls back to GPS-based movement detection.
         try {
-          final activityStatus = await Permission.activityRecognition.request();
+          final activityStatus = promptOptionalActivity
+              ? await Permission.activityRecognition.request()
+              : await Permission.activityRecognition.status;
           hasActivityPermission = activityStatus.isGranted;
         } catch (e) {
           debugPrint(
@@ -441,6 +446,10 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
       debugPrint(
         '[TRACKING PERMISSION] Error verifying background permissions: $e',
       );
+      return (
+        failure: TrackingStartFailure.locationPermissionDenied,
+        hasActivityPermission: false,
+      );
     }
     return (failure: null, hasActivityPermission: hasActivityPermission);
   }
@@ -449,6 +458,7 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
   Future<TrackingStartResult> start(
     String trackName, {
     String? projectId,
+    bool promptOptionalActivity = true,
   }) async {
     if (ref != null) {
       ref!.invalidate(licenseAccessTimeProvider);
@@ -467,7 +477,9 @@ class TrackingStatsNotifier extends StateNotifier<TrackingStats> {
     // 1. Verify required background tracking permissions
     var hasActivityPermission = false;
     if (Platform.isAndroid || Platform.isIOS) {
-      final readiness = await _checkBackgroundTrackingReady();
+      final readiness = await _checkBackgroundTrackingReady(
+        promptOptionalActivity: promptOptionalActivity,
+      );
       if (readiness.failure != null) {
         return TrackingStartResult.failed(readiness.failure!);
       }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/services/firebase_service.dart';
@@ -13,6 +14,7 @@ import 'features/splash/presentation/screens/splash_screen.dart';
 import 'features/auth/presentation/widgets/trial_access_boundary.dart';
 import 'features/tracking/domain/providers/tracking_providers.dart';
 import 'features/tracking/domain/services/background_tracking_service.dart';
+import 'features/tracking/presentation/widgets/tracking_permission_checklist_sheet.dart';
 import 'package:geolocator/geolocator.dart';
 
 final navigationTabIndexProvider = StateProvider<int>((ref) => 0);
@@ -158,6 +160,26 @@ class _MainScreenState extends ConsumerState<MainScreen>
     if (permission == LocationPermission.always ||
         permission == LocationPermission.whileInUse) {
       ref.invalidate(currentLocationProvider);
+    }
+
+    if (Platform.isAndroid &&
+        mounted &&
+        !ref.read(hasShownStartupChecklistProvider)) {
+      const adapter = DeviceTrackingPermissionAdapter();
+      final snap = await adapter.checkSnapshot();
+      if (!mounted) return;
+      if (!snap.locationAlways || !snap.ignoreBatteryOptimizations) {
+        ref.read(hasShownStartupChecklistProvider.notifier).state = true;
+        final outcome = await TrackingPermissionChecklistSheet.show(
+          context,
+          isStartFlow: false,
+          adapter: adapter,
+        );
+        if (outcome.snapshot != null && !outcome.snapshot!.recommendedGranted) {
+          ref.read(hasSkippedRecommendedPermissionsProvider.notifier).state =
+              true;
+        }
+      }
     }
   }
 

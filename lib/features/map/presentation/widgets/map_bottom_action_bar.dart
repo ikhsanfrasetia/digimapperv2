@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../tracking/domain/providers/tracking_providers.dart';
 import '../../../tracking/domain/models/track.dart';
-import '../../../tracking/presentation/widgets/tracking_start_feedback.dart';
+import '../../../tracking/presentation/widgets/tracking_permission_checklist_sheet.dart';
 import '../../../markers/presentation/widgets/point_creator_sheet.dart';
 import '../../../gis/domain/providers/gis_providers.dart';
 import '../../../gis/domain/models/measurement_state.dart';
@@ -188,10 +188,11 @@ class MapBottomActionBar extends ConsumerWidget {
                   ? 'Jejak ${DateFormat('dd MMM HH:mm').format(DateTime.now())}'
                   : controller.text.trim();
               Navigator.pop(ctx);
-              final result = await ref.read(trackingStatsProvider.notifier).start(name);
-              if (!result.isStarted && context.mounted) {
-                showTrackingStartFailure(context, result);
-              }
+              await startTrackingWithPermissionGate(
+                context,
+                ref,
+                trackName: name,
+              );
             },
             child: const Text('MULAI REKAM', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
