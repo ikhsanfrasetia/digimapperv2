@@ -127,6 +127,55 @@ final tracksProvider = FutureProvider.autoDispose<List<Track>>((ref) async {
   return await TrackDatabase.instance.getTracksByProject(activeProjectId);
 });
 
+class TrackGeometryData {
+  final Track track;
+  final List<TrackPoint> points;
+  final List<TrackEvent> events;
+
+  const TrackGeometryData({
+    required this.track,
+    required this.points,
+    required this.events,
+  });
+
+  Track toPopulatedTrack() => Track(
+        id: track.id,
+        projectId: track.projectId,
+        name: track.name,
+        startTime: track.startTime,
+        endTime: track.endTime,
+        distance: track.distance,
+        duration: track.duration,
+        points: points,
+        events: events,
+        uuid: track.uuid,
+        version: track.version,
+        updatedAt: track.updatedAt,
+        deletedAt: track.deletedAt,
+        syncStatus: track.syncStatus,
+        syncedAt: track.syncedAt,
+      );
+}
+
+/// Cached per-track geometry loader (points + pause/resume events) for
+/// multi-track rendering & combined bounds calculation without repeated SQLite
+/// queries across frame rebuilds.
+final trackGeometryProvider =
+    FutureProvider.family<TrackGeometryData?, int>((ref, trackId) async {
+  final tracks = await ref.watch(tracksProvider.future);
+  Track? match;
+  for (final t in tracks) {
+    if (t.id == trackId) {
+      match = t;
+      break;
+    }
+  }
+  if (match == null) return null;
+  final points = await TrackDatabase.instance.getPointsForTrack(trackId);
+  final events = await TrackDatabase.instance.getEventsForTrack(trackId);
+  return TrackGeometryData(track: match, points: points, events: events);
+});
+
 final trackingStatsProvider =
     StateNotifierProvider<TrackingStatsNotifier, TrackingStats>((ref) {
       return TrackingStatsNotifier(ref: ref);

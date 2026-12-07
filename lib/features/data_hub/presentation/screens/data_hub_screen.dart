@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 import '../../../map/presentation/services/project_file_import.dart';
 
 // Markers / Points
+import '../../../markers/domain/models/field_marking.dart';
 import '../../../markers/domain/models/marker_category.dart';
+import '../../../markers/domain/models/waypoint.dart';
 import '../../../markers/domain/providers/markers_providers.dart';
 
 // GIS Lines & Areas
@@ -22,11 +26,14 @@ import '../../../projects/domain/providers/project_providers.dart';
 import '../../../tracking/data/track_database.dart';
 
 // Tracking
+import '../../../tracking/domain/models/track.dart';
 import '../../../tracking/presentation/screens/track_list_screen.dart';
 
 
 // Layers
+import '../../../map/domain/models/map_layer_state.dart';
 import '../../../map/domain/providers/imported_layers_provider.dart';
+import '../../../map/domain/providers/layer_manager_provider.dart';
 import '../../../tracking/domain/providers/tracking_providers.dart';
 import '../../../tracking/domain/services/imported_track_builder.dart';
 import '../../../map/domain/models/imported_map_layer.dart';
@@ -142,6 +149,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     ref.listen(activeProjectIdProvider, (prev, next) {
       if (prev != next) {
         _clearSelection();
+        ref.read(layerManagerProvider.notifier).clearAllSelections();
       }
     });
 
@@ -161,6 +169,12 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     ref.listen(areasProvider, (_, _) => scheduleSyncRefresh());
 
     final activeProject = ref.watch(activeProjectProvider);
+    final layerState = ref.watch(layerManagerProvider);
+    final importedLayersCount = (ref.watch(importedLayersProvider).valueOrNull ?? const <ImportedMapLayer>[])
+        .where((l) => l.isVisible && !l.hasMissingFile)
+        .length;
+    final totalCheckedLayers = layerState.selectiveItemCount +
+        (layerState.showImportedVectors ? importedLayersCount : 0);
 
     return Scaffold(
       backgroundColor: DataHubScreen._bgCanvas,
@@ -342,14 +356,25 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
         children: [
           _buildSyncStatusBar(),
           Expanded(
-            child: TabBarView(
-              controller: _tabController,
+            child: Stack(
               children: [
-                _buildPointsTab(),
-                _buildLinesTab(),
-                _buildAreasTab(),
-                _buildTracksTab(),
-                _buildLayersTab(),
+                TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildPointsTab(),
+                    _buildLinesTab(),
+                    _buildAreasTab(),
+                    _buildTracksTab(),
+                    _buildLayersTab(),
+                  ],
+                ),
+                if (!_isSelectionMode && totalCheckedLayers > 0)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 12,
+                    child: _buildFloatingMapActionBar(totalCheckedLayers),
+                  ),
               ],
             ),
           ),
@@ -665,7 +690,11 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   }
 
   /// Search field + date filter button shared by Garis, Area, Track and Layer Impor.
-  Widget _buildSearchFilterBar(_TabFilter filter, String hint) {
+  Widget _buildSearchFilterBar(
+    _TabFilter filter,
+    String hint, {
+    Widget? quickActions,
+  }) {
     final range = filter.range;
     final fmt = DateFormat('dd MMM yyyy');
     final rangeLabel = range == null
@@ -710,46 +739,56 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
           child: Row(
             children: [
-              InkWell(
-                onTap: () => _pickFilterRange(filter),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
-                  decoration: BoxDecoration(
-                    color: range != null ? DataHubScreen._softEmerald : Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: range != null ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.event_note,
-                        size: 15,
-                        color: range != null ? DataHubScreen._primaryEmerald : DataHubScreen._textSecondary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        rangeLabel,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: range != null ? FontWeight.bold : FontWeight.w600,
-                          color: range != null ? DataHubScreen._darkEmerald : DataHubScreen._textSupporting,
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    InkWell(
+                      onTap: () => _pickFilterRange(filter),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+                        decoration: BoxDecoration(
+                          color: range != null ? DataHubScreen._softEmerald : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: range != null ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.event_note,
+                              size: 15,
+                              color: range != null ? DataHubScreen._primaryEmerald : DataHubScreen._textSecondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              rangeLabel,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: range != null ? FontWeight.bold : FontWeight.w600,
+                                color: range != null ? DataHubScreen._darkEmerald : DataHubScreen._textSupporting,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    if (range != null)
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 16, color: DataHubScreen._textSecondary),
+                        tooltip: 'Hapus filter tanggal',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() => filter.range = null),
+                      ),
+                    ?quickActions,
+                  ],
                 ),
               ),
-              if (range != null)
-                IconButton(
-                  icon: const Icon(Icons.close, size: 16, color: DataHubScreen._textSecondary),
-                  tooltip: 'Hapus filter tanggal',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => filter.range = null),
-                ),
             ],
           ),
         ),
@@ -757,10 +796,237 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     );
   }
 
+  Widget _buildQuickSelectButtons({
+    required VoidCallback? onSelectAll,
+    required VoidCallback? onClear,
+    bool hasAnyChecked = false,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          onTap: onSelectAll,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: DataHubScreen._borderSlate),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.done_all, size: 14, color: DataHubScreen._primaryEmerald),
+                SizedBox(width: 4),
+                Text(
+                  'Pilih Semua',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: DataHubScreen._textSupporting,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        InkWell(
+          onTap: hasAnyChecked ? onClear : null,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
+            decoration: BoxDecoration(
+              color: hasAnyChecked ? const Color(0xFFFEF2F2) : Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: hasAnyChecked ? const Color(0xFFFCA5A5) : DataHubScreen._borderSlate,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.layers_clear_outlined,
+                  size: 14,
+                  color: hasAnyChecked ? DataHubScreen._dangerRed : const Color(0xFF94A3B8),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'Kosongkan',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: hasAnyChecked ? DataHubScreen._dangerRed : const Color(0xFF94A3B8),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFloatingMapActionBar(int totalCheckedLayers) {
+    return Material(
+      elevation: 6,
+      shadowColor: const Color(0x330F172A),
+      borderRadius: BorderRadius.circular(14),
+      color: DataHubScreen._textPrimary,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _showCheckedLayersOnMap,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: DataHubScreen._primaryEmerald,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                icon: const Icon(Icons.layers, size: 18),
+                label: Text(
+                  'Tampilkan di Peta ($totalCheckedLayers Layer)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Tooltip(
+              message: 'Reset Centang',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () async {
+                  ref.read(layerManagerProvider.notifier).clearAllSelections();
+                  await ref.read(importedLayersProvider.notifier).setAllLayersVisibility(false);
+                  ref.read(selectedTrackProvider.notifier).state = null;
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E293B),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF334155)),
+                  ),
+                  child: const Icon(Icons.close, size: 18, color: Colors.white),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _focusSingleItemOnMap({
+    required LayerItemType type,
+    required int? id,
+    required LatLngBounds? bounds,
+    double maxZoom = 18.0,
+  }) async {
+    if (id != null) {
+      ref.read(layerManagerProvider.notifier).focusExclusiveItem(type, id);
+      await ref.read(importedLayersProvider.notifier).setAllLayersVisibility(false);
+    }
+    ref.read(selectedTrackProvider.notifier).state = null;
+    if (bounds != null) {
+      triggerMapFocusBounds(ref, bounds, maxZoom: maxZoom);
+    }
+    ref.read(navigationTabIndexProvider.notifier).state = 0;
+  }
+
+  Future<void> _showCheckedLayersOnMap() async {
+    final layerState = ref.read(layerManagerProvider);
+    ref.read(selectedTrackProvider.notifier).state = null;
+
+    final allPoints = <LatLng>[];
+
+    final marks = ref.read(fieldMarkingsProvider).valueOrNull ?? const <FieldMarking>[];
+    for (final m in marks) {
+      if (m.id != null && layerState.visibleFieldMarkingIds.contains(m.id) && m.isValidCoordinate) {
+        allPoints.add(LatLng(m.latitude, m.longitude));
+      }
+    }
+
+    final waypoints = ref.read(waypointsProvider).valueOrNull ?? const <Waypoint>[];
+    for (final w in waypoints) {
+      if (w.id != null && layerState.visibleWaypointIds.contains(w.id) && w.isValidCoordinate) {
+        allPoints.add(LatLng(w.latitude, w.longitude));
+      }
+    }
+
+    final lines = ref.read(linesProvider).valueOrNull ?? const <LineFeature>[];
+    for (final l in lines) {
+      if (l.id != null && layerState.visibleLineIds.contains(l.id)) {
+        allPoints.addAll(l.points);
+      }
+    }
+
+    final areas = ref.read(areasProvider).valueOrNull ?? const <PolygonFeature>[];
+    for (final a in areas) {
+      if (a.id != null && layerState.visibleAreaIds.contains(a.id)) {
+        allPoints.addAll(a.points);
+      }
+    }
+
+    for (final trackId in layerState.visibleTrackIds) {
+      final geom = await ref.read(trackGeometryProvider(trackId).future);
+      if (geom != null) {
+        for (final p in geom.points) {
+          if (p.isValidCoordinate) {
+            allPoints.add(LatLng(p.latitude, p.longitude));
+          }
+        }
+      }
+    }
+
+    final imported = ref.read(importedLayersProvider).valueOrNull ?? const <ImportedMapLayer>[];
+    final hasVisibleImported = imported.any((l) => l.isVisible && !l.hasMissingFile);
+    if (hasVisibleImported) {
+      ref.read(layerManagerProvider.notifier).enableImportedOverlays();
+      for (final l in imported) {
+        if (!l.isVisible || l.hasMissingFile) continue;
+        if (l.bounds != null) {
+          allPoints.add(l.bounds!.southWest);
+          allPoints.add(l.bounds!.northEast);
+        } else {
+          for (final m in l.features.markers) {
+            allPoints.add(m.point);
+          }
+          for (final pl in l.features.polylines) {
+            allPoints.addAll(pl.points);
+          }
+          for (final pg in l.features.polygons) {
+            allPoints.addAll(pg.points);
+          }
+        }
+      }
+    }
+
+    if (!mounted) return;
+    if (allPoints.isNotEmpty) {
+      final bounds = LatLngBounds.fromPoints(allPoints);
+      triggerMapFocusBounds(
+        ref,
+        bounds,
+        maxZoom: allPoints.length == 1 ? 17.5 : 18.0,
+      );
+    }
+    ref.read(navigationTabIndexProvider.notifier).state = 0;
+  }
+
   /// "Lihat Detail" on an imported layer: switch to the map focused on it.
   Future<void> _openLayerDetail(ImportedMapLayer l) async {
     final notifier = ref.read(importedLayersProvider.notifier);
     if (!l.isVisible && l.id != null) await notifier.toggleVisibility(l.id!);
+    ref.read(layerManagerProvider.notifier).enableImportedOverlays();
     if (!mounted) return;
 
     if (l.fileType.toLowerCase() == 'gpx' && ImportedTrackBuilder.canOpen(l)) {
@@ -797,10 +1063,18 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     final selectedCategory = ref.watch(markerFilterCategoryProvider);
     final markingsAsync = ref.watch(filteredFieldMarkingsProvider);
     final waypointsAsync = ref.watch(filteredWaypointsProvider);
+    final layerState = ref.watch(layerManagerProvider);
 
     final int activeFilterCount =
         (_pointFilterIndex != 0 ? 1 : 0) +
         (selectedCategory != null ? 1 : 0);
+
+    final marks = markingsAsync.valueOrNull ?? const <FieldMarking>[];
+    final wps = waypointsAsync.valueOrNull ?? const <Waypoint>[];
+    final showMarks = _pointFilterIndex == 0 || _pointFilterIndex == 1;
+    final showWps = _pointFilterIndex == 0 || _pointFilterIndex == 2;
+    final hasAnyPointChecked = (showMarks && layerState.visibleFieldMarkingIds.isNotEmpty) ||
+        (showWps && layerState.visibleWaypointIds.isNotEmpty);
 
     return Column(
       children: [
@@ -850,50 +1124,81 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
           ),
         ),
 
-        // 2. Filter Button (Summary Badge)
+        // 2. Filter Button + Quick Checklist Actions
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: InkWell(
-              onTap: () => _showPointFilterSheet(context),
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
-                decoration: BoxDecoration(
-                  color: activeFilterCount > 0 ? DataHubScreen._softEmerald : Colors.white,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                InkWell(
+                  onTap: () => _showPointFilterSheet(context),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: activeFilterCount > 0 ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x04000000),
-                      blurRadius: 4,
-                      offset: Offset(0, 1),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.tune,
-                      size: 15,
-                      color: activeFilterCount > 0 ? DataHubScreen._primaryEmerald : DataHubScreen._textSecondary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      activeFilterCount > 0 ? 'Filter ($activeFilterCount)' : 'Filter',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: activeFilterCount > 0 ? FontWeight.bold : FontWeight.w600,
-                        color: activeFilterCount > 0 ? DataHubScreen._darkEmerald : DataHubScreen._textSupporting,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+                    decoration: BoxDecoration(
+                      color: activeFilterCount > 0 ? DataHubScreen._softEmerald : Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: activeFilterCount > 0 ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
                       ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x04000000),
+                          blurRadius: 4,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
                     ),
-                  ],
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.tune,
+                          size: 15,
+                          color: activeFilterCount > 0 ? DataHubScreen._primaryEmerald : DataHubScreen._textSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          activeFilterCount > 0 ? 'Filter ($activeFilterCount)' : 'Filter',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: activeFilterCount > 0 ? FontWeight.bold : FontWeight.w600,
+                            color: activeFilterCount > 0 ? DataHubScreen._darkEmerald : DataHubScreen._textSupporting,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+                if ((showMarks && marks.isNotEmpty) || (showWps && wps.isNotEmpty))
+                  _buildQuickSelectButtons(
+                    hasAnyChecked: hasAnyPointChecked,
+                    onSelectAll: () {
+                      final notifier = ref.read(layerManagerProvider.notifier);
+                      if (showMarks) {
+                        notifier.selectAllInCategory(
+                          LayerItemType.fieldMarking,
+                          marks.map((m) => m.id).whereType<int>(),
+                        );
+                      }
+                      if (showWps) {
+                        notifier.selectAllInCategory(
+                          LayerItemType.waypoint,
+                          wps.map((w) => w.id).whereType<int>(),
+                        );
+                      }
+                    },
+                    onClear: () {
+                      final notifier = ref.read(layerManagerProvider.notifier);
+                      if (showMarks) notifier.clearCategory(LayerItemType.fieldMarking);
+                      if (showWps) notifier.clearCategory(LayerItemType.waypoint);
+                    },
+                  ),
+              ],
             ),
           ),
         ),
@@ -902,12 +1207,6 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
         Expanded(
           child: Builder(
             builder: (context) {
-              final marks = markingsAsync.valueOrNull ?? [];
-              final wps = waypointsAsync.valueOrNull ?? [];
-
-              final showMarks = _pointFilterIndex == 0 || _pointFilterIndex == 1;
-              final showWps = _pointFilterIndex == 0 || _pointFilterIndex == 2;
-
               final totalItems = (showMarks ? marks.length : 0) + (showWps ? wps.length : 0);
 
               if (markingsAsync.isLoading || waypointsAsync.isLoading) {
@@ -933,12 +1232,14 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
               }
 
               return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
                 children: [
                   if (showMarks)
                     ...marks.map((m) {
                       final key = 'field_marking_${m.id}';
                       final isSelected = _selectedFeatures.containsKey(key);
+                      final isLayerChecked = layerState.isItemChecked(LayerItemType.fieldMarking, m.id);
+                      final isHighlighted = _isSelectionMode ? isSelected : isLayerChecked;
                       final cat = m.markerCategory;
                       final dateStr = DateFormat('dd MMM yyyy • HH:mm').format(m.createdAt);
                       final gisFeat = PointGisFeature.fromFieldMarking(m);
@@ -946,11 +1247,11 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                       return Container(
                         margin: const EdgeInsets.only(bottom: 8),
                         decoration: BoxDecoration(
-                          color: isSelected ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
+                          color: isHighlighted ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isSelected ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
-                            width: isSelected ? 1.5 : 1.0,
+                            color: isHighlighted ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
+                            width: isHighlighted ? 1.5 : 1.0,
                           ),
                           boxShadow: const [
                             BoxShadow(
@@ -962,7 +1263,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         ),
                         child: ListTile(
                           dense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           leading: _isSelectionMode
                               ? Checkbox(
                                   value: isSelected,
@@ -977,15 +1278,39 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                                   ),
                                   onChanged: (_) => _toggleSelection(key, gisFeat),
                                 )
-                              : Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: cat.color.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: cat.color.withValues(alpha: 0.25)),
-                                  ),
-                                  child: Icon(cat.icon, color: cat.color, size: 18),
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: Checkbox(
+                                        value: isLayerChecked,
+                                        activeColor: DataHubScreen._primaryEmerald,
+                                        checkColor: Colors.white,
+                                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        onChanged: m.id == null
+                                            ? null
+                                            : (_) => ref
+                                                .read(layerManagerProvider.notifier)
+                                                .toggleItem(LayerItemType.fieldMarking, m.id!),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: cat.color.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: cat.color.withValues(alpha: 0.25)),
+                                      ),
+                                      child: Icon(cat.icon, color: cat.color, size: 17),
+                                    ),
+                                  ],
                                 ),
                           title: Text(
                             m.title,
@@ -1033,7 +1358,26 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                           ),
                           trailing: _isSelectionMode
                               ? null
-                              : const Icon(Icons.chevron_right, color: Color(0xFF94A3B8), size: 18),
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(Icons.map_outlined, color: DataHubScreen._primaryEmerald, size: 19),
+                                      tooltip: 'Lihat di Peta',
+                                      padding: const EdgeInsets.all(4),
+                                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                                      onPressed: () => _focusSingleItemOnMap(
+                                        type: LayerItemType.fieldMarking,
+                                        id: m.id,
+                                        bounds: m.isValidCoordinate
+                                            ? LatLngBounds(LatLng(m.latitude, m.longitude), LatLng(m.latitude, m.longitude))
+                                            : null,
+                                        maxZoom: 17.5,
+                                      ),
+                                    ),
+                                    const Icon(Icons.chevron_right, color: Color(0xFF94A3B8), size: 18),
+                                  ],
+                                ),
                           onLongPress: () => _toggleSelection(key, gisFeat),
                           onTap: () {
                             if (_isSelectionMode) {
@@ -1049,17 +1393,19 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                     ...wps.map((w) {
                       final key = 'waypoint_${w.id}';
                       final isSelected = _selectedFeatures.containsKey(key);
+                      final isLayerChecked = layerState.isItemChecked(LayerItemType.waypoint, w.id);
+                      final isHighlighted = _isSelectionMode ? isSelected : isLayerChecked;
                       final dateStr = DateFormat('dd MMM yyyy • HH:mm').format(w.createdAt);
                       final gisFeat = PointGisFeature.fromWaypoint(w);
 
                       return Container(
                         margin: const EdgeInsets.only(bottom: 8),
                         decoration: BoxDecoration(
-                          color: isSelected ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
+                          color: isHighlighted ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isSelected ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
-                            width: isSelected ? 1.5 : 1.0,
+                            color: isHighlighted ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
+                            width: isHighlighted ? 1.5 : 1.0,
                           ),
                           boxShadow: const [
                             BoxShadow(
@@ -1071,7 +1417,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         ),
                         child: ListTile(
                           dense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           leading: _isSelectionMode
                               ? Checkbox(
                                   value: isSelected,
@@ -1086,15 +1432,39 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                                   ),
                                   onChanged: (_) => _toggleSelection(key, gisFeat),
                                 )
-                              : Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF16A34A).withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: const Color(0xFF16A34A).withValues(alpha: 0.25)),
-                                  ),
-                                  child: const Icon(Icons.flag, color: Color(0xFF16A34A), size: 18),
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: Checkbox(
+                                        value: isLayerChecked,
+                                        activeColor: DataHubScreen._primaryEmerald,
+                                        checkColor: Colors.white,
+                                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        onChanged: w.id == null
+                                            ? null
+                                            : (_) => ref
+                                                .read(layerManagerProvider.notifier)
+                                                .toggleItem(LayerItemType.waypoint, w.id!),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF16A34A).withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: const Color(0xFF16A34A).withValues(alpha: 0.25)),
+                                      ),
+                                      child: const Icon(Icons.flag, color: Color(0xFF16A34A), size: 17),
+                                    ),
+                                  ],
                                 ),
                           title: Text(
                             w.name,
@@ -1144,7 +1514,26 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                           ),
                           trailing: _isSelectionMode
                               ? null
-                              : const Icon(Icons.chevron_right, color: Color(0xFF94A3B8), size: 18),
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(Icons.map_outlined, color: DataHubScreen._primaryEmerald, size: 19),
+                                      tooltip: 'Lihat di Peta',
+                                      padding: const EdgeInsets.all(4),
+                                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                                      onPressed: () => _focusSingleItemOnMap(
+                                        type: LayerItemType.waypoint,
+                                        id: w.id,
+                                        bounds: w.isValidCoordinate
+                                            ? LatLngBounds(LatLng(w.latitude, w.longitude), LatLng(w.latitude, w.longitude))
+                                            : null,
+                                        maxZoom: 17.5,
+                                      ),
+                                    ),
+                                    const Icon(Icons.chevron_right, color: Color(0xFF94A3B8), size: 18),
+                                  ],
+                                ),
                           onLongPress: () => _toggleSelection(key, gisFeat),
                           onTap: () {
                             if (_isSelectionMode) {
@@ -1389,6 +1778,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   // ==========================================
   Widget _buildLinesTab() {
     final linesAsync = ref.watch(linesProvider);
+    final layerState = ref.watch(layerManagerProvider);
 
     return linesAsync.when(
       data: (lines) {
@@ -1416,28 +1806,43 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
         final shown = lines.where((l) => _lineFilter.matches([l.name, l.category], l.createdAt)).toList();
         return Column(
           children: [
-            _buildSearchFilterBar(_lineFilter, 'Cari nama garis, kategori...'),
+            _buildSearchFilterBar(
+              _lineFilter,
+              'Cari nama garis, kategori...',
+              quickActions: shown.isEmpty
+                  ? null
+                  : _buildQuickSelectButtons(
+                      hasAnyChecked: layerState.visibleLineIds.isNotEmpty,
+                      onSelectAll: () => ref.read(layerManagerProvider.notifier).selectAllInCategory(
+                            LayerItemType.line,
+                            shown.map((l) => l.id).whereType<int>(),
+                          ),
+                      onClear: () => ref.read(layerManagerProvider.notifier).clearCategory(LayerItemType.line),
+                    ),
+            ),
             Expanded(
               child: shown.isEmpty
                   ? _buildNoMatch('garis')
                   : ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
           itemCount: shown.length,
           itemBuilder: (ctx, i) {
             final line = shown[i];
             final key = 'line_${line.id}';
             final isSelected = _selectedFeatures.containsKey(key);
+            final isLayerChecked = layerState.isItemChecked(LayerItemType.line, line.id);
+            final isHighlighted = _isSelectionMode ? isSelected : isLayerChecked;
             final gisFeat = LineGisFeature.fromLine(line);
             final dateStr = DateFormat('dd MMM yyyy • HH:mm').format(line.createdAt);
 
             return Container(
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
-                color: isSelected ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
+                color: isHighlighted ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: isSelected ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
-                  width: isSelected ? 1.5 : 1.0,
+                  color: isHighlighted ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
+                  width: isHighlighted ? 1.5 : 1.0,
                 ),
                 boxShadow: const [
                   BoxShadow(
@@ -1449,7 +1854,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
               ),
               child: ListTile(
                 dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 onLongPress: () => _toggleSelection(key, gisFeat),
                 onTap: () {
                   if (_isSelectionMode) {
@@ -1472,15 +1877,39 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         ),
                         onChanged: (_) => _toggleSelection(key, gisFeat),
                       )
-                    : Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: line.color.withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: line.color, width: 2),
-                        ),
-                        child: Icon(Icons.timeline, color: line.color, size: 18),
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Checkbox(
+                              value: isLayerChecked,
+                              activeColor: DataHubScreen._primaryEmerald,
+                              checkColor: Colors.white,
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              onChanged: line.id == null
+                                  ? null
+                                  : (_) => ref
+                                      .read(layerManagerProvider.notifier)
+                                      .toggleItem(LayerItemType.line, line.id!),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: line.color.withValues(alpha: 0.12),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: line.color, width: 2),
+                            ),
+                            child: Icon(Icons.timeline, color: line.color, size: 17),
+                          ),
+                        ],
                       ),
                 title: Text(
                   line.name,
@@ -1521,10 +1950,21 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
+                            icon: const Icon(Icons.map_outlined, color: DataHubScreen._primaryEmerald, size: 19),
+                            tooltip: 'Lihat di Peta',
+                            padding: const EdgeInsets.all(4),
+                            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                            onPressed: () => _focusSingleItemOnMap(
+                              type: LayerItemType.line,
+                              id: line.id,
+                              bounds: line.points.isNotEmpty ? LatLngBounds.fromPoints(line.points) : null,
+                            ),
+                          ),
+                          IconButton(
                             icon: const Icon(Icons.edit_location_alt_outlined, color: DataHubScreen._primaryEmerald, size: 19),
                             tooltip: 'Edit Geometri',
                             padding: const EdgeInsets.all(4),
-                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                             onPressed: () {
                               ref.read(geometryEditorProvider.notifier).startEditingLine(line);
                               ref.read(navigationTabIndexProvider.notifier).state = 0; // Switch to Map tab
@@ -1534,7 +1974,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                             icon: const Icon(Icons.delete_outline, color: DataHubScreen._dangerRed, size: 19),
                             tooltip: 'Hapus Garis',
                             padding: const EdgeInsets.all(4),
-                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                             onPressed: () => _confirmDeleteLine(line),
                           ),
                         ],
@@ -1579,6 +2019,9 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     );
 
     if (ok == true && line.id != null) {
+      if (ref.read(layerManagerProvider).isItemChecked(LayerItemType.line, line.id)) {
+        ref.read(layerManagerProvider.notifier).toggleItem(LayerItemType.line, line.id!);
+      }
       final activeProjectId = ref.read(activeProjectIdProvider);
       await TrackDatabase.instance.deleteLineScoped(line.id!, activeProjectId);
       ref.invalidate(linesProvider);
@@ -1590,6 +2033,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   // ==========================================
   Widget _buildAreasTab() {
     final areasAsync = ref.watch(areasProvider);
+    final layerState = ref.watch(layerManagerProvider);
 
     return areasAsync.when(
       data: (areas) {
@@ -1617,28 +2061,43 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
         final shown = areas.where((a) => _areaFilter.matches([a.name, a.category], a.createdAt)).toList();
         return Column(
           children: [
-            _buildSearchFilterBar(_areaFilter, 'Cari nama area, kategori...'),
+            _buildSearchFilterBar(
+              _areaFilter,
+              'Cari nama area, kategori...',
+              quickActions: shown.isEmpty
+                  ? null
+                  : _buildQuickSelectButtons(
+                      hasAnyChecked: layerState.visibleAreaIds.isNotEmpty,
+                      onSelectAll: () => ref.read(layerManagerProvider.notifier).selectAllInCategory(
+                            LayerItemType.area,
+                            shown.map((a) => a.id).whereType<int>(),
+                          ),
+                      onClear: () => ref.read(layerManagerProvider.notifier).clearCategory(LayerItemType.area),
+                    ),
+            ),
             Expanded(
               child: shown.isEmpty
                   ? _buildNoMatch('area')
                   : ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
           itemCount: shown.length,
           itemBuilder: (ctx, i) {
             final area = shown[i];
             final key = 'area_${area.id}';
             final isSelected = _selectedFeatures.containsKey(key);
+            final isLayerChecked = layerState.isItemChecked(LayerItemType.area, area.id);
+            final isHighlighted = _isSelectionMode ? isSelected : isLayerChecked;
             final gisFeat = PolygonGisFeature.fromPolygon(area);
             final dateStr = DateFormat('dd MMM yyyy • HH:mm').format(area.createdAt);
 
             return Container(
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
-                color: isSelected ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
+                color: isHighlighted ? DataHubScreen._softEmerald : DataHubScreen._surfaceCard,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: isSelected ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
-                  width: isSelected ? 1.5 : 1.0,
+                  color: isHighlighted ? DataHubScreen._primaryEmerald : DataHubScreen._borderSlate,
+                  width: isHighlighted ? 1.5 : 1.0,
                 ),
                 boxShadow: const [
                   BoxShadow(
@@ -1650,7 +2109,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
               ),
               child: ListTile(
                 dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 onLongPress: () => _toggleSelection(key, gisFeat),
                 onTap: () {
                   if (_isSelectionMode) {
@@ -1673,15 +2132,39 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         ),
                         onChanged: (_) => _toggleSelection(key, gisFeat),
                       )
-                    : Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: area.fillColor.withValues(alpha: 0.25),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: area.strokeColor, width: 2),
-                        ),
-                        child: Icon(Icons.crop_square, color: area.strokeColor, size: 18),
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Checkbox(
+                              value: isLayerChecked,
+                              activeColor: DataHubScreen._primaryEmerald,
+                              checkColor: Colors.white,
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              onChanged: area.id == null
+                                  ? null
+                                  : (_) => ref
+                                      .read(layerManagerProvider.notifier)
+                                      .toggleItem(LayerItemType.area, area.id!),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: area.fillColor.withValues(alpha: 0.25),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: area.strokeColor, width: 2),
+                            ),
+                            child: Icon(Icons.crop_square, color: area.strokeColor, size: 17),
+                          ),
+                        ],
                       ),
                 title: Text(
                   area.name,
@@ -1722,10 +2205,21 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
+                            icon: const Icon(Icons.map_outlined, color: DataHubScreen._primaryEmerald, size: 19),
+                            tooltip: 'Lihat di Peta',
+                            padding: const EdgeInsets.all(4),
+                            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                            onPressed: () => _focusSingleItemOnMap(
+                              type: LayerItemType.area,
+                              id: area.id,
+                              bounds: area.points.isNotEmpty ? LatLngBounds.fromPoints(area.points) : null,
+                            ),
+                          ),
+                          IconButton(
                             icon: const Icon(Icons.edit_location_alt_outlined, color: DataHubScreen._primaryEmerald, size: 19),
                             tooltip: 'Edit Geometri',
                             padding: const EdgeInsets.all(4),
-                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                             onPressed: () {
                               ref.read(geometryEditorProvider.notifier).startEditingPolygon(area);
                               ref.read(navigationTabIndexProvider.notifier).state = 0; // Switch to Map tab
@@ -1735,7 +2229,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                             icon: const Icon(Icons.delete_outline, color: DataHubScreen._dangerRed, size: 19),
                             tooltip: 'Hapus Poligon',
                             padding: const EdgeInsets.all(4),
-                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                             onPressed: () => _confirmDeleteArea(area),
                           ),
                         ],
@@ -1780,6 +2274,9 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
     );
 
     if (ok == true && area.id != null) {
+      if (ref.read(layerManagerProvider).isItemChecked(LayerItemType.area, area.id)) {
+        ref.read(layerManagerProvider.notifier).toggleItem(LayerItemType.area, area.id!);
+      }
       final activeProjectId = ref.read(activeProjectIdProvider);
       await TrackDatabase.instance.deleteAreaScoped(area.id!, activeProjectId);
       ref.invalidate(areasProvider);
@@ -1848,6 +2345,30 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
       if (lineIds.isNotEmpty) await db.bulkDeleteLines(lineIds, activeProjectId);
       if (areaIds.isNotEmpty) await db.bulkDeleteAreas(areaIds, activeProjectId);
 
+      // Remove deleted IDs from selective checklist if checked
+      final layerNotifier = ref.read(layerManagerProvider.notifier);
+      final currentLayers = ref.read(layerManagerProvider);
+      for (final id in wpIds) {
+        if (currentLayers.isItemChecked(LayerItemType.waypoint, id)) {
+          layerNotifier.toggleItem(LayerItemType.waypoint, id);
+        }
+      }
+      for (final id in fmIds) {
+        if (currentLayers.isItemChecked(LayerItemType.fieldMarking, id)) {
+          layerNotifier.toggleItem(LayerItemType.fieldMarking, id);
+        }
+      }
+      for (final id in lineIds) {
+        if (currentLayers.isItemChecked(LayerItemType.line, id)) {
+          layerNotifier.toggleItem(LayerItemType.line, id);
+        }
+      }
+      for (final id in areaIds) {
+        if (currentLayers.isItemChecked(LayerItemType.area, id)) {
+          layerNotifier.toggleItem(LayerItemType.area, id);
+        }
+      }
+
       // Invalidate all providers
       ref.invalidate(waypointsProvider);
       ref.invalidate(fieldMarkingsProvider);
@@ -1871,9 +2392,28 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   // SUB-TAB 4: TRACK
   // ==========================================
   Widget _buildTracksTab() {
+    final allTracks = ref.watch(tracksProvider).valueOrNull ?? const <Track>[];
+    final layerState = ref.watch(layerManagerProvider);
+    final shownTracks = _trackFilter.isActive
+        ? allTracks.where((t) => _trackFilter.matches([t.name], t.startTime)).toList()
+        : allTracks;
+
     return Column(
       children: [
-        _buildSearchFilterBar(_trackFilter, 'Cari nama track...'),
+        _buildSearchFilterBar(
+          _trackFilter,
+          'Cari nama track...',
+          quickActions: shownTracks.isEmpty
+              ? null
+              : _buildQuickSelectButtons(
+                  hasAnyChecked: layerState.visibleTrackIds.isNotEmpty,
+                  onSelectAll: () => ref.read(layerManagerProvider.notifier).selectAllInCategory(
+                        LayerItemType.track,
+                        shownTracks.map((t) => t.id).whereType<int>(),
+                      ),
+                  onClear: () => ref.read(layerManagerProvider.notifier).clearCategory(LayerItemType.track),
+                ),
+        ),
         Expanded(
           child: TrackListScreen(
             filter: _trackFilter.isActive ? (t) => _trackFilter.matches([t.name], t.startTime) : null,
@@ -1884,7 +2424,7 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
   }
 
   // ==========================================
-  // SUB-TAB 6: LAYER IMPOR
+  // SUB-TAB 5: LAYER IMPOR
   // ==========================================
   Widget _buildLayersTab() {
     final importedLayersAsync = ref.watch(importedLayersProvider);
@@ -1920,7 +2460,33 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                 ],
               ),
             ),
-            if (layers.isNotEmpty) _buildSearchFilterBar(_layerFilter, 'Cari nama layer, jenis file...'),
+            if (layers.isNotEmpty)
+              _buildSearchFilterBar(
+                _layerFilter,
+                'Cari nama layer, jenis file...',
+                quickActions: shownLayers.isEmpty
+                    ? null
+                    : _buildQuickSelectButtons(
+                        hasAnyChecked: layers.any((l) => l.isVisible),
+                        onSelectAll: () async {
+                          ref.read(layerManagerProvider.notifier).enableImportedOverlays();
+                          final notifier = ref.read(importedLayersProvider.notifier);
+                          for (final l in shownLayers) {
+                            if (!l.isVisible && l.id != null) {
+                              await notifier.setLayerVisibility(l.id!, true);
+                            }
+                          }
+                        },
+                        onClear: () async {
+                          final notifier = ref.read(importedLayersProvider.notifier);
+                          for (final l in shownLayers) {
+                            if (l.isVisible && l.id != null) {
+                              await notifier.setLayerVisibility(l.id!, false);
+                            }
+                          }
+                        },
+                      ),
+              ),
             Expanded(
               child: layers.isEmpty
                   ? const Center(
@@ -1944,26 +2510,29 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                   : shownLayers.isEmpty
                       ? _buildNoMatch('layer')
                       : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
                       itemCount: shownLayers.length,
                       itemBuilder: (ctx, i) {
                         final l = shownLayers[i];
                         final isMissing = l.hasMissingFile;
                         final isGeoPdf = l.isGeoPdf;
                         final countStr = '${l.polygonCount} poly • ${l.lineCount} lines • ${l.pointCount} pts';
+                        final activeAccent = isGeoPdf
+                            ? const Color(0xFFD97706)
+                            : (l.color ?? DataHubScreen._primaryEmerald);
 
                         return Container(
                           margin: const EdgeInsets.only(bottom: 8),
                           decoration: BoxDecoration(
-                            color: DataHubScreen._surfaceCard,
+                            color: l.isVisible && !isMissing
+                                ? DataHubScreen._softEmerald
+                                : DataHubScreen._surfaceCard,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: isMissing
                                   ? DataHubScreen._dangerRed.withValues(alpha: 0.5)
-                                  : (l.isVisible
-                                      ? (isGeoPdf ? const Color(0xFFD97706) : (l.color ?? DataHubScreen._primaryEmerald))
-                                      : DataHubScreen._borderSlate),
-                              width: 1,
+                                  : (l.isVisible ? activeAccent : DataHubScreen._borderSlate),
+                              width: l.isVisible && !isMissing ? 1.5 : 1.0,
                             ),
                             boxShadow: const [
                               BoxShadow(
@@ -1975,18 +2544,55 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                           ),
                           child: ListTile(
                             dense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                            leading: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: (l.color ?? DataHubScreen._primaryEmerald).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Icon(
-                                isGeoPdf ? Icons.picture_as_pdf : Icons.polyline,
-                                color: l.color ?? (isGeoPdf ? const Color(0xFFD97706) : DataHubScreen._primaryEmerald),
-                                size: 18,
-                              ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            onTap: isMissing || l.id == null
+                                ? null
+                                : () async {
+                                    final willShow = !l.isVisible;
+                                    if (willShow) {
+                                      ref.read(layerManagerProvider.notifier).enableImportedOverlays();
+                                    }
+                                    await ref.read(importedLayersProvider.notifier).toggleVisibility(l.id!);
+                                  },
+                            leading: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: Checkbox(
+                                    value: l.isVisible && !isMissing,
+                                    activeColor: activeAccent,
+                                    checkColor: Colors.white,
+                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    onChanged: isMissing || l.id == null
+                                        ? null
+                                        : (_) async {
+                                            final willShow = !l.isVisible;
+                                            if (willShow) {
+                                              ref.read(layerManagerProvider.notifier).enableImportedOverlays();
+                                            }
+                                            await ref.read(importedLayersProvider.notifier).toggleVisibility(l.id!);
+                                          },
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.all(7),
+                                  decoration: BoxDecoration(
+                                    color: (l.color ?? DataHubScreen._primaryEmerald).withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Icon(
+                                    isGeoPdf ? Icons.picture_as_pdf : Icons.polyline,
+                                    color: l.color ?? (isGeoPdf ? const Color(0xFFD97706) : DataHubScreen._primaryEmerald),
+                                    size: 17,
+                                  ),
+                                ),
+                              ],
                             ),
                             title: Text(
                               l.name,
@@ -2030,15 +2636,6 @@ class _DataHubScreenState extends ConsumerState<DataHubScreen>
                                       ),
                                     ),
                                   ),
-                                Switch(
-                                  value: l.isVisible,
-                                  onChanged: (_) {
-                                    if (l.id != null) {
-                                      ref.read(importedLayersProvider.notifier).toggleVisibility(l.id!);
-                                    }
-                                  },
-                                  activeThumbColor: isGeoPdf ? const Color(0xFFD97706) : (l.color ?? DataHubScreen._primaryEmerald),
-                                ),
                                 IconButton(
                                   icon: const Icon(Icons.delete_outline, size: 20, color: DataHubScreen._dangerRed),
                                   onPressed: () async {

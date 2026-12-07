@@ -1,3 +1,13 @@
+/// Identifies a vector/track item category controlled by selective per-item
+/// visibility in [MapLayerState].
+enum LayerItemType {
+  fieldMarking,
+  waypoint,
+  line,
+  area,
+  track,
+}
+
 class MapLayerState {
   // Base map
   final bool showBaseMap;
@@ -29,8 +39,65 @@ class MapLayerState {
   final bool showHillshade;
   final double hillshadeOpacity;
 
+  // Selective Per-Item Visibility (Multi-Layer Checklist View)
+  final bool useSelectiveFilter;
+  final Set<int> visibleFieldMarkingIds;
+  final Set<int> visibleWaypointIds;
+  final Set<int> visibleLineIds;
+  final Set<int> visibleAreaIds;
+  final Set<int> visibleTrackIds;
+
   // Backward compatibility alias for showContour
   bool get showContour => showContour5m || showContour10m;
+
+  /// Total number of checked native vector & track items across all categories.
+  int get selectiveItemCount =>
+      visibleFieldMarkingIds.length +
+      visibleWaypointIds.length +
+      visibleLineIds.length +
+      visibleAreaIds.length +
+      visibleTrackIds.length;
+
+  bool get hasAnySelectiveItems => selectiveItemCount > 0;
+
+  Set<int> idsForType(LayerItemType type) {
+    switch (type) {
+      case LayerItemType.fieldMarking:
+        return visibleFieldMarkingIds;
+      case LayerItemType.waypoint:
+        return visibleWaypointIds;
+      case LayerItemType.line:
+        return visibleLineIds;
+      case LayerItemType.area:
+        return visibleAreaIds;
+      case LayerItemType.track:
+        return visibleTrackIds;
+    }
+  }
+
+  /// Whether [id] is explicitly checked in the checklist UI.
+  bool isItemChecked(LayerItemType type, int? id) =>
+      id != null && idsForType(type).contains(id);
+
+  /// Whether an item of [type] with [id] should be rendered on the map.
+  bool shouldRenderItem(LayerItemType type, int? id) {
+    switch (type) {
+      case LayerItemType.fieldMarking:
+        return showFieldMarkings &&
+            (!useSelectiveFilter || (id != null && visibleFieldMarkingIds.contains(id)));
+      case LayerItemType.waypoint:
+        return showWaypoints &&
+            (!useSelectiveFilter || (id != null && visibleWaypointIds.contains(id)));
+      case LayerItemType.line:
+        return showLines &&
+            (!useSelectiveFilter || (id != null && visibleLineIds.contains(id)));
+      case LayerItemType.area:
+        return showAreas &&
+            (!useSelectiveFilter || (id != null && visibleAreaIds.contains(id)));
+      case LayerItemType.track:
+        return showViewedTrack && (id != null && visibleTrackIds.contains(id));
+    }
+  }
 
   const MapLayerState({
     this.showBaseMap = true,
@@ -53,6 +120,12 @@ class MapLayerState {
     this.contourOpacity = 0.8,
     this.showHillshade = false,
     this.hillshadeOpacity = 0.6,
+    this.useSelectiveFilter = false,
+    this.visibleFieldMarkingIds = const {},
+    this.visibleWaypointIds = const {},
+    this.visibleLineIds = const {},
+    this.visibleAreaIds = const {},
+    this.visibleTrackIds = const {},
   });
 
   MapLayerState copyWith({
@@ -76,6 +149,12 @@ class MapLayerState {
     double? contourOpacity,
     bool? showHillshade,
     double? hillshadeOpacity,
+    bool? useSelectiveFilter,
+    Set<int>? visibleFieldMarkingIds,
+    Set<int>? visibleWaypointIds,
+    Set<int>? visibleLineIds,
+    Set<int>? visibleAreaIds,
+    Set<int>? visibleTrackIds,
     // Alias helper for legacy call
     bool? showContour,
   }) {
@@ -101,6 +180,12 @@ class MapLayerState {
       contourOpacity: contourOpacity ?? this.contourOpacity,
       showHillshade: showHillshade ?? this.showHillshade,
       hillshadeOpacity: hillshadeOpacity ?? this.hillshadeOpacity,
+      useSelectiveFilter: useSelectiveFilter ?? this.useSelectiveFilter,
+      visibleFieldMarkingIds: visibleFieldMarkingIds ?? this.visibleFieldMarkingIds,
+      visibleWaypointIds: visibleWaypointIds ?? this.visibleWaypointIds,
+      visibleLineIds: visibleLineIds ?? this.visibleLineIds,
+      visibleAreaIds: visibleAreaIds ?? this.visibleAreaIds,
+      visibleTrackIds: visibleTrackIds ?? this.visibleTrackIds,
     );
   }
 }

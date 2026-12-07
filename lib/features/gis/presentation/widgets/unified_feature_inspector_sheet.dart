@@ -1,8 +1,11 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 
+import 'package:geotrack/main.dart';
 import 'package:geotrack/features/gis/domain/models/gis_feature.dart';
 import 'package:geotrack/features/gis/domain/models/line_feature.dart';
 import 'package:geotrack/features/gis/domain/models/polygon_feature.dart';
@@ -11,13 +14,17 @@ import 'package:geotrack/features/gis/domain/providers/geometry_editor_provider.
 import 'package:geotrack/features/gis/domain/providers/gis_providers.dart';
 import 'package:geotrack/features/gis/domain/services/feature_conversion_service.dart';
 import 'package:geotrack/features/tracking/data/track_database.dart';
+import 'package:geotrack/features/tracking/domain/providers/tracking_providers.dart';
 import 'package:geotrack/features/markers/domain/models/waypoint.dart';
 import 'package:geotrack/features/markers/domain/models/field_marking.dart';
 import 'package:geotrack/features/markers/domain/models/field_marking_photo.dart';
 import 'package:geotrack/features/markers/domain/providers/markers_providers.dart';
 import 'package:geotrack/features/markers/presentation/widgets/photo_viewer_dialog.dart';
 import 'package:geotrack/features/map/domain/models/imported_map_layer.dart';
+import 'package:geotrack/features/map/domain/models/map_layer_state.dart';
 import 'package:geotrack/features/map/domain/models/map_vector_features.dart';
+import 'package:geotrack/features/map/domain/providers/imported_layers_provider.dart';
+import 'package:geotrack/features/map/domain/providers/layer_manager_provider.dart';
 import 'package:geotrack/features/projects/domain/providers/project_providers.dart';
 import 'package:geotrack/features/navigation/domain/models/navigation_target.dart';
 import 'package:geotrack/features/navigation/domain/providers/navigation_providers.dart';
@@ -151,7 +158,25 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
               ),
 
               // 2. Header: Icon, Name, Category badge & Read-Only badge
-              Row(
+              if (!isImported) ...[
+          OutlinedButton.icon(
+            onPressed: () => _focusFeatureOnMap(context, ref),
+            icon: const Icon(Icons.map_outlined, size: 17),
+            label: const Text(
+              'LIHAT DI PETA',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF047857),
+              backgroundColor: const Color(0xFFECFDF5),
+              side: const BorderSide(color: Color(0xFFA7F3D0)),
+              minimumSize: const Size.fromHeight(42),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Container(
@@ -184,7 +209,25 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 3),
-                        Row(
+                        if (!isImported) ...[
+          OutlinedButton.icon(
+            onPressed: () => _focusFeatureOnMap(context, ref),
+            icon: const Icon(Icons.map_outlined, size: 17),
+            label: const Text(
+              'LIHAT DI PETA',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF047857),
+              backgroundColor: const Color(0xFFECFDF5),
+              side: const BorderSide(color: Color(0xFFA7F3D0)),
+              minimumSize: const Size.fromHeight(42),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Row(
                           children: [
                             if (feature.category != null && feature.category!.isNotEmpty) ...[
                               Container(
@@ -523,10 +566,46 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          if (!isImported) ...[
+          OutlinedButton.icon(
+            onPressed: () => _focusFeatureOnMap(context, ref),
+            icon: const Icon(Icons.map_outlined, size: 17),
+            label: const Text(
+              'LIHAT DI PETA',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF047857),
+              backgroundColor: const Color(0xFFECFDF5),
+              side: const BorderSide(color: Color(0xFFA7F3D0)),
+              minimumSize: const Size.fromHeight(42),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
+              if (!isImported) ...[
+          OutlinedButton.icon(
+            onPressed: () => _focusFeatureOnMap(context, ref),
+            icon: const Icon(Icons.map_outlined, size: 17),
+            label: const Text(
+              'LIHAT DI PETA',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF047857),
+              backgroundColor: const Color(0xFFECFDF5),
+              side: const BorderSide(color: Color(0xFFA7F3D0)),
+              minimumSize: const Size.fromHeight(42),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Row(
                 children: [
                   const Icon(Icons.tune_rounded, size: 14, color: Color(0xFF10B981)),
                   const SizedBox(width: 6),
@@ -676,6 +755,24 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
         ],
+        if (!isImported) ...[
+          OutlinedButton.icon(
+            onPressed: () => _focusFeatureOnMap(context, ref),
+            icon: const Icon(Icons.map_outlined, size: 17),
+            label: const Text(
+              'LIHAT DI PETA',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF047857),
+              backgroundColor: const Color(0xFFECFDF5),
+              side: const BorderSide(color: Color(0xFFA7F3D0)),
+              minimumSize: const Size.fromHeight(42),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         Row(
           children: [
             Expanded(
@@ -770,6 +867,52 @@ class UnifiedFeatureInspectorSheet extends ConsumerWidget {
       context,
       feature: feature,
     );
+  }
+
+  Future<void> _focusFeatureOnMap(BuildContext context, WidgetRef ref) async {
+    LayerItemType? itemType;
+    int? itemId;
+    LatLngBounds? bounds;
+    double maxZoom = 18.0;
+
+    final feat = feature;
+    if (feat is PointGisFeature) {
+      if (feat.isWaypoint) {
+        itemType = LayerItemType.waypoint;
+        itemId = feat.underlyingWaypoint?.id;
+      } else {
+        itemType = LayerItemType.fieldMarking;
+        itemId = feat.underlyingFieldMarking?.id;
+      }
+      final pt = LatLng(feat.latitude, feat.longitude);
+      bounds = LatLngBounds(pt, pt);
+      maxZoom = 17.5;
+    } else if (feat is LineGisFeature) {
+      itemType = LayerItemType.line;
+      itemId = feat.underlyingLine.id;
+      if (feat.coordinates.isNotEmpty) {
+        bounds = LatLngBounds.fromPoints(feat.coordinates);
+      }
+    } else if (feat is PolygonGisFeature) {
+      itemType = LayerItemType.area;
+      itemId = feat.underlyingPolygon.id;
+      if (feat.coordinates.isNotEmpty) {
+        bounds = LatLngBounds.fromPoints(feat.coordinates);
+      }
+    }
+
+    if (itemType != null && itemId != null) {
+      ref.read(layerManagerProvider.notifier).focusExclusiveItem(itemType, itemId);
+      await ref.read(importedLayersProvider.notifier).setAllLayersVisibility(false);
+    }
+    ref.read(selectedTrackProvider.notifier).state = null;
+    if (bounds != null) {
+      triggerMapFocusBounds(ref, bounds, maxZoom: maxZoom);
+    }
+    ref.read(navigationTabIndexProvider.notifier).state = 0;
+    if (context.mounted) {
+      Navigator.pop(context);
+    }
   }
 
   void _startPointNavigation(BuildContext context, WidgetRef ref) {

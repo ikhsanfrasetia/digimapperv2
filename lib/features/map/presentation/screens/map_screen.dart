@@ -331,24 +331,13 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   void _fitTrackBounds(List<TrackPoint> points) {
-    if (points.isEmpty) return;
+    final valid = points.where((p) => p.isValidCoordinate).toList();
+    if (valid.isEmpty) return;
 
-    final latitudes = points.map((p) => p.latitude).toList();
-    final longitudes = points.map((p) => p.longitude).toList();
-
-    final minLat = latitudes.reduce((a, b) => a < b ? a : b);
-    final maxLat = latitudes.reduce((a, b) => a > b ? a : b);
-    final minLng = longitudes.reduce((a, b) => a < b ? a : b);
-    final maxLng = longitudes.reduce((a, b) => a > b ? a : b);
-
-    final bounds = LatLngBounds(
-      LatLng(minLat, minLng),
-      LatLng(maxLat, maxLng),
+    final bounds = LatLngBounds.fromPoints(
+      valid.map((p) => LatLng(p.latitude, p.longitude)).toList(),
     );
-
-    _mapController.fitCamera(
-      CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(50)),
-    );
+    _fitToBounds(bounds);
   }
 
   /// Moves the map to an imported layer (after import, or from the layer
@@ -453,17 +442,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final importedLayersRaw = ref.watch(importedLayersProvider).valueOrNull ?? const <ImportedMapLayer>[];
     final importedLayers = (List<ImportedMapLayer>.from(importedLayersRaw))..sort((a, b) => a.zIndex.compareTo(b.zIndex));
     final viewedTrack = ref.watch(selectedTrackProvider);
-    // Tracks are split where GPS was lost: the parts are drawn solid, the
-    // holes as a grey dashed "Sinyal GPS hilang" line (no fake straight line).
-    final viewedSplit = TrackSegmenter.split(
-      viewedTrack == null || viewedTrack.points.length < 2
-          ? const <TrackPoint>[]
-          : viewedTrack.isImported
-              ? viewedTrack.points.where((p) => p.isValidCoordinate).toList()
-              : TrackQualityEngine.instance.cleanPoints(viewedTrack.points),
-      events: viewedTrack?.events ?? const [],
-    );
-    final viewedTrackLine = [for (final l in viewedSplit.lines) ...l];
     final activeTrack = ref.watch(trackingStatsProvider);
     final activeEvents = ref.watch(activeTrackEventsProvider).valueOrNull ?? const <TrackEvent>[];
     final activeSplit = TrackSegmenter.split(activeTrack.cleanPoints, events: activeEvents);
@@ -480,6 +458,44 @@ class _MapScreenState extends ConsumerState<MapScreen>
       }
     }
     final layerState = ref.watch(layerManagerProvider);
+    final multiTrackPalette = const <Color>[
+      Colors.orangeAccent,
+      Color(0xFF8B5CF6),
+      Color(0xFFEC4899),
+      Color(0xFF0EA5E9),
+      Color(0xFF10B981),
+    ];
+    final List<Track> renderedTracks = <Track>[];
+    final Set<int> renderedTrackIds = <int>{};
+    for (final trackId in layerState.visibleTrackIds) {
+      final geom = ref.watch(trackGeometryProvider(trackId)).valueOrNull;
+      if (geom != null && geom.points.length >= 2) {
+        renderedTracks.add(geom.toPopulatedTrack());
+        renderedTrackIds.add(trackId);
+      }
+    }
+    if (viewedTrack != null &&
+        viewedTrack.points.length >= 2 &&
+        (!layerState.useSelectiveFilter ||
+            viewedTrack.isImported ||
+            (viewedTrack.id != null && layerState.visibleTrackIds.contains(viewedTrack.id))) &&
+        (viewedTrack.id == null || !renderedTrackIds.contains(viewedTrack.id))) {
+      renderedTracks.add(viewedTrack);
+      if (viewedTrack.id != null) renderedTrackIds.add(viewedTrack.id!);
+    }
+    final renderedTrackSplits = <({Track track, TrackSegments split, List<LatLng> line})>[
+      for (final t in renderedTracks)
+        () {
+          final split = TrackSegmenter.split(
+            t.isImported
+                ? t.points.where((p) => p.isValidCoordinate).toList()
+                : TrackQualityEngine.instance.cleanPoints(t.points),
+            events: t.events,
+          );
+          final line = [for (final l in split.lines) ...l];
+          return (track: t, split: split, line: line);
+        }(),
+    ].where((entry) => entry.line.length >= 2).toList();
     final orientationMode = ref.watch(mapOrientationModeProvider);
     final isFollowing = ref.watch(isFollowingUserProvider);
     final currentLocationAsync = ref.watch(currentLocationProvider);
@@ -489,6 +505,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final geometryEditor = ref.watch(geometryEditorProvider);
     final linesAsync = ref.watch(linesProvider);
     final areasAsync = ref.watch(areasProvider);
+    final visibleLines = (linesAsync.valueOrNull ?? const <LineFeature>[])
+        .where((l) => layerState.shouldRenderItem(LayerItemType.line, l.id))
+        .toList();
+    final visibleAreas = (areasAsync.valueOrNull ?? const <PolygonFeature>[])
+        .where((a) => layerState.shouldRenderItem(LayerItemType.area, a.id))
+        .toList();
     final navSession = ref.watch(navigationSessionProvider);
     final locationPicker = ref.watch(locationPickerProvider);
 
@@ -550,6 +572,15 @@ class _MapScreenState extends ConsumerState<MapScreen>
       });
     });
 
+    // Combined or single-item focus requests from DataHub / Inspector.
+    ref.listen<MapFocusRequest?>(mapFocusRequestProvider, (previous, next) {
+      if (next == null || previous?.serial == next.serial) return;
+      Future.delayed(const Duration(milliseconds: 250), () {
+        if (!mounted) return;
+        _fitToBounds(next.bounds, maxZoom: next.maxZoom);
+      });
+    });
+
     ref.listen(selectedTrackProvider, (previous, next) {
       if (next != null && next.points.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -558,7 +589,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
         // Open the detail sheet automatically for a newly selected track.
         if (!identical(previous, next)) {
           Future.delayed(const Duration(milliseconds: 450), () {
-            if (!mounted || !identical(ref.read(selectedTrackProvider), next)) return;
+            if (!context.mounted || !identical(ref.read(selectedTrackProvider), next)) return;
             showTrackDetailSheet(context, next);
           });
         }
@@ -640,10 +671,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   );
                 } else {
                   // 1. Check if user tapped a native LineFeature
-                  if (layerState.showLines && linesAsync.hasValue) {
+                  if (layerState.showLines && visibleLines.isNotEmpty) {
                     final tappedLine = GeometryHitTester.findTappedLine(
                       point,
-                      linesAsync.value ?? [],
+                      visibleLines,
                       _mapController.camera,
                     );
                     if (tappedLine != null) {
@@ -653,10 +684,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   }
 
                   // 2. Check if user tapped a native PolygonFeature
-                  if (layerState.showAreas && areasAsync.hasValue) {
+                  if (layerState.showAreas && visibleAreas.isNotEmpty) {
                     final tappedPoly = GeometryHitTester.findTappedPolygon(
                       point,
-                      areasAsync.value ?? [],
+                      visibleAreas,
                     );
                     if (tappedPoly != null) {
                       FeatureInspectorSheet.showPolygon(context, ref, tappedPoly);
@@ -775,7 +806,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
               ],
 
               // LAYER GEOPDF: Georeferenced Raster Overlays (hidden while the canvas is cleared)
-              for (final impLayer in importedLayers.where((l) => !_canvasCleared && l.isVisible && !l.hasMissingFile && l.isGeoPdf && l.bounds != null)) ...[
+              for (final impLayer in importedLayers.where((l) => !_canvasCleared && layerState.showImportedVectors && l.isVisible && !l.hasMissingFile && l.isGeoPdf && l.bounds != null)) ...[
                 if (impLayer.renderedImagePath != null && File(impLayer.renderedImagePath!).existsSync())
                   OverlayImageLayer(
                     overlayImages: [
@@ -926,43 +957,37 @@ class _MapScreenState extends ConsumerState<MapScreen>
               ],
 
               // GIS Lines Features (Phase 7)
-              if (layerState.showLines)
-                linesAsync.when(
-                  data: (lines) => PolylineLayer(
-                    polylines: lines.map((l) {
-                      return Polyline(
-                        points: l.points,
-                        color: l.color,
-                        strokeWidth: l.strokeWidth,
-                      );
-                    }).toList(),
-                  ),
-                  loading: () => const SizedBox.shrink(),
-                  error: (err, stack) => const SizedBox.shrink(),
+              if (layerState.showLines && visibleLines.isNotEmpty)
+                PolylineLayer(
+                  polylines: visibleLines.map((l) {
+                    return Polyline(
+                      points: l.points,
+                      color: l.color,
+                      strokeWidth: l.strokeWidth,
+                    );
+                  }).toList(),
                 ),
 
               // GIS Area / Polygon Features (Phase 7)
-              if (layerState.showAreas)
-                areasAsync.when(
-                  data: (areas) => PolygonLayer(
-                    polygons: areas.map((a) {
-                      return Polygon(
-                        points: a.points,
-                        color: a.fillColor,
-                        borderColor: a.strokeColor,
-                        borderStrokeWidth: a.strokeWidth,
-                      );
-                    }).toList(),
-                  ),
-                  loading: () => const SizedBox.shrink(),
-                  error: (err, stack) => const SizedBox.shrink(),
+              if (layerState.showAreas && visibleAreas.isNotEmpty)
+                PolygonLayer(
+                  polygons: visibleAreas.map((a) {
+                    return Polygon(
+                      points: a.points,
+                      color: a.fillColor,
+                      borderColor: a.strokeColor,
+                      borderStrokeWidth: a.strokeWidth,
+                    );
+                  }).toList(),
                 ),
 
               // Waypoints Layer
               if (layerState.showWaypoints)
                 ref.watch(waypointsProvider).when(
                       data: (waypoints) => MarkerLayer(
-                        markers: waypoints.map((w) {
+                        markers: waypoints
+                            .where((w) => layerState.shouldRenderItem(LayerItemType.waypoint, w.id))
+                            .map((w) {
                           final cat = w.markerCategory;
                           String? photoPath;
                           if (w.hasPhotos) {
@@ -1115,7 +1140,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
               if (layerState.showFieldMarkings)
                 ref.watch(fieldMarkingsProvider).when(
                       data: (markings) => MarkerLayer(
-                        markers: markings.map((m) {
+                        markers: markings
+                            .where((m) => layerState.shouldRenderItem(LayerItemType.fieldMarking, m.id))
+                            .map((m) {
                           final cat = m.markerCategory;
                           String? photoPath;
                           final rawPhotos = m.customAttributes['photos'];
@@ -1198,8 +1225,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 MarkerLayer(
                   markers: [
                     // 1. Polygon / Area Labels (Centroid)
-                    if (layerState.showAreas && areasAsync.hasValue)
-                      for (final area in areasAsync.value ?? <PolygonFeature>[])
+                    if (layerState.showAreas)
+                      for (final area in visibleAreas)
                         if (area.name.trim().isNotEmpty && area.name.trim() != '-' && area.points.isNotEmpty)
                           Marker(
                             point: GeoJsonService.computeCentroid(area.points),
@@ -1209,8 +1236,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           ),
 
                     // 2. Line / Road Labels (Midpoint)
-                    if (layerState.showLines && linesAsync.hasValue)
-                      for (final line in linesAsync.value ?? <LineFeature>[])
+                    if (layerState.showLines)
+                      for (final line in visibleLines)
                         if (line.name.trim().isNotEmpty && line.name.trim() != '-' && line.points.isNotEmpty)
                           Marker(
                             point: line.points[line.points.length ~/ 2],
@@ -1224,7 +1251,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       ...ref.watch(waypointsProvider).maybeWhen(
                             data: (waypoints) => [
                               for (final w in waypoints)
-                                if (w.name.trim().isNotEmpty && w.name.trim() != '-')
+                                if (layerState.shouldRenderItem(LayerItemType.waypoint, w.id) &&
+                                    w.name.trim().isNotEmpty &&
+                                    w.name.trim() != '-')
                                   Marker(
                                     point: LatLng(w.latitude, w.longitude),
                                     width: 100,
@@ -1246,7 +1275,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       ...ref.watch(fieldMarkingsProvider).maybeWhen(
                             data: (markings) => [
                               for (final m in markings)
-                                if (m.title.trim().isNotEmpty && m.title.trim() != '-')
+                                if (layerState.shouldRenderItem(LayerItemType.fieldMarking, m.id) &&
+                                    m.title.trim().isNotEmpty &&
+                                    m.title.trim() != '-')
                                   Marker(
                                     point: LatLng(m.latitude, m.longitude),
                                     width: 100,
@@ -1294,23 +1325,31 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   showFinish: false,
                 ),
 
-              // Viewed Track Path (same TrackQualityEngine filtering, split at GPS gaps)
-              if (layerState.showViewedTrack && viewedTrack != null && viewedTrackLine.length >= 2) ...[
-                PolylineLayer(
-                  polylines: [
-                    for (final g in viewedSplit.gaps) _gapPolyline(g),
-                    for (final segment in viewedSplit.segments)
-                      for (final run in TrackSegmenter.qualityRuns(segment))
-                        if (run.points.length >= 2) _trackRunPolyline(run, Colors.orangeAccent, 5),
-                  ],
-                ),
-                if (viewedSplit.gaps.isNotEmpty) _gapLabels(viewedSplit.gaps),
-                // Direction arrows + start/finish on the viewed track
-                TrackDirectionLayer.segmented(
-                  segments: viewedSplit.lines,
-                  color: const Color(0xFFEA580C),
-                ),
-              ],
+              // Viewed Track Paths (multi-track + selectedTrackProvider, split at GPS gaps)
+              if (layerState.showViewedTrack && renderedTrackSplits.isNotEmpty)
+                for (int ti = 0; ti < renderedTrackSplits.length; ti++) ...[
+                  PolylineLayer(
+                    polylines: [
+                      for (final g in renderedTrackSplits[ti].split.gaps) _gapPolyline(g),
+                      for (final segment in renderedTrackSplits[ti].split.segments)
+                        for (final run in TrackSegmenter.qualityRuns(segment))
+                          if (run.points.length >= 2)
+                            _trackRunPolyline(
+                              run,
+                              multiTrackPalette[ti % multiTrackPalette.length],
+                              5,
+                            ),
+                    ],
+                  ),
+                  if (renderedTrackSplits[ti].split.gaps.isNotEmpty)
+                    _gapLabels(renderedTrackSplits[ti].split.gaps),
+                  TrackDirectionLayer.segmented(
+                    segments: renderedTrackSplits[ti].split.lines,
+                    color: renderedTrackSplits.length == 1
+                        ? const Color(0xFFEA580C)
+                        : multiTrackPalette[ti % multiTrackPalette.length],
+                  ),
+                ],
 
               // Temporary Navigation Guide Line & Destination Marker (Phase 8)
               if (navSession.isActive && navSession.target != null && currentLocationAsync.value != null) ...[

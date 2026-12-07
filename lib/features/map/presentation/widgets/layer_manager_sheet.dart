@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/project_file_import.dart';
 import '../../../projects/domain/providers/project_providers.dart';
 import 'package:flutter_map/flutter_map.dart';
+import '../../domain/models/map_layer_state.dart';
 import '../../domain/providers/layer_manager_provider.dart';
 import '../../domain/models/imported_map_layer.dart';
 import '../../domain/providers/imported_layers_provider.dart';
@@ -10,8 +11,15 @@ import '../../domain/models/tile_source_config.dart';
 import '../../domain/models/basemap_state.dart';
 import '../../domain/providers/basemap_provider.dart';
 import '../../domain/models/offline_basemap_meta.dart';
+import '../../../gis/domain/models/line_feature.dart';
+import '../../../gis/domain/models/polygon_feature.dart';
 import '../../../gis/domain/providers/gis_providers.dart';
 import '../../../gis/domain/providers/polygon_marking_provider.dart';
+import '../../../markers/domain/models/field_marking.dart';
+import '../../../markers/domain/models/waypoint.dart';
+import '../../../markers/domain/providers/markers_providers.dart';
+import '../../../tracking/domain/models/track.dart';
+import '../../../tracking/domain/providers/tracking_providers.dart';
 import '../../../geopdf/domain/services/geo_pdf_service.dart';
 
 class LayerManagerSheet extends ConsumerWidget {
@@ -48,6 +56,10 @@ class LayerManagerSheet extends ConsumerWidget {
     final basemapNotifier = ref.read(basemapProvider.notifier);
     final importedLayersAsync = ref.watch(importedLayersProvider);
     final areasAsync = ref.watch(areasProvider);
+    final linesAsync = ref.watch(linesProvider);
+    final waypointsAsync = ref.watch(waypointsProvider);
+    final markingsAsync = ref.watch(fieldMarkingsProvider);
+    final tracksAsync = ref.watch(tracksProvider);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
@@ -121,6 +133,45 @@ class LayerManagerSheet extends ConsumerWidget {
               ],
             ),
             const Divider(height: 18, color: Color(0xFFE2E8F0)),
+            if (layerState.useSelectiveFilter)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.filter_alt_outlined, size: 16, color: Color(0xFF047857)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Filter selektif aktif (${layerState.selectiveItemCount} item terpilih)',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF065F46),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => notifier.clearAllSelections(),
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFF047857),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        'Tampilkan Semua',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             Expanded(
               child: ListView(
                 children: [
@@ -582,7 +633,10 @@ class LayerManagerSheet extends ConsumerWidget {
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
-                          onPressed: () => ref.read(importedLayersProvider.notifier).setAllLayersVisibility(true),
+                          onPressed: () {
+                            notifier.enableImportedOverlays();
+                            ref.read(importedLayersProvider.notifier).setAllLayersVisibility(true);
+                          },
                         ),
                         const SizedBox(width: 8),
                         IconButton(
@@ -652,6 +706,9 @@ class LayerManagerSheet extends ConsumerWidget {
                             onToggleVisible: () async {
                               if (l.id == null) return;
                               try {
+                                if (!l.isVisible) {
+                                  notifier.enableImportedOverlays();
+                                }
                                 await layersNotifier.toggleVisibility(l.id!);
                               } catch (error) {
                                 if (context.mounted) {
@@ -719,39 +776,42 @@ class LayerManagerSheet extends ConsumerWidget {
                       if (areas.isEmpty) {
                         return const SizedBox.shrink();
                       }
-                      return Column(
-                        children: areas.map((area) {
-                          return ListTile(
-                            dense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                            leading: Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                color: area.fillColor,
-                                border: Border.all(color: area.strokeColor, width: 2),
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                            ),
-                            title: Text(
-                              area.name,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
-                            ),
-                            subtitle: Text(
-                              '${area.formattedArea} • ${area.category}',
-                              style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
-                            ),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFEF4444)),
-                              tooltip: 'Hapus Polygon',
-                              onPressed: () async {
-                                if (area.id != null) {
-                                  await ref.read(areasProvider.notifier).deleteArea(area.id!);
-                                }
-                              },
-                            ),
-                          );
-                        }).toList(),
+                      return _CategoryChecklistTile<PolygonFeature>(
+                        title: 'Checklist Area (${layerState.visibleAreaIds.length}/${areas.length})',
+                        items: areas,
+                        getId: (a) => a.id,
+                        getTitle: (a) => a.name,
+                        getSubtitle: (a) => '${a.formattedArea} • ${a.category}',
+                        isChecked: (id) => layerState.isItemChecked(LayerItemType.area, id),
+                        onToggleItem: (id) => notifier.toggleItem(LayerItemType.area, id),
+                        onSelectAll: () => notifier.selectAllInCategory(
+                          LayerItemType.area,
+                          areas.map((a) => a.id).whereType<int>(),
+                        ),
+                        onClearAll: () => notifier.clearCategory(LayerItemType.area),
+                        leadingBuilder: (area) => Container(
+                          width: 14,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: area.fillColor,
+                            border: Border.all(color: area.strokeColor, width: 2),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                        trailingBuilder: (area) => IconButton(
+                          icon: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFEF4444)),
+                          tooltip: 'Hapus Polygon',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                          onPressed: () async {
+                            if (area.id != null) {
+                              if (layerState.isItemChecked(LayerItemType.area, area.id)) {
+                                notifier.toggleItem(LayerItemType.area, area.id!);
+                              }
+                              await ref.read(areasProvider.notifier).deleteArea(area.id!);
+                            }
+                          },
+                        ),
                       );
                     },
                     loading: () => const SizedBox.shrink(),
@@ -802,6 +862,27 @@ class LayerManagerSheet extends ConsumerWidget {
                     value: layerState.showViewedTrack,
                     onChanged: (_) => notifier.toggleViewedTrack(),
                   ),
+                  tracksAsync.when(
+                    data: (tracks) {
+                      if (tracks.isEmpty) return const SizedBox.shrink();
+                      return _CategoryChecklistTile<Track>(
+                        title: 'Checklist Track (${layerState.visibleTrackIds.length}/${tracks.length})',
+                        items: tracks,
+                        getId: (t) => t.id,
+                        getTitle: (t) => t.name,
+                        getSubtitle: (t) => '${(t.distance / 1000).toStringAsFixed(2)} km',
+                        isChecked: (id) => layerState.isItemChecked(LayerItemType.track, id),
+                        onToggleItem: (id) => notifier.toggleItem(LayerItemType.track, id),
+                        onSelectAll: () => notifier.selectAllInCategory(
+                          LayerItemType.track,
+                          tracks.map((t) => t.id).whereType<int>(),
+                        ),
+                        onClearAll: () => notifier.clearCategory(LayerItemType.track),
+                      );
+                    },
+                    loading: () => const SizedBox.shrink(),
+                    error: (_, _) => const SizedBox.shrink(),
+                  ),
 
                   const SizedBox(height: 12),
 
@@ -814,12 +895,54 @@ class LayerManagerSheet extends ConsumerWidget {
                     value: layerState.showWaypoints,
                     onChanged: (_) => notifier.toggleWaypoints(),
                   ),
+                  waypointsAsync.when(
+                    data: (waypoints) {
+                      if (waypoints.isEmpty) return const SizedBox.shrink();
+                      return _CategoryChecklistTile<Waypoint>(
+                        title: 'Checklist Waypoint (${layerState.visibleWaypointIds.length}/${waypoints.length})',
+                        items: waypoints,
+                        getId: (w) => w.id,
+                        getTitle: (w) => w.name,
+                        getSubtitle: (w) => w.category,
+                        isChecked: (id) => layerState.isItemChecked(LayerItemType.waypoint, id),
+                        onToggleItem: (id) => notifier.toggleItem(LayerItemType.waypoint, id),
+                        onSelectAll: () => notifier.selectAllInCategory(
+                          LayerItemType.waypoint,
+                          waypoints.map((w) => w.id).whereType<int>(),
+                        ),
+                        onClearAll: () => notifier.clearCategory(LayerItemType.waypoint),
+                      );
+                    },
+                    loading: () => const SizedBox.shrink(),
+                    error: (_, _) => const SizedBox.shrink(),
+                  ),
                   _LayerTile(
                     title: 'Field Markings',
                     subtitle: 'Field observations & quick marks',
                     icon: Icons.pin_drop,
                     value: layerState.showFieldMarkings,
                     onChanged: (_) => notifier.toggleFieldMarkings(),
+                  ),
+                  markingsAsync.when(
+                    data: (markings) {
+                      if (markings.isEmpty) return const SizedBox.shrink();
+                      return _CategoryChecklistTile<FieldMarking>(
+                        title: 'Checklist Titik Survei (${layerState.visibleFieldMarkingIds.length}/${markings.length})',
+                        items: markings,
+                        getId: (m) => m.id,
+                        getTitle: (m) => m.title,
+                        getSubtitle: (m) => m.category,
+                        isChecked: (id) => layerState.isItemChecked(LayerItemType.fieldMarking, id),
+                        onToggleItem: (id) => notifier.toggleItem(LayerItemType.fieldMarking, id),
+                        onSelectAll: () => notifier.selectAllInCategory(
+                          LayerItemType.fieldMarking,
+                          markings.map((m) => m.id).whereType<int>(),
+                        ),
+                        onClearAll: () => notifier.clearCategory(LayerItemType.fieldMarking),
+                      );
+                    },
+                    loading: () => const SizedBox.shrink(),
+                    error: (_, _) => const SizedBox.shrink(),
                   ),
                   _LayerTile(
                     title: 'Geo-Photo Badges',
@@ -834,6 +957,35 @@ class LayerManagerSheet extends ConsumerWidget {
                     icon: Icons.show_chart,
                     value: layerState.showLines,
                     onChanged: (_) => notifier.toggleLines(),
+                  ),
+                  linesAsync.when(
+                    data: (lines) {
+                      if (lines.isEmpty) return const SizedBox.shrink();
+                      return _CategoryChecklistTile<LineFeature>(
+                        title: 'Checklist Garis (${layerState.visibleLineIds.length}/${lines.length})',
+                        items: lines,
+                        getId: (l) => l.id,
+                        getTitle: (l) => l.name,
+                        getSubtitle: (l) => '${l.formattedLength} • ${l.category}',
+                        isChecked: (id) => layerState.isItemChecked(LayerItemType.line, id),
+                        onToggleItem: (id) => notifier.toggleItem(LayerItemType.line, id),
+                        onSelectAll: () => notifier.selectAllInCategory(
+                          LayerItemType.line,
+                          lines.map((l) => l.id).whereType<int>(),
+                        ),
+                        onClearAll: () => notifier.clearCategory(LayerItemType.line),
+                        leadingBuilder: (l) => Container(
+                          width: 14,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: l.color,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      );
+                    },
+                    loading: () => const SizedBox.shrink(),
+                    error: (_, _) => const SizedBox.shrink(),
                   ),
                   _LayerTile(
                     title: 'Label Nama Objek',
@@ -1373,6 +1525,133 @@ class LayerManagerSheet extends ConsumerWidget {
             trailing,
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _CategoryChecklistTile<T> extends StatelessWidget {
+  final String title;
+  final List<T> items;
+  final int? Function(T item) getId;
+  final String Function(T item) getTitle;
+  final String Function(T item) getSubtitle;
+  final bool Function(int id) isChecked;
+  final ValueChanged<int> onToggleItem;
+  final VoidCallback onSelectAll;
+  final VoidCallback onClearAll;
+  final Widget Function(T item)? leadingBuilder;
+  final Widget Function(T item)? trailingBuilder;
+
+  const _CategoryChecklistTile({
+    required this.title,
+    required this.items,
+    required this.getId,
+    required this.getTitle,
+    required this.getSubtitle,
+    required this.isChecked,
+    required this.onToggleItem,
+    required this.onSelectAll,
+    required this.onClearAll,
+    this.leadingBuilder,
+    this.trailingBuilder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(left: 8, right: 2, bottom: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+          childrenPadding: const EdgeInsets.only(bottom: 6),
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF334155),
+            ),
+          ),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
+              child: Row(
+                children: [
+                  TextButton(
+                    onPressed: onSelectAll,
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFF059669),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('Pilih Semua', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: onClearAll,
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFDC2626),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('Kosongkan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ),
+            ...items.map((item) {
+              final id = getId(item);
+              final checked = id != null && isChecked(id);
+              return CheckboxListTile(
+                dense: true,
+                visualDensity: VisualDensity.compact,
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                activeColor: const Color(0xFF10B981),
+                value: checked,
+                onChanged: id == null ? null : (_) => onToggleItem(id),
+                title: Row(
+                  children: [
+                    if (leadingBuilder != null) ...[
+                      leadingBuilder!(item),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: Text(
+                        getTitle(item),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                subtitle: Text(
+                  getSubtitle(item),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                ),
+                secondary: trailingBuilder?.call(item),
+              );
+            }),
+          ],
+        ),
       ),
     );
   }

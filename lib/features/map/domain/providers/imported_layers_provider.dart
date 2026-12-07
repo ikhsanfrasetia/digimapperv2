@@ -564,6 +564,89 @@ class ImportedLayersNotifier
     await _db.updateImportedLayerName(id, trimmed, _projectId);
   }
 
+  /// Sets visibility for a single imported layer (loading raster/vectors on demand when turning on).
+  Future<void> setLayerVisibility(int id, bool visible) async {
+    final currentList = state.valueOrNull;
+    if (currentList == null) return;
+
+    final index = currentList.indexWhere((l) => l.id == id);
+    if (index == -1) return;
+
+    final layer = currentList[index];
+    if (layer.isVisible == visible) return;
+
+    final updated = await _applyVisibility(layer, visible);
+    final updatedList = List<ImportedMapLayer>.from(currentList);
+    updatedList[index] = updated;
+    state = AsyncValue.data(updatedList);
+  }
+
+  /// Shows ONLY [id] and hides all other imported layers in this project.
+  Future<void> focusOnlyLayer(int id) async {
+    final currentList = state.valueOrNull;
+    if (currentList == null || currentList.isEmpty) return;
+
+    final updatedList = <ImportedMapLayer>[];
+    for (final layer in currentList) {
+      final shouldShow = layer.id == id;
+      if (layer.isVisible != shouldShow) {
+        updatedList.add(await _applyVisibility(layer, shouldShow));
+      } else {
+        updatedList.add(layer);
+      }
+    }
+    state = AsyncValue.data(updatedList);
+  }
+
+  Future<ImportedMapLayer> _applyVisibility(
+    ImportedMapLayer layer,
+    bool newVisibility,
+  ) async {
+    if (layer.isGeoPdf) {
+      String? renderedPath = layer.renderedImagePath;
+      if (newVisibility && !GeoPdfService.hasRenderedPage(renderedPath)) {
+        final appDir = await UserStorage.userRoot();
+        final safeBase = p.basenameWithoutExtension(layer.filePath);
+        final targetImg = renderedPath ?? p.join(
+          appDir.path,
+          'imported_layers',
+          '${safeBase}_p${layer.pageIndex ?? 0}.png',
+        );
+        renderedPath = await GeoPdfService.renderPageToImage(
+          pdfPath: layer.filePath,
+          pageIndex: layer.pageIndex ?? 0,
+          outputPath: targetImg,
+        );
+      }
+      final updated = layer.copyWith(
+        isVisible: newVisibility,
+        renderedImagePath: renderedPath,
+      );
+      await _db.updateImportedLayer(updated);
+      return updated;
+    }
+
+    MapVectorFeatures features = layer.features;
+    if (newVisibility && features.isEmpty && !layer.hasMissingFile) {
+      try {
+        features = await VectorImportService.importVectorFile(
+          layer.filePath,
+          fileType: layer.fileType,
+        );
+      } catch (e) {
+        debugPrint(
+          '[ImportedLayersNotifier] Error on-demand parsing for layer ${layer.name}: $e',
+        );
+      }
+    }
+    final updated = layer.copyWith(
+      isVisible: newVisibility,
+      features: features,
+    );
+    await _db.updateImportedLayer(updated);
+    return updated;
+  }
+
   /// Toggles visibility for all imported layers in the active project.
   Future<void> setAllLayersVisibility(bool visible) async {
     final currentList = state.valueOrNull;
@@ -571,9 +654,11 @@ class ImportedLayersNotifier
 
     final updatedList = <ImportedMapLayer>[];
     for (final layer in currentList) {
-      final updated = layer.copyWith(isVisible: visible);
-      updatedList.add(updated);
-      await _db.updateImportedLayer(updated);
+      if (layer.isVisible != visible) {
+        updatedList.add(await _applyVisibility(layer, visible));
+      } else {
+        updatedList.add(layer);
+      }
     }
 
     state = AsyncValue.data(updatedList);
